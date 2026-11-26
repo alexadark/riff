@@ -49,6 +49,8 @@ riff init
 
 `onboard` maps the current system without changing product or code. When the map will be reused, it saves it as `.riff-data/MAP.md` and records the inspected revision. It then checks the affected areas for drift and establishes a baseline of existing behavior. That baseline isn't a retrospective list of delivery phases. If the project is already onboarded, start at `/riff:evolve`.
 
+Onboarding also records the project's own lint, type and test commands in `guardrails.json` (`riff guardrails record`; give your own list with `--file` and it wins). From then on every validation runs them, whatever command the agent picks. A check that was already red keeps its current findings as a baseline: only a new finding fails, and the old ones stay listed until fixed.
+
 The normal `riff init` and `riff resync` paths expose newly registered skills. A running session keeps the instructions it loaded earlier, so open a fresh session before using a newly exposed skill. No separate consumer migration is needed.
 
 ## Evolve an existing product

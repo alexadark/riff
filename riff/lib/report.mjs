@@ -31,7 +31,9 @@ export function writeReport(root, { title, candidate, phase = 'verification', st
   const runId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${phase}-${randomUUID().slice(0, 8)}`;
   const directory = localPath(root, `.uxtest/runs/${runId}`);
   mkdirSync(directory, { recursive: true });
-  const allSteps = [...(validation ? [{ name: 'Automated checks', status: validation.status, observed: validation.summary, output: validation.output, expected: 'Command exits successfully for this candidate' }] : []), ...(evidence?.manifest.steps ?? steps)];
+  // Each project guardrail is its own step, so a red type check is never hidden behind a passing test command.
+  const guardrails = (validation?.guardrails ?? []).map((result) => ({ name: `Guardrail ${result.name}`, status: ['pass', 'known'].includes(result.status) ? 'pass' : 'fail', expected: `${result.command.join(' ')} passes, or shows only the findings recorded when it was already red`, observed: [`${result.status}: ${result.summary}`, ...(result.newFindings ?? []).slice(0, 20).map((line) => `new: ${line}`), ...(result.knownFindings ?? []).slice(0, 20).map((line) => `known: ${line}`)].join('\n'), output: result.output }));
+  const allSteps = [...(validation ? [{ name: 'Automated checks', status: validation.status, observed: validation.summary, output: validation.output, expected: 'Command exits successfully for this candidate' }] : []), ...guardrails, ...(evidence?.manifest.steps ?? steps)];
   const screenshots = [];
   const cards = allSteps.map((step, index) => {
     const image = evidence?.images.get(step.screenshot);

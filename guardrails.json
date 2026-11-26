@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "guardrails": [
+    {
+      "name": "test",
+      "command": [
+        "npm",
+        "run",
+        "test"
+      ],
+      "source": "package.json scripts.test",
+      "timeoutSeconds": 300
+    }
+  ]
+}
