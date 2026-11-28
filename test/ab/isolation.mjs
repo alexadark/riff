@@ -6,7 +6,7 @@ import path from 'node:path';
 const KEPT = ['PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TERM', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS'];
 const MODEL_AUTH = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR'];
 export const TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Agent', 'Skill', 'TodoWrite'];
-const DENIED = ['Bash(git push:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Bash(claude:*)', 'Bash(codex:*)', 'Bash(opencode:*)'];
+const DENIED = ['Bash(git push:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Bash(claude:*)', 'Bash(codex:*)', 'Bash(opencode:*)', 'Bash(commandcode:*)'];
 
 const pick = (names) => Object.fromEntries(names.filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]));
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -43,6 +43,7 @@ export function commandEnv(dir, home) {
     // External reviewers are paid outside the spending limit.
     RIFF_REVIEW_CODEX_BIN: disabled,
     RIFF_REVIEW_OPENCODE_BIN: disabled,
+    RIFF_REVIEW_COMMANDCODE_BIN: disabled,
     RIFF_REVIEW_CLAUDE_BIN: disabled,
   };
 }

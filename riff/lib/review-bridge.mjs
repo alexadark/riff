@@ -9,23 +9,26 @@ export const SCHEMA_FILE = path.join(PROMPTS, 'output.schema.json');
 export const REVIEW_TYPES = ['discovery', 'functional', 'security', 'delivery'];
 const SEVERITIES = ['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const BLOCKING = new Set(['HIGH', 'CRITICAL']);
-const FAMILY = { codex: 'openai', claude: 'anthropic', opencode: 'opencode' };
+const FAMILY = { codex: 'openai', claude: 'anthropic', opencode: 'opencode', commandcode: 'commandcode' };
+// CLIs that serve models from many vendors: the family comes from the model ID, not from the CLI.
+const MULTI_VENDOR = new Set(['opencode', 'commandcode']);
 
-// The model family of a chain entry: an explicit `family`, else the CLI's family, else (for opencode,
-// which serves models from many providers) the vendor named in the model ID.
+// The model family of a chain entry: an explicit `family`, else the CLI's family, else (for a CLI that
+// serves models from many providers) the vendor named in the model ID.
 function familyOf(entry) {
   if (entry.family) return entry.family;
-  if (entry.via !== 'opencode') return FAMILY[entry.via];
+  if (!MULTI_VENDOR.has(entry.via)) return FAMILY[entry.via];
   const name = String(entry.model ?? '').toLowerCase();
-  for (const vendor of ['deepseek', 'qwen', 'kimi', 'glm', 'mistral', 'llama', 'gemini', 'grok']) if (name.includes(vendor)) return vendor;
-  return 'opencode';
+  for (const [vendor, family] of [['claude', 'anthropic'], ['gpt', 'openai'], ['deepseek', 'deepseek'], ['qwen', 'qwen'], ['kimi', 'kimi'], ['glm', 'glm'], ['minimax', 'minimax'], ['mistral', 'mistral'], ['llama', 'llama'], ['gemini', 'gemini'], ['grok', 'grok']]) if (name.includes(vendor)) return family;
+  return FAMILY[entry.via];
 }
 
 export const DEFAULT_REVIEWERS = {
   chain: [
     { via: 'codex', model: 'gpt-6.1-sol' },
-    // DeepSeek V4.1 Flash through opencode (provider "venice" in the opencode config), when Codex is out of quota.
-    { via: 'opencode', model: 'venice/deepseek-v4-1-flash' },
+    // DeepSeek V4.1 Flash through Command Code, when Codex is out of quota. The ultrafast deployment reviews a
+    // 90 KB diff in one to two minutes; the standard one did not finish such a review in 20 minutes.
+    { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash-ultrafast' },
   ],
   effort: { default: 'medium', security: 'high', delivery: 'high' },
   timeoutSeconds: 1200,
@@ -67,6 +70,7 @@ export function buildPrompt(type, context) {
 function binary(via, env) {
   if (via === 'codex') return env.RIFF_REVIEW_CODEX_BIN || 'codex';
   if (via === 'opencode') return env.RIFF_REVIEW_OPENCODE_BIN || 'opencode';
+  if (via === 'commandcode') return env.RIFF_REVIEW_COMMANDCODE_BIN || 'commandcode';
   return env.RIFF_REVIEW_CLAUDE_BIN || 'claude';
 }
 
@@ -88,7 +92,7 @@ export function unavailableReason(text) {
   const value = String(text ?? '');
   if (/not logged in|please run \/login|codex login|unauthori[sz]ed|\b401\b|authentication/i.test(value)) return 'not-logged-in';
   if (/usage limit|rate.?limit|quota|\b429\b|too many requests|credit balance|insufficient (?:balance|credits?|funds)|payment required|\b402\b/i.test(value)) return 'quota';
-  if (/model.{0,80}(not (found|supported|available|exist)|does not exist|unknown|unavailable|not included)|model_not_found|invalid model/i.test(value)) return 'model-unavailable';
+  if (/model.{0,80}(not (found|supported|available|exist)|does not exist|unknown|unavailable|not included)|model_not_found|invalid model|unknown model/i.test(value)) return 'model-unavailable';
   return null;
 }
 
@@ -148,6 +152,11 @@ function extractJson(text) {
   return value;
 }
 
+// For a CLI without an output schema flag: the schema goes into the prompt.
+function schemaPrompt(prompt, schema) {
+  return `${prompt}\n\n## Output\n\nYou are read-only: you can read, list and search files, nothing else. When the review is done, answer with one JSON object that matches this JSON Schema and nothing else (no prose, no code fence):\n\n${schema}`;
+}
+
 // opencode's built-in "plan" agent only denies edits: its shell tool stays allowed, even without --auto. The
 // review runs a dedicated agent instead, defined inline, that can only read, list and search files (secrets
 // excluded). The inline config only applies to a private server (--standalone), not the background service.
@@ -172,7 +181,7 @@ function runOpencode(entry, effort, prompt, root, settings, env) {
   const schema = readFileSync(SCHEMA_FILE, 'utf8');
   const model = entry.variant ? `${entry.model}#${entry.variant}` : entry.model;
   const args = ['run', '--standalone', '-m', model, '--agent', OPENCODE_REVIEW_AGENT, '--format', 'json', '--archived'];
-  const input = `${prompt}\n\n## Output\n\nYou are read-only: you can read, list and search files, nothing else. When the review is done, answer with one JSON object that matches this JSON Schema and nothing else (no prose, no code fence):\n\n${schema}`;
+  const input = schemaPrompt(prompt, schema);
   const result = spawnSync(bin, args, { input, cwd: root, encoding: 'utf8', env: opencodeEnv(env), timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
   const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
   if (result.error?.code === 'ENOENT') return { unavailable: 'cli-missing' };
@@ -186,6 +195,23 @@ function runOpencode(entry, effort, prompt, root, settings, env) {
   const texts = events.filter((event) => event.type === 'text' && typeof event.part?.text === 'string').map((event) => event.part.text);
   if (!texts.length) return { invalid: 'no output message' };
   return { raw: extractJson(texts[texts.length - 1]), model: entry.model };
+}
+
+// Command Code in print mode with plan permissions can read and search files and nothing else: it withholds
+// the shell tool and refuses writes. Text output is the final message alone; the JSON event stream repeats
+// the session state on every event and grows too fast for a long review. Effort names depend on the model
+// (DeepSeek takes off, low, high, max), so only an explicit `effort` on the chain entry is passed.
+function runCommandcode(entry, effort, prompt, root, settings, env) {
+  const bin = binary('commandcode', env);
+  const schema = readFileSync(SCHEMA_FILE, 'utf8');
+  const args = ['-p', '--permission-mode', 'plan', '--trust', '--skip-onboarding', '--no-session', '--no-skills', '--safe-mode', '--no-auto-update', '-m', entry.model, ...(entry.effort ? ['--effort', entry.effort] : [])];
+  const result = spawnSync(bin, args, { input: schemaPrompt(prompt, schema), cwd: root, encoding: 'utf8', env, timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
+  const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+  if (result.error?.code === 'ENOENT') return { unavailable: 'cli-missing' };
+  if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { unavailable: 'timeout' };
+  if (result.status !== 0) return { unavailable: unavailableReason(text) ?? `error: ${errorTail(text)}` };
+  if (!String(result.stdout ?? '').trim()) return { invalid: 'no output message' };
+  return { raw: extractJson(result.stdout), model: entry.model };
 }
 
 export function parseVerdict(raw) {
@@ -212,10 +238,11 @@ export function runReviewChain({ type, prompt, root, config, env = process.env, 
   const childEnvironment = childEnv(env);
   for (const entry of settings.chain) {
     if (!FAMILY[entry.via]) { skipped.push({ id: `${entry.via}:${entry.model}`, reason: 'unsupported-via' }); continue; }
-    // opencode takes no effort setting: its ID names the variant it ran with, or "default".
-    const label = entry.via === 'opencode' ? entry.variant ?? 'default' : effort;
+    // opencode and Command Code take no effort from the review type: the ID names the variant or effort the
+    // chain entry set, or "default".
+    const label = { opencode: entry.variant ?? 'default', commandcode: entry.effort ?? 'default' }[entry.via] ?? effort;
     const id = `${entry.via}:${entry.model}@${label}`;
-    const runner = { codex: runCodex, claude: runClaude, opencode: runOpencode }[entry.via];
+    const runner = { codex: runCodex, claude: runClaude, opencode: runOpencode, commandcode: runCommandcode }[entry.via];
     const attempt = () => {
       const remaining = deadline ? deadline - Date.now() : Infinity;
       if (remaining < MIN_REVIEWER_MS) return { unavailable: 'run-timeout' };

@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const via = process.env.FAKE_VIA_OVERRIDE || path.basename(process.argv[1]).replace('fake-', '');
 const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log({ codex: 'codex-cli 0.0.0-fake', opencode: 'opencode v0.0.0-fake' }[via] ?? '0.0.0 (Claude Code fake)'); process.exit(0); }
+if (args[0] === '--version') { console.log({ codex: 'codex-cli 0.0.0-fake', opencode: 'opencode v0.0.0-fake', commandcode: '0.0.0-fake-commandcode' }[via] ?? '0.0.0 (Claude Code fake)'); process.exit(0); }
 if (args[0] === 'login') process.exit(0);
 const dir = path.dirname(process.argv[1]);
 const plan = JSON.parse(fs.readFileSync(path.join(dir, 'fake-plan.json'), 'utf8'));
@@ -37,6 +37,8 @@ if (via === 'opencode') {
   const agent = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT || '{}').agent?.[args[args.indexOf('--agent') + 1]];
   if (!args.includes('--standalone') || args[args.indexOf('--agent') + 1] !== 'riff-review' || agent?.permission?.['*'] !== 'deny' || agent.permission.shell) { console.error('fake opencode: unsafe reviewer agent'); process.exit(3); }
 }
+// Command Code must run headless in plan mode, where it can only read, and never with permissions bypassed.
+if (via === 'commandcode' && (!args.includes('-p') || args[args.indexOf('--permission-mode') + 1] !== 'plan' || args.includes('--yolo') || args.includes('--dangerously-skip-permissions') || args.includes('--effort') !== Boolean(plan.commandcodeEffort) || (plan.commandcodeEffort && args[args.indexOf('--effort') + 1] !== plan.commandcodeEffort))) { console.error('fake commandcode: unsafe or unexpected reviewer flags'); process.exit(3); }
 if (behavior === 'quota' && via === 'opencode') { emit({ type: 'error', error: { name: 'APIError', data: { message: 'Insufficient balance (402)' } } }); process.exit(0); }
 if (behavior === 'quota') { console.error("ERROR: You've hit your usage limit."); process.exit(1); }
 const verdicts = {
@@ -52,6 +54,7 @@ else if (via === 'opencode') {
   emit({ type: 'text', part: { type: 'text', text: 'Here is the verdict:\\n\\\`\\\`\\\`json\\n' + body + '\\n\\\`\\\`\\\`' } });
   emit({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop' } });
 }
+else if (via === 'commandcode') console.log('Here is the verdict:\\n\\\`\\\`\\\`json\\n' + body + '\\n\\\`\\\`\\\`');
 else console.log(JSON.stringify({ is_error: false, result: body, structured_output: behavior === 'invalid' ? undefined : JSON.parse(body), modelUsage: { 'claude-opus-5-5': {} } }));
 `;
 
@@ -62,7 +65,7 @@ function cli(root, env, ...args) {
 function baseEnv(root) {
   return { HOME: path.join(root, '.fixture-home'), CODEX_HOME: path.join(root, '.fixture-home/.codex'), RIFF_IDEAS_FILE: path.join(root, '.fixture-home/ideas.ndjson'),
     RIFF_REVIEW_CODEX_BIN: path.join(root, '.fixture-home/fake-codex'), RIFF_REVIEW_CLAUDE_BIN: path.join(root, '.fixture-home/fake-claude'),
-    RIFF_REVIEW_OPENCODE_BIN: path.join(root, '.fixture-home/fake-opencode'), CLAUDECODE: '1' };
+    RIFF_REVIEW_OPENCODE_BIN: path.join(root, '.fixture-home/fake-opencode'), RIFF_REVIEW_COMMANDCODE_BIN: path.join(root, '.fixture-home/fake-commandcode'), CLAUDECODE: '1' };
 }
 function ok(root, ...args) {
   const result = cli(root, {}, ...args);
@@ -89,7 +92,7 @@ function fixture() {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-review-bridge-')));
   roots.push(root);
   git(root, 'init', '-q');
-  for (const via of ['codex', 'claude', 'opencode']) { write(root, `.fixture-home/fake-${via}`, FAKE); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
+  for (const via of ['codex', 'claude', 'opencode', 'commandcode']) { write(root, `.fixture-home/fake-${via}`, FAKE); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
   plan(root, {});
   write(root, '.gitignore', '.fixture-home/\n.riff-codex\n.agents/\n.codex/\n.claude/\n');
   write(root, 'README.md', 'baseline\n');
@@ -182,38 +185,57 @@ test('a blocking finding fails the review even when the model says pass, without
   assert.equal(calls(root).length, 1);
 });
 
-test('Sol out of quota falls back to DeepSeek through opencode, which records the review', () => {
+test('Sol out of quota falls back to DeepSeek through Command Code, which records the review', () => {
   const root = fixture();
   plan(root, { 'codex:gpt-6.1-sol': 'quota' });
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
   assert.equal(result.status, 'pass');
-  assert.equal(result.reviewer.id, 'opencode:venice/deepseek-v4-1-flash@default');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
   assert.equal(result.reviewer.family, 'deepseek');
   assert.equal(result.reviewer.sameFamily, false);
-  assert.equal(result.reviewer.cli, 'opencode v0.0.0-fake');
+  assert.equal(result.reviewer.cli, '0.0.0-fake-commandcode');
   assert.deepEqual(result.reviewer.skipped, [{ id: 'codex:gpt-6.1-sol@medium', reason: 'quota' }]);
-  assert.deepEqual(calls(root), ['codex:gpt-6.1-sol prompt-ok', 'opencode:venice/deepseek-v4-1-flash prompt-ok']);
+  assert.deepEqual(calls(root), ['codex:gpt-6.1-sol prompt-ok', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast prompt-ok']);
   const recorded = record(root, result.record);
   assert.equal(recorded.status, 0, recorded.text);
   const receipt = read(root, '.riff-data/receipts/a-functional.json');
-  assert.equal(receipt.reviewer.id, 'opencode:venice/deepseek-v4-1-flash@default');
-  assert.equal(receipt.model, 'opencode:venice/deepseek-v4-1-flash');
+  assert.equal(receipt.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
+  assert.equal(receipt.model, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast');
 });
 
-test('malformed output gets one retry before the next reviewer runs; an opencode error event counts as unavailable; an empty chain is an error', () => {
+test('malformed output gets one retry before the next reviewer runs; a Command Code failure counts as unavailable; an empty chain is an error', () => {
   const root = fixture();
   plan(root, { 'codex:gpt-6.1-sol': 'invalid' });
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
-  assert.equal(result.reviewer.id, 'opencode:venice/deepseek-v4-1-flash@default');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
   assert.deepEqual(result.reviewer.skipped.map((item) => item.reason), ['invalid-output: output is not JSON']);
-  assert.deepEqual(calls(root).map((line) => line.split(' ')[0]), ['codex:gpt-6.1-sol', 'codex:gpt-6.1-sol', 'opencode:venice/deepseek-v4-1-flash']);
-  plan(root, { 'codex:gpt-6.1-sol': 'quota', 'opencode:venice/deepseek-v4-1-flash': 'quota' });
+  assert.deepEqual(calls(root).map((line) => line.split(' ')[0]), ['codex:gpt-6.1-sol', 'codex:gpt-6.1-sol', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast']);
+  plan(root, { 'codex:gpt-6.1-sol': 'quota', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast': 'quota' });
   const failed = cli(root, {}, 'review', 'run', '--type', 'functional');
   assert.notEqual(failed.status, 0, failed.text);
-  assert.match(failed.text, /no reviewer in the chain could run: codex:gpt-6.1-sol@medium \(quota\), opencode:venice\/deepseek-v4-1-flash@default \(quota\)/);
+  assert.match(failed.text, /no reviewer in the chain could run: codex:gpt-6.1-sol@medium \(quota\), commandcode:deepseek\/deepseek-v4.1-flash-ultrafast@default \(quota\)/);
   assert.match(readFileSync(path.join(root, '.riff-data/events.ndjson'), 'utf8'), /review_unavailable/);
+});
+
+test('a configured chain runs opencode with its read-only agent and Command Code with the effort its entry names', () => {
+  const root = fixture();
+  const config = read(root, '.riff-data/config.json');
+  write(root, '.riff-data/config.json', { ...config, reviewers: { chain: [{ via: 'opencode', model: 'venice/deepseek-v4-1-flash' }, { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash-ultrafast', effort: 'high' }] } });
+  plan(root, { 'opencode:venice/deepseek-v4-1-flash': 'quota', commandcodeEffort: 'high' });
+  validatedCandidate(root);
+  const result = review(root, '--type', 'functional');
+  assert.equal(result.status, 'pass');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@high');
+  assert.deepEqual(result.reviewer.skipped, [{ id: 'opencode:venice/deepseek-v4-1-flash@default', reason: 'quota' }]);
+  plan(root, {});
+  write(root, 'README.md', 'feature, revised\n');
+  git(root, 'add', '--', 'README.md');
+  ok(root, 'wave', 'validate', 'a', '--run', '--command', JSON.stringify([process.execPath, '-e', '0']), '--paths', '["README.md"]');
+  const viaOpencode = review(root, '--type', 'functional');
+  assert.equal(viaOpencode.reviewer.id, 'opencode:venice/deepseek-v4-1-flash@default');
+  assert.equal(viaOpencode.reviewer.family, 'deepseek');
 });
 
 test('discovery and delivery artifacts are accepted by their record commands, and a third failed dossier round is refused', () => {
