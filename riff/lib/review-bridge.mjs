@@ -26,9 +26,10 @@ function familyOf(entry) {
 export const DEFAULT_REVIEWERS = {
   chain: [
     { via: 'codex', model: 'gpt-6.1-sol' },
-    // DeepSeek V4.1 Flash through Command Code, when Codex is out of quota. The ultrafast deployment reviews a
-    // 90 KB diff in one to two minutes; the standard one did not finish such a review in 20 minutes.
-    { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash-ultrafast' },
+    // DeepSeek V4.1 Flash through Command Code, when Codex is out of quota. It reviews a small change in about
+    // 30 s but did not finish a 90 KB diff in 20 minutes. The ultrafast deployment did, in one to two minutes,
+    // at a much higher plan cost: set it on the chain entry only when that cost is acceptable.
+    { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' },
   ],
   effort: { default: 'medium', security: 'high', delivery: 'high' },
   timeoutSeconds: 1200,

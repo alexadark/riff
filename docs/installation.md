@@ -131,7 +131,7 @@ Reviews run the same way whichever host builds. A review files its result under 
 
 ```json
 "reviewers": {
-  "chain": [{ "via": "codex", "model": "gpt-6.1-sol" }, { "via": "commandcode", "model": "deepseek/deepseek-v4.1-flash-ultrafast" }, { "via": "claude", "model": "opus" }],
+  "chain": [{ "via": "codex", "model": "gpt-6.1-sol" }, { "via": "commandcode", "model": "deepseek/deepseek-v4.1-flash" }, { "via": "claude", "model": "opus" }],
   "effort": { "default": "medium", "security": "high", "delivery": "high" }
 }
 ```

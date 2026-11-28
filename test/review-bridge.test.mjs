@@ -191,17 +191,17 @@ test('Sol out of quota falls back to DeepSeek through Command Code, which record
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
   assert.equal(result.status, 'pass');
-  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash@default');
   assert.equal(result.reviewer.family, 'deepseek');
   assert.equal(result.reviewer.sameFamily, false);
   assert.equal(result.reviewer.cli, '0.0.0-fake-commandcode');
   assert.deepEqual(result.reviewer.skipped, [{ id: 'codex:gpt-6.1-sol@medium', reason: 'quota' }]);
-  assert.deepEqual(calls(root), ['codex:gpt-6.1-sol prompt-ok', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast prompt-ok']);
+  assert.deepEqual(calls(root), ['codex:gpt-6.1-sol prompt-ok', 'commandcode:deepseek/deepseek-v4.1-flash prompt-ok']);
   const recorded = record(root, result.record);
   assert.equal(recorded.status, 0, recorded.text);
   const receipt = read(root, '.riff-data/receipts/a-functional.json');
-  assert.equal(receipt.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
-  assert.equal(receipt.model, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast');
+  assert.equal(receipt.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash@default');
+  assert.equal(receipt.model, 'commandcode:deepseek/deepseek-v4.1-flash');
 });
 
 test('malformed output gets one retry before the next reviewer runs; a Command Code failure counts as unavailable; an empty chain is an error', () => {
@@ -209,25 +209,25 @@ test('malformed output gets one retry before the next reviewer runs; a Command C
   plan(root, { 'codex:gpt-6.1-sol': 'invalid' });
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
-  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@default');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash@default');
   assert.deepEqual(result.reviewer.skipped.map((item) => item.reason), ['invalid-output: output is not JSON']);
-  assert.deepEqual(calls(root).map((line) => line.split(' ')[0]), ['codex:gpt-6.1-sol', 'codex:gpt-6.1-sol', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast']);
-  plan(root, { 'codex:gpt-6.1-sol': 'quota', 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast': 'quota' });
+  assert.deepEqual(calls(root).map((line) => line.split(' ')[0]), ['codex:gpt-6.1-sol', 'codex:gpt-6.1-sol', 'commandcode:deepseek/deepseek-v4.1-flash']);
+  plan(root, { 'codex:gpt-6.1-sol': 'quota', 'commandcode:deepseek/deepseek-v4.1-flash': 'quota' });
   const failed = cli(root, {}, 'review', 'run', '--type', 'functional');
   assert.notEqual(failed.status, 0, failed.text);
-  assert.match(failed.text, /no reviewer in the chain could run: codex:gpt-6.1-sol@medium \(quota\), commandcode:deepseek\/deepseek-v4.1-flash-ultrafast@default \(quota\)/);
+  assert.match(failed.text, /no reviewer in the chain could run: codex:gpt-6.1-sol@medium \(quota\), commandcode:deepseek\/deepseek-v4.1-flash@default \(quota\)/);
   assert.match(readFileSync(path.join(root, '.riff-data/events.ndjson'), 'utf8'), /review_unavailable/);
 });
 
 test('a configured chain runs opencode with its read-only agent and Command Code with the effort its entry names', () => {
   const root = fixture();
   const config = read(root, '.riff-data/config.json');
-  write(root, '.riff-data/config.json', { ...config, reviewers: { chain: [{ via: 'opencode', model: 'venice/deepseek-v4-1-flash' }, { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash-ultrafast', effort: 'high' }] } });
+  write(root, '.riff-data/config.json', { ...config, reviewers: { chain: [{ via: 'opencode', model: 'venice/deepseek-v4-1-flash' }, { via: 'commandcode', model: 'deepseek/deepseek-v4.1-flash', effort: 'high' }] } });
   plan(root, { 'opencode:venice/deepseek-v4-1-flash': 'quota', commandcodeEffort: 'high' });
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
   assert.equal(result.status, 'pass');
-  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash-ultrafast@high');
+  assert.equal(result.reviewer.id, 'commandcode:deepseek/deepseek-v4.1-flash@high');
   assert.deepEqual(result.reviewer.skipped, [{ id: 'opencode:venice/deepseek-v4-1-flash@default', reason: 'quota' }]);
   plan(root, {});
   write(root, 'README.md', 'feature, revised\n');
