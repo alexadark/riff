@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const RIFF_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const RIFF_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const AGENTS_DIR = path.join(RIFF_ROOT, 'agents');
 const READ_ONLY_TOOLS = 'Read, Grep, Glob';
 

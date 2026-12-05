@@ -1,0 +1,84 @@
+import path from 'node:path';
+import { quote, sha, shellQuote } from '../../core/cli.mjs';
+import { CLI_SCRIPT, LEGACY_FRAMEWORK_DIR, PLUGIN_ROOT } from '../../core/paths.mjs';
+
+export const HOOK_ID = 'riff-codex-hook:';
+export const LEGACY_HOOK_ID = 'riff-hook:';
+
+// Claude Code runs project hooks in every linked worktree of a session, for example a subagent
+// with worktree isolation, where the machine-local framework link is absent. Its commands
+// therefore resolve the CLI like the Git wrappers: this checkout, the main checkout, then the
+// absolute install path. Codex reads hooks only from the checkout's own .codex/hooks.json.
+export function sessionHookCliResolver(frameworkDir) {
+  return [
+    `riff_cli="$(git rev-parse --show-toplevel 2>/dev/null)/${frameworkDir}/bin/riff.mjs";`,
+    `[ -f "$riff_cli" ] || riff_cli="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")/${frameworkDir}/bin/riff.mjs";`,
+    `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs'))};`,
+  ].join(' ');
+}
+
+export function desiredHooks(script = CLI_SCRIPT, host = 'codex') {
+  // A { frameworkDir } script asks for the worktree-aware resolver instead of a fixed path.
+  const cli = typeof script === 'object' ? `${sessionHookCliResolver(script.frameworkDir)} /usr/bin/env node "$riff_cli"` : `/usr/bin/env node ${quote(script)}`;
+  const handler = (name, extra = {}) => ({
+    type: 'command',
+    command: `${cli} hook ${name} --id ${HOOK_ID}${name}`,
+    timeout: 10,
+    ...extra,
+  });
+  // additionalContextLimit is a Codex field; Claude Code edits through Edit, Write, MultiEdit and NotebookEdit.
+  const limit = (size) => (host === 'codex' ? { additionalContextLimit: size } : {});
+  const tools = host === 'codex' ? 'Bash|apply_patch|Edit|Write|mcp__.*' : 'Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
+  // A Claude Code Bash call names no edited file, so the post-edit scan has nothing to read there;
+  // the pre-commit hook scans what Bash stages. Codex keeps Bash: apply_patch can arrive through it.
+  const editTools = host === 'codex' ? tools : 'Edit|Write|MultiEdit|NotebookEdit|mcp__.*';
+  return {
+    SessionStart: [{ matcher: 'startup|resume|clear|compact', hooks: [handler('session-start', { statusMessage: 'Loading RIFF project context', ...limit(800) })] }],
+    PreCompact: [{ matcher: 'manual|auto', hooks: [handler('pre-compact', { statusMessage: 'Saving RIFF checkpoint' })] }],
+    PreToolUse: [{ matcher: tools, hooks: [handler('pre-tool', { statusMessage: 'Checking RIFF safety boundary' })] }],
+    PostToolUse: [{ matcher: editTools, hooks: [handler('post-tool', { statusMessage: 'Recording RIFF change signals', ...limit(900) })] }],
+    Stop: [{ hooks: [handler('stop', { statusMessage: 'Checking RIFF handoff' })] }],
+    SessionEnd: [{ hooks: [handler('session-end', { timeout: 3 })] }],
+  };
+}
+
+export function isLegacyCodexHook(command) {
+  return command.includes(LEGACY_HOOK_ID) && command.includes(`/${LEGACY_FRAMEWORK_DIR}/bin/riff.mjs`);
+}
+
+export function mergeHooks(existing, script = CLI_SCRIPT, removeLegacyCodexHooks = false, machineManaged = false, host = 'codex') {
+  const result = existing ?? (host === 'codex' ? { description: 'Project-local Codex hooks.' } : {});
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('hooks.json root must be an object');
+  if (result.hooks !== undefined && (typeof result.hooks !== 'object' || Array.isArray(result.hooks))) throw new Error('hooks.json hooks must be an object');
+  result.hooks ??= {};
+  for (const [eventName, groups] of Object.entries(result.hooks)) {
+    if (!Array.isArray(groups)) throw new Error(`hooks.${eventName} must be an array`);
+    result.hooks[eventName] = groups
+      .map((group) => ({
+        ...group,
+        hooks: (group.hooks ?? []).filter((hook) => {
+          const command = String(hook.command ?? '');
+          return !command.includes(HOOK_ID) && !(removeLegacyCodexHooks && isLegacyCodexHook(command));
+        }),
+      }))
+      .filter((group) => group.hooks.length > 0);
+  }
+  for (const [eventName, groups] of Object.entries(machineManaged ? {} : desiredHooks(script, host))) {
+    result.hooks[eventName] ??= [];
+    result.hooks[eventName].push(...groups);
+  }
+  if (host === 'codex') result.description ??= 'Project-local Codex hooks.';
+  return result;
+}
+
+export function hooksHash(hooks) {
+  const managed = [];
+  for (const [eventName, groups] of Object.entries(hooks.hooks ?? {})) {
+    for (const group of groups) {
+      for (const hook of group.hooks ?? []) {
+        if (String(hook.command ?? '').includes(HOOK_ID)) managed.push([eventName, group.matcher ?? '', hook]);
+      }
+    }
+  }
+  return sha(JSON.stringify(managed));
+}

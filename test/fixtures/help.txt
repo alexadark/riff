@@ -1,0 +1,57 @@
+Model advice (never switches the active model):
+  riff model-advice catalog|show
+  riff model-advice configure --mode off|local|jev [--allow-jev-summary]
+  riff model-advice recommend|plan --input FILE|- [--mode off|local|jev] [--allow-jev-summary] [--reason TEXT]
+
+RIFF 0.5.0
+
+Usage:
+  riff init [--project-root PATH] [--git-init] [--configure] [--non-interactive] [--autonomy loop|guided]
+  riff init --check [--json]   (prerequisites only; changes nothing)
+  riff resync [--record-hooks-approved]
+  riff doctor [--record-hooks-approved]
+  riff dashboard [--port 4000|--no-open|--snapshot|--check]
+  riff status [--json]
+  riff delivery [--merge standing|ask|none] [--deploy standing|ask|none]
+  riff discovery [snapshot|check|review --evidence FILE]
+  riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]
+  riff wave select --parallel
+  riff observations list
+  riff observations review --id ID --revision REV --status resolved --note "Verified correction"
+  riff wave [select|resume|sync|activate|context|checkpoint|validate|review|decision|risk|retry|park|block|await|complete] ...
+
+Wave state examples:
+  riff wave sync [--preserve-legacy-verification]
+  riff wave context [phase-id] [--json]
+  riff wave checkpoint phase-1 --summary "Verified outcome" --next "Next action and references"
+  riff wave activate phase-1
+  riff wave validate phase-1 --run --command '["npm","test"]' --paths '["src","test"]'
+  riff wave validate phase-1 --rerun   (same command, paths and manifest as the last run, restaged)
+  riff wave validate phase-1 --run ... --timeout-seconds 300   (default 60, or validation.runTimeoutSeconds)
+  riff wave park phase-1 --kind validation-failure --reason "Formal retry failed"
+  riff wave review phase-1 --type functional --status pass --summary "Vertical outcome works" --evidence .riff-data/review.json
+  riff wave decision phase-1 --note "Kept the verbatim quote; redaction happens at display" [--type functional|security|contract]
+  riff wave risk phase-1 --kind crash-window|runtime-unverified|edge-case --severity MEDIUM --summary "..." --note "why it stays open" [--finding "review finding title"]
+  riff wave complete phase-1 --commit HEAD
+  riff wave complete phase-1 --commit HEAD --accept-risks --reason "owner decision"   (owner instruction only)
+
+Evidence and lifecycle:
+  riff report --evidence .riff-data/verification.json
+  riff promote [--apply --architecture FILE --roadmap FILE --functional FILE [--security FILE]]
+  riff incident log --evidence FILE
+  riff guardrails detect [--json]
+  riff guardrails record [--file FILE] [--timeout-seconds N]   (the user's list wins over detection)
+  riff guardrails run   (CI: every recorded guardrail, baseline findings tolerated)
+  riff lesson list
+  riff lesson record --file .riff-data/lesson.json
+  riff lesson check [--since REF]
+  riff lesson prove --file test/x.test.mjs --check '["node","--test","test/x.test.mjs"]' --shows "failure text" [--before REF] [--phase ID]   (or --cannot REASON)
+  riff improve record --phase phase-1 --file .riff-data/improvements.json
+  riff improve list [--target project|riff]
+  riff improve decide --id ID --status taken|dismissed [--note REASON]
+  riff finish --review FILE
+  riff finish --check
+  riff state import --from WORKTREE_PATH --phase phase-1 [--dry-run]
+
+Loop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.
+RIFF never provides a public next command. Selection belongs to wave.

@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog, normalizeInput, eligibleProfiles, recommend } from '../riff/lib/model-advice.mjs';
-import { withLock } from '../riff/lib/safety.mjs';
+import { withLock } from '../riff/lib/core/lock.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'riff/bin/riff.mjs');

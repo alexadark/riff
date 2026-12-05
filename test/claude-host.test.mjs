@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { AGENTS_DIR, claudeAgents } from '../riff/lib/claude-agents.mjs';
+import { AGENTS_DIR, claudeAgents } from '../riff/lib/hosts/agents/claude.mjs';
 
 const RIFF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'riff');
 const catalog = JSON.parse(readFileSync(path.join(RIFF, 'references', 'model-profiles.json'), 'utf8'));

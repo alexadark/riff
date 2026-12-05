@@ -1,0 +1,28 @@
+import { existsSync, lstatSync } from 'node:fs';
+import path from 'node:path';
+import { otherWorktrees } from '../core/git.mjs';
+import { CODEX_STATE_DIR, readJson, STATE_DIR } from '../core/paths.mjs';
+
+// A linked worktree holding a copy of this checkout's state with an active phase makes its
+// pre-commit hook ask for review receipts a batch worker can't produce.
+export function copiedWorktreeStates(root) {
+  const notes = [];
+  let worktrees = [];
+  try { worktrees = otherWorktrees(root); } catch { return notes; }
+  for (const worktree of worktrees) {
+    try {
+      const file = [STATE_DIR, CODEX_STATE_DIR].map((dir) => path.join(worktree, dir, 'state.json')).find((candidate) => existsSync(candidate));
+      if (!file || lstatSync(path.dirname(file)).isSymbolicLink()) continue;
+      const active = (readJson(file).phases ?? []).filter((phase) => phase.status === 'active').map((phase) => phase.id);
+      if (active.length) notes.push(`linked worktree ${worktree} holds RIFF state with active phase ${active.join(', ')}: its commits need review receipts. Remove that copy if the worktree is a batch worker; keep it only if it runs the whole phase, then bring it back with riff state import`);
+    } catch { /* unreadable worktree state is that checkout's own business */ }
+  }
+  return notes;
+}
+
+export const order = 130;
+
+export function check(context) {
+  const { root, add } = context;
+  for (const note of copiedWorktreeStates(root)) add('warn', 'worktree state', note);
+}

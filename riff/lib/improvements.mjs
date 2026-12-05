@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { withFileLock } from './safety.mjs';
+import { withFileLock } from './core/lock.mjs';
 
 // End-of-phase improvement proposals. The agent proposes; nothing here applies a change.
 // Project proposals live in local RIFF state; RIFF proposals go to the framework idea box.

@@ -1,0 +1,42 @@
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { executable } from '../../core/cli.mjs';
+import { PLUGIN_ROOT, readJson } from '../../core/paths.mjs';
+import { CLAUDE_COMPACT_WINDOW, CLAUDE_MARKETPLACE, CLAUDE_SETTINGS } from '../hooks/claude.mjs';
+import { HOOK_ID } from '../hooks/codex.mjs';
+
+export function claudeWindow(root) {
+  const fromEnv = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+  if (fromEnv) return { value: Number(fromEnv), source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' };
+  for (const file of [path.join(root, CLAUDE_SETTINGS), path.join(root, '.claude', 'settings.json'), path.join(homedir(), '.claude', 'settings.json')]) {
+    let value;
+    try { value = readJson(file, false)?.autoCompactWindow; } catch { continue; }
+    if (value !== undefined) return { value: Number(value), source: file };
+  }
+  return null;
+}
+
+export function claudeDoctor(root) {
+  const results = [];
+  try {
+    const settings = readJson(path.join(root, CLAUDE_SETTINGS));
+    const count = Object.values(settings.hooks ?? {}).flat().flatMap((group) => group.hooks ?? []).filter((hook) => String(hook.command ?? '').includes(HOOK_ID)).length;
+    if (count < 6) throw new Error(`only ${count}/6 RIFF hook groups found; run riff resync`);
+    results.push(['ok', 'Claude Code hooks', `${count} managed groups in ${CLAUDE_SETTINGS}`]);
+  } catch (error) { results.push(['error', 'Claude Code hooks', error.message]); }
+  const window = claudeWindow(root);
+  if (!window || !Number.isFinite(window.value)) results.push(['warn', 'Claude Code compaction', `no autoCompactWindow: Claude Code compacts near 967K; run riff resync to set ${CLAUDE_COMPACT_WINDOW}`]);
+  else if (window.value > CLAUDE_COMPACT_WINDOW) results.push(['warn', 'Claude Code compaction', `${window.value} from ${window.source} is above ${CLAUDE_COMPACT_WINDOW}`]);
+  else results.push(['ok', 'Claude Code compaction', `${window.value} from ${window.source}`]);
+  let known = {};
+  try { known = readJson(path.join(homedir(), '.claude', 'plugins', 'known_marketplaces.json'), false) ?? {}; } catch { /* unreadable registry */ }
+  const location = known[CLAUDE_MARKETPLACE]?.installLocation ?? known[CLAUDE_MARKETPLACE]?.source?.path;
+  if (location && path.resolve(location) === PLUGIN_ROOT) results.push(['ok', 'Claude Code plugin', `marketplace ${CLAUDE_MARKETPLACE} -> ${PLUGIN_ROOT}`]);
+  else results.push(['warn', 'Claude Code plugin', `${location ? `marketplace ${CLAUDE_MARKETPLACE} points to ${location}` : `marketplace ${CLAUDE_MARKETPLACE} not registered`}; once per machine run: claude plugin marketplace add ${PLUGIN_ROOT}`]);
+  results.push(executable('claude') ? ['ok', 'executable claude', 'available'] : ['warn', 'executable claude', 'missing; Claude Code host unavailable on this machine']);
+  return results;
+}
+
+export const checks = [
+  { order: 60, check: ({ root, add }) => { for (const result of claudeDoctor(root)) add(...result); } },
+];

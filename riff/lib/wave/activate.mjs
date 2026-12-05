@@ -1,0 +1,18 @@
+import { baseline } from '../core/git.mjs';
+import { markPhase, selectPhase } from '../core/state.mjs';
+import { discoveryGate } from '../gates.mjs';
+
+// Takes a phase id; the wave command reads the state and resolves the phase first.
+export const takesPhase = true;
+
+export const usage = { wave: [
+    "riff wave activate phase-1",
+  ] };
+
+export function main({ root, state, id }) {
+  const selected = selectPhase(state, id);
+  discoveryGate(root, state);
+  selected.baseCommit ??= baseline(root);
+  markPhase(root, state, selected, 'active');
+  process.stdout.write(`Activated ${id}.\n`);
+}
