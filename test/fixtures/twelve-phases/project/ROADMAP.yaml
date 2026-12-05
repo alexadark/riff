@@ -1,0 +1,128 @@
+# Twelve small phases for the pilot tests. Each phase adds one file under src/; its verify line checks it.
+# p03 and p04 run as one batch, p06 is sensitive.
+version: 1
+project:
+  name: Twelve phases
+  objective: Exercise every step of a run without a model
+phases:
+  - id: p01
+    title: Add p01
+    outcome: src/p01.txt holds the p01 note
+    priority: P1
+    depends_on: []
+    owns: [src/p01.txt]
+    done_when:
+      - src/p01.txt exists and names p01
+    verify:
+      - test -f src/p01.txt
+  - id: p02
+    title: Add p02
+    outcome: src/p02.txt holds the p02 note
+    priority: P1
+    depends_on: [p01]
+    owns: [src/p02.txt]
+    done_when:
+      - src/p02.txt exists and names p02
+    verify:
+      - test -f src/p02.txt
+  - id: p03
+    title: Add p03
+    outcome: src/p03.txt holds the p03 note
+    priority: P1
+    depends_on: [p02]
+    owns: [src/p03.txt]
+    done_when:
+      - src/p03.txt exists and names p03
+    verify:
+      - test -f src/p03.txt
+  - id: p04
+    title: Add p04
+    outcome: src/p04.txt holds the p04 note
+    priority: P1
+    depends_on: [p02]
+    owns: [src/p04.txt]
+    done_when:
+      - src/p04.txt exists and names p04
+    verify:
+      - test -f src/p04.txt
+  - id: p05
+    title: Add p05
+    outcome: src/p05.txt holds the p05 note
+    priority: P1
+    depends_on: [p03, p04]
+    owns: [src/p05.txt]
+    done_when:
+      - src/p05.txt exists and names p05
+    verify:
+      - test -f src/p05.txt
+  - id: p06
+    title: Add p06
+    outcome: src/p06.txt holds the p06 note
+    priority: P1
+    depends_on: [p05]
+    sensitive: true
+    owns: [src/p06.txt]
+    done_when:
+      - src/p06.txt exists and names p06
+    verify:
+      - test -f src/p06.txt
+  - id: p07
+    title: Add p07
+    outcome: src/p07.txt holds the p07 note
+    priority: P1
+    depends_on: [p06]
+    owns: [src/p07.txt]
+    done_when:
+      - src/p07.txt exists and names p07
+    verify:
+      - test -f src/p07.txt
+  - id: p08
+    title: Add p08
+    outcome: src/p08.txt holds the p08 note
+    priority: P1
+    depends_on: [p07]
+    owns: [src/p08.txt]
+    done_when:
+      - src/p08.txt exists and names p08
+    verify:
+      - test -f src/p08.txt
+  - id: p09
+    title: Add p09
+    outcome: src/p09.txt holds the p09 note
+    priority: P1
+    depends_on: [p08]
+    owns: [src/p09.txt]
+    done_when:
+      - src/p09.txt exists and names p09
+    verify:
+      - test -f src/p09.txt
+  - id: p10
+    title: Add p10
+    outcome: src/p10.txt holds the p10 note
+    priority: P1
+    depends_on: [p09]
+    owns: [src/p10.txt]
+    done_when:
+      - src/p10.txt exists and names p10
+    verify:
+      - test -f src/p10.txt
+  - id: p11
+    title: Add p11
+    outcome: src/p11.txt holds the p11 note
+    priority: P1
+    depends_on: [p10]
+    owns: [src/p11.txt]
+    done_when:
+      - src/p11.txt exists and names p11
+    verify:
+      - test -f src/p11.txt
+  - id: p12
+    title: Add p12
+    outcome: src/p12.txt holds the p12 note
+    priority: P1
+    depends_on: [p11]
+    owns: [src/p12.txt]
+    done_when:
+      - src/p12.txt exists and names p12
+    verify:
+      - test -f src/p12.txt

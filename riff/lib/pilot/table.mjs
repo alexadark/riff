@@ -1,0 +1,401 @@
+import { selectParallelBatch, selectReadyPhase } from '../phase-selection.mjs';
+import { reviewsFor, workerFor } from '../routing.mjs';
+
+// The transition table of a run (docs/specs/data-contracts.md, D-007): one entry per row, in the contract's
+// order. `decide(facts)` tries each row and returns the action of the first one whose condition holds. It reads
+// only the facts (riff/lib/pilot/facts.mjs): no clock, no chance, no file, no write. The same facts always give
+// the same action.
+//
+// A row returns null when its condition doesn't hold, or `{ phase, command, reason }` (and `action` when the
+// row may answer with another action, such as a `stop` when the command it would name is bound to refuse).
+// `command` is the argument list of the `riff` command to run, or null when the agent acts itself.
+// A row whose part of the contract a later version builds holds only on facts this version never reads, and
+// then stops with a reason that names what is missing.
+
+const TERMINAL = new Set(['completed', 'skipped']);
+
+const runOpen = (facts) => Boolean(facts.state.runs?.current);
+const ordered = (list) => [...list].sort();
+
+// Active phases, the lead of the wave first, then the others in roadmap order.
+function activePhases(facts) {
+  const active = facts.state.phases.filter((phase) => phase.status === 'active');
+  const lead = facts.state.activeWave?.phase;
+  return [...active.filter((phase) => phase.id === lead), ...active.filter((phase) => phase.id !== lead)];
+}
+
+// Phases waiting for a batch worktree's record to come back are not offered for activation here.
+function selectable(facts) {
+  const pending = new Set(facts.pendingIntegration.map((entry) => entry.phase));
+  return facts.state.phases.filter((phase) => !pending.has(phase.id));
+}
+
+const readyPhase = (facts) => selectReadyPhase(selectable(facts));
+
+// The first active phase for which `check` returns a result.
+function eachActive(facts, check) {
+  for (const phase of activePhases(facts)) {
+    const result = check(phase, facts.phases[phase.id]);
+    if (result) return result;
+  }
+  return null;
+}
+
+// ---------- The candidate of an active phase ----------
+
+const insidePath = (file, entry) => {
+  const owned = String(entry).replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+  return file === owned || file.startsWith(`${owned}/`);
+};
+
+// The paths a validation declares: the owned paths of every active phase when each declares some (a batch shares
+// one candidate), with the paths the phase's last validation declared (a batch member completed since); else the
+// files the candidate changed since the phase started.
+function scopePaths(facts, phase) {
+  const active = activePhases(facts);
+  if (!active.every((item) => item.owns?.length)) return ordered(facts.phases[phase.id].changed);
+  return ordered([...new Set([...active.flatMap((item) => item.owns), ...(phase.allowedPaths ?? [])])]);
+}
+
+// Why the staged tree isn't a candidate of this phase yet, or null when it is one.
+function candidateProblem(facts, phase) {
+  const changed = facts.phases[phase.id].changed;
+  if (facts.git.unstaged.length) return `tracked files have unstaged changes (${facts.git.unstaged.slice(0, 10).join(', ')}): stage the ones that belong to the phase and restore the others`;
+  const mine = phase.owns?.length ? changed.filter((file) => phase.owns.some((entry) => insidePath(file, entry))) : changed;
+  if (!mine.length) return null;
+  const scope = scopePaths(facts, phase);
+  const outside = changed.filter((file) => !scope.some((entry) => insidePath(file, entry)));
+  if (outside.length) return `the staged candidate changes files outside the owned paths of the active phases (${outside.slice(0, 10).join(', ')}): unstage them or record why the phase needs them`;
+  return null;
+}
+
+const hasCandidate = (facts, phase) => {
+  const changed = facts.phases[phase.id].changed;
+  return phase.owns?.length ? changed.some((file) => phase.owns.some((entry) => insidePath(file, entry))) : changed.length > 0;
+};
+
+// A validation failed on the staged tree: 'retry' while the one targeted correction is unused, 'correct' once it is
+// recorded after this failure, 'spent' when the validation failed again after it. Null without such a failure.
+function validationFailure(facts, phase) {
+  const validation = phase.validation;
+  if (validation?.status !== 'fail' || validation.candidate !== facts.git.staged) return null;
+  if (Number(phase.attempts ?? 0) < 1) return 'retry';
+  const retryAt = facts.phases[phase.id].retryAt;
+  return retryAt && String(retryAt) > String(validation.at) ? 'correct' : 'spent';
+}
+
+const requiredTypes = (facts, phase) => reviewsFor(phase, facts).types;
+
+// Review types whose proof doesn't hold for the staged tree and whose round limit is reached.
+const typesAtLimit = (facts, phase) => requiredTypes(facts, phase).filter((type) => {
+  const review = facts.phases[phase.id].reviews[type];
+  return !review.valid && review.failedRounds >= facts.maxFailedRounds;
+});
+
+const committed = (facts, phase) => facts.git.staged === facts.git.headTree && facts.git.head !== phase.baseCommit
+  && facts.phases[phase.id].headProof === null;
+
+function workerAction(action, facts, phase, reason, command = null) {
+  return { action, phase: phase.id, ...workerFor(action, phase, facts), command, reason };
+}
+
+const stop = (reason) => ({ action: 'stop', phase: null, command: null, reason });
+
+// ---------- Rows ----------
+
+export const ROWS = [
+  {
+    id: 'T-01',
+    action: 'stop',
+    when: (facts) => (facts.errors.length ? stop(facts.errors.join('; ')) : null),
+  },
+  {
+    id: 'T-02',
+    action: 'stop',
+    when: (facts) => (facts.state.runs?.current?.driver
+      ? stop('This run records a driver, and driver records aren\'t read in this version: check that no other session drives the run before going on.')
+      : null),
+  },
+  {
+    id: 'T-03',
+    action: 'wait',
+    when: (facts) => (facts.jobs.some((job) => job.status === 'running')
+      ? stop('A validation or review of this run is still running detached, and detached jobs aren\'t available in this version: wait for it, then record its result.')
+      : null),
+  },
+  {
+    id: 'T-04',
+    action: 'record',
+    when: (facts) => (facts.jobs.some((job) => job.status === 'finished' && !job.recorded)
+      ? stop('A detached validation or review finished without being recorded, and detached jobs aren\'t available in this version: record its result with the command it printed.')
+      : null),
+  },
+  {
+    id: 'T-05',
+    action: 'sync',
+    when: (facts) => {
+      if (facts.roadmap.refused) return stop(`ROADMAP.yaml changed in a way riff wave sync refuses: ${facts.roadmap.refused}`);
+      return facts.roadmap.changed ? { phase: null, command: ['wave', 'sync'], reason: 'ROADMAP.yaml differs from the phases RIFF holds: synchronize them before anything else.' } : null;
+    },
+  },
+  {
+    id: 'T-06',
+    action: 'stop',
+    when: (facts) => (facts.discovery.enrolled && facts.discovery.error
+      ? stop(`The dossier doesn't pass riff discovery check: ${facts.discovery.error}. Snapshot and review the dossier first.`)
+      : null),
+  },
+  {
+    id: 'T-07',
+    action: 'preflight',
+    when: (facts) => {
+      if (!facts.contract?.accessesForUnfinished || !readyPhase(facts)) return null;
+      const { state, missing } = facts.access;
+      if (state === 'missing') return stop(`riff preflight found accesses missing: ${missing.join(', ')}. The owner provides them; run riff preflight again once they are there.`);
+      // A refused activation re-tests every access; before a run opens, so does a project that never tested them.
+      if (state === 'refused' || (state === 'unknown' && !runOpen(facts))) {
+        return { phase: null, command: ['preflight'], reason: state === 'refused'
+          ? `The last activation was refused for missing accesses (${missing.join(', ')}): test every access of the unfinished phases.`
+          : 'No run is open and the accesses of the run contract have not been tested: test every access of the unfinished phases.' };
+      }
+      return null;
+    },
+  },
+  {
+    id: 'T-08',
+    action: 'resume',
+    when: (facts) => eachActive(facts, (phase) => (phase.baseCommit ? null
+      : { phase: phase.id, command: ['wave', 'resume', phase.id], reason: `${phase.id} is active without a recorded starting point: resume it to record one before any validation.` })),
+  },
+  {
+    id: 'T-09',
+    action: 'activate',
+    when: (facts) => {
+      const active = activePhases(facts);
+      // The members of a batch are activated one after another, before any of them starts its work.
+      const started = active.some((phase) => phase.expectRed || phase.validation || facts.phases[phase.id].changed.length);
+      if (started) return null;
+      const batch = selectParallelBatch(selectable(facts));
+      const next = batch.find((phase) => phase.status === 'ready');
+      if (!next) return null;
+      const members = batch.map((phase) => phase.id);
+      return { phase: next.id, command: ['wave', 'activate', next.id], reason: members.length > 1
+        ? `${members.join(', ')} can run as one batch (owned paths don't overlap): activate ${next.id}${active.length ? '' : ', then the others'}.`
+        : `${next.id} is the next ready phase: activate it.` };
+    },
+  },
+  {
+    id: 'T-10',
+    action: 'expect-red',
+    when: (facts) => eachActive(facts, (phase, observed) => (!phase.expectRed && observed.verify.commands > 0
+      ? { phase: phase.id, command: ['wave', 'validate', phase.id, '--expect-red'], reason: `Run the verify commands of ${phase.id} before the work, so each is seen failing first.` }
+      : null)),
+  },
+  {
+    id: 'T-11',
+    action: 'build',
+    when: (facts) => eachActive(facts, (phase, observed) => {
+      const failure = validationFailure(facts, phase);
+      if (failure === 'retry') {
+        // `wave retry` records the one targeted correction against the last validation of the project.
+        if (facts.state.lastValidation?.phase !== phase.id || facts.state.lastValidation?.status !== 'fail') {
+          return stop(`The validation of ${phase.id} failed, but a later validation of another phase replaced it as the last one, so riff wave retry refuses to record the targeted correction: validate ${phase.id} again by hand or set it aside.`);
+        }
+        return workerAction('fix', facts, phase, `The validation of ${phase.id} failed on this candidate (${phase.validation.summary}). Record the one targeted correction with this command, then correct the phase and stage the fix.`, ['wave', 'retry', phase.id, '--reason', 'targeted correction of the failed validation']);
+      }
+      if (failure === 'correct') return workerAction('fix', facts, phase, `Correct the failed validation of ${phase.id} (${phase.validation.summary}) and stage the fix; the targeted correction is recorded.`);
+      if (!failure) {
+        const failed = requiredTypes(facts, phase).find((type) => observed.reviews[type].failedOnStaged && observed.reviews[type].failedRounds < facts.maxFailedRounds);
+        if (failed) return workerAction('fix', facts, phase, `The ${failed} review failed on this candidate (round ${observed.reviews[failed].failedRounds} of ${facts.maxFailedRounds}): correct its blocking findings and stage the fix.`);
+      }
+      if (failure || observed.validation.valid) return null;
+      const problem = candidateProblem(facts, phase);
+      if (problem) return workerAction('build', facts, phase, `${phase.id} has no candidate to validate yet: ${problem}.`);
+      if (!hasCandidate(facts, phase)) {
+        const batch = activePhases(facts).length > 1 ? ' It shares one candidate with the other active phases.' : '';
+        return workerAction('build', facts, phase, `Build ${phase.id} (${phase.title || phase.id}) until each done_when line holds, then stage the complete candidate.${batch}`);
+      }
+      return null;
+    }),
+  },
+  {
+    id: 'T-12',
+    action: 'validate',
+    when: (facts) => eachActive(facts, (phase, observed) => {
+      // A review binds to a validation of this exact tree; a planning-only difference is enough for the commit alone.
+      const reviewMissing = requiredTypes(facts, phase).some((type) => !observed.reviews[type].valid);
+      if (observed.validation.valid && !(reviewMissing && !observed.validation.exact)) return null;
+      if (validationFailure(facts, phase) || !hasCandidate(facts, phase) || candidateProblem(facts, phase)) return null;
+      const command = ['wave', 'validate', phase.id, '--run', '--paths', JSON.stringify(scopePaths(facts, phase))];
+      if (!observed.verify.commands) return { phase: phase.id, command: null, reason: `No verify line of ${phase.id} is a command: run riff wave validate ${phase.id} --run --command '[...]' --paths '${JSON.stringify(scopePaths(facts, phase))}' with the check that proves it.` };
+      if (observed.verify.neverRed.length) return { phase: phase.id, command: null, reason: `Verify line(s) of ${phase.id} were never seen failing (${observed.verify.neverRed.join(', ')}): run ${['riff', ...command].join(' ')} --already-green REASON with why they could not fail before the work.` };
+      return { phase: phase.id, command, reason: `Validate the staged candidate of ${phase.id}: RIFF runs its verify commands and guardrails.` };
+    }),
+  },
+  {
+    id: 'T-13',
+    action: 'review',
+    when: (facts) => {
+      const missing = (phase) => {
+        const observed = facts.phases[phase.id];
+        if (!observed.validation.exact || validationFailure(facts, phase)) return [];
+        return requiredTypes(facts, phase).filter((type) => {
+          const review = observed.reviews[type];
+          return !review.valid && !review.failedOnStaged && review.failedRounds < facts.maxFailedRounds;
+        });
+      };
+      const needing = activePhases(facts).map((phase) => ({ phase, types: missing(phase) })).filter((entry) => entry.types.length);
+      if (!needing.length) return null;
+      // Phases of a batch that need the same reviews are reviewed in one call.
+      const { types } = needing[0];
+      const ids = needing.filter((entry) => entry.types.join() === types.join()).map((entry) => entry.phase.id);
+      return { phase: ids[0], command: ['review', 'run', '--type', types.join(','), '--phase', ids.join(',')],
+        reason: `The candidate of ${ids.join(', ')} is validated and needs its ${types.join(' and ')} review: run the reviewer, then record each artifact with the command it prints.` };
+    },
+  },
+  {
+    id: 'T-14',
+    action: 'accept-best-attempt',
+    when: (facts) => eachActive(facts, (phase, observed) => {
+      const limited = typesAtLimit(facts, phase);
+      if (!limited.length || validationFailure(facts, phase) || facts.contract?.onReviewLimit !== 'best-attempt') return null;
+      const findings = limited.flatMap((type) => observed.reviews[type].lastFindings.map((severity) => ({ type, severity })));
+      if (findings.some((finding) => finding.severity === 'CRITICAL' || (finding.type === 'security' && finding.severity === 'HIGH'))) return null;
+      return stop(`The ${limited.join(' and ')} review of ${phase.id} reached its round limit and the run contract keeps the best attempt, but accepting the best attempt isn't available in this version: park the phase or ask the owner.`);
+    }),
+  },
+  {
+    id: 'T-15',
+    action: 'set-aside',
+    when: (facts) => eachActive(facts, (phase, observed) => {
+      const limited = typesAtLimit(facts, phase);
+      const reason = validationFailure(facts, phase) === 'spent' ? 'validation failed again after the targeted correction'
+        : limited.length ? `${limited.join(' and ')} review reached its round limit (${Math.max(...limited.map((type) => observed.reviews[type].failedRounds))} of ${facts.maxFailedRounds})` : null;
+      if (!reason) return null;
+      return { phase: phase.id, command: ['wave', 'park', phase.id, '--kind', 'validation-failure', '--reason', reason],
+        reason: `${phase.id}: ${reason}. Park it for the owner; the run goes on with the phases that don't depend on it, and ends when nothing else is ready.` };
+    }),
+  },
+  {
+    id: 'T-16',
+    action: 'commit',
+    when: (facts) => {
+      const active = activePhases(facts);
+      if (!active.length || facts.git.staged === facts.git.headTree) return null;
+      const proven = active.every((phase) => {
+        const observed = facts.phases[phase.id];
+        return observed.stagedProof === null && observed.validation.valid && requiredTypes(facts, phase).every((type) => observed.reviews[type].valid);
+      });
+      if (!proven) return null;
+      const ids = active.map((phase) => phase.id);
+      return { phase: ids[0], command: null, reason: `Validation and the required reviews hold for the staged candidate of ${ids.join(', ')}: commit it (the pre-commit gate checks the same proof).` };
+    },
+  },
+  {
+    id: 'T-17',
+    action: 'improve',
+    when: (facts) => eachActive(facts, (phase, observed) => {
+      if (!committed(facts, phase) || !observed.improvementNeeded) return null;
+      const file = `${facts.stateDir}/improvements-${phase.id}.json`;
+      return { phase: phase.id, command: ['improve', 'record', '--phase', phase.id, '--file', file],
+        reason: `${phase.id} is the last open phase: write zero to three improvement proposals for the whole version to ${file} as a JSON array (an empty array is valid), then record them.` };
+    }),
+  },
+  {
+    id: 'T-18',
+    action: 'complete',
+    when: (facts) => eachActive(facts, (phase) => {
+      if (!committed(facts, phase)) return null;
+      // Completion of an enrolled project also refuses while a blocking observation is pending.
+      if (facts.observationError) return stop(`${phase.id} is committed, but riff wave complete refuses: ${facts.observationError}. Correct it, or review it with riff observations review, then complete.`);
+      return { phase: phase.id, command: ['wave', 'complete', phase.id, '--commit', 'HEAD'], reason: `The commit at HEAD holds the proven candidate of ${phase.id}: complete it.` };
+    }),
+  },
+  {
+    id: 'T-19',
+    action: 'integrate',
+    when: (facts) => {
+      const [entry] = facts.pendingIntegration;
+      if (!entry) return null;
+      if (!entry.merged) return { phase: entry.phase, command: null, reason: `${entry.phase} was completed in the worktree ${entry.worktree}: merge branch ${entry.branch ?? '(detached)'} into the current branch, then import its record.` };
+      return { phase: entry.phase, command: ['state', 'import', '--from', entry.worktree, '--phase', entry.phase], reason: `${entry.phase} was completed in the worktree ${entry.worktree} and its commit is merged: import its record.` };
+    },
+  },
+  {
+    id: 'T-20',
+    action: 'delivery-review',
+    when: (facts) => {
+      const end = finishedRun(facts);
+      if (!end || end.delivery.valid) return null;
+      if (end.delivery.failedOnHead) return stop('The delivery review failed on this tree: add a correction phase for its findings (add-phase skill), then build it.');
+      return { phase: null, command: ['review', 'run', '--type', 'delivery'], reason: 'Every phase is finished: review the whole delivery, then record the artifact with the command it prints.' };
+    },
+  },
+  {
+    id: 'T-21',
+    action: 'final-report',
+    when: (facts) => {
+      const end = finishedRun(facts);
+      if (!end?.delivery.valid) return null;
+      const open = (facts.state.deferred ?? []).filter((entry) => entry.status === 'open' || entry.status === 'fail').length;
+      return { phase: null, command: ['finish', '--check'], reason: `Every phase is finished and the delivery review holds: run riff finish --check, which closes the run, then write the final report.${open ? ` ${open} deferred check(s) are still open: finish --check lists them and passes once each is resolved.` : ''}` };
+    },
+  },
+  {
+    id: 'T-22',
+    action: 'stop',
+    when: (facts) => {
+      if (runOpen(facts) || activePhases(facts).length || readyPhase(facts)) return null;
+      const unfinished = facts.state.phases.filter((phase) => !TERMINAL.has(phase.status));
+      return stop(unfinished.length ? `No run is open and no phase is ready: ${describe(unfinished)}.` : 'No run is open and the roadmap is complete.');
+    },
+  },
+  {
+    id: 'T-23',
+    action: 'stop',
+    when: (facts) => {
+      const unfinished = facts.state.phases.filter((phase) => !TERMINAL.has(phase.status));
+      const why = facts.end?.terminalError ?? (facts.end && !facts.end.trackedClean ? 'the tracked files differ from HEAD after the last phase' : null);
+      return { ...stop(`No row of the table covers this state${unfinished.length ? `: ${describe(unfinished)}` : ''}${why ? `; ${why}` : ''}. Nothing was guessed.`), facts: summary(facts) };
+    },
+  },
+];
+
+// The end of a run: open, nothing active, nothing ready, every phase finished with intact proof and HEAD clean.
+function finishedRun(facts) {
+  if (!runOpen(facts) || activePhases(facts).length || readyPhase(facts) || !facts.end) return null;
+  if (facts.state.phases.some((phase) => !TERMINAL.has(phase.status))) return null;
+  return facts.end.terminalError || !facts.end.trackedClean ? null : facts.end;
+}
+
+function describe(phases) {
+  return phases.map((phase) => `${phase.id} ${phase.status}${phase.blockerKind ? ` (${phase.blockerKind})` : ''}`).join(', ');
+}
+
+// The facts a stop shows: what the table read, without the bulk of the state.
+function summary(facts) {
+  return {
+    run: facts.state.runs?.current?.id ?? null,
+    phases: Object.fromEntries(facts.state.phases.map((phase) => [phase.id, phase.status])),
+    active: activePhases(facts).map((phase) => phase.id),
+    git: { head: facts.git.head, head_tree: facts.git.headTree, staged: facts.git.staged, unstaged: facts.git.unstaged },
+    pending_integration: facts.pendingIntegration.map((entry) => entry.phase),
+    end: facts.end,
+  };
+}
+
+// The action of the first row whose condition holds: `{ row, action, phase, role, profile, brief, command, reason }`,
+// plus `facts` for a stop on a state no row covers. Only `build` and `fix` carry the worker routing chose.
+export function decide(facts) {
+  for (const row of ROWS) {
+    const result = row.when(facts);
+    if (!result) continue;
+    const action = result.action ?? row.action;
+    const worker = ['build', 'fix'].includes(action) ? result : {};
+    return {
+      row: row.id, action, phase: result.phase ?? null, role: worker.role ?? null, profile: worker.profile ?? null, brief: worker.brief ?? null,
+      command: result.command ?? null, reason: result.reason, ...(result.facts ? { facts: result.facts } : {}),
+    };
+  }
+  throw new Error('the last row of the table always holds');
+}

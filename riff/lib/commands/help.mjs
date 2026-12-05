@@ -8,11 +8,11 @@ const WAVE = new URL('../wave/', import.meta.url);
 // order; an entry not listed here (a newly added file) follows them, sorted by name.
 const ORDER = {
   advice: ['model-advice'],
-  usage: ['init', 'resync', 'doctor', 'dashboard', 'status', 'delivery', 'discovery', 'review', 'wave select', 'observations', 'wave'],
+  usage: ['init', 'resync', 'doctor', 'dashboard', 'status', 'next', 'delivery', 'discovery', 'review', 'wave select', 'observations', 'wave'],
   wave: ['wave sync', 'wave context', 'wave checkpoint', 'wave activate', 'wave validate', 'wave park', 'wave review', 'wave decision', 'wave risk', 'wave complete'],
   lifecycle: ['report', 'promote', 'incident', 'guardrails', 'lesson', 'improve', 'finish', 'state'],
 };
-const FOOTER = 'Loop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.\nRIFF never provides a public next command. Selection belongs to wave.\n';
+const FOOTER = 'Loop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.\nriff next names the one next action of a run; the command it names does the writing.\n';
 
 async function usageEntries() {
   const entries = new Map();

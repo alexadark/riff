@@ -1,0 +1,55 @@
+# The pilot and `riff next`
+
+`riff next --json` prints the one next action of a run. It reads the RIFF state, the roadmap, the run contract and a few Git facts, and writes nothing. The command the action names does the writing, and its own gate decides. The same state and files always give the same action.
+
+The output is one object:
+
+```json
+{ "action": "validate", "phase": "P-007", "role": null, "profile": null, "brief": null, "command": ["wave", "validate", "P-007", "--run", "--paths", "[\"src/a.js\"]"], "reason": "Validate the staged candidate of P-007: RIFF runs its verify commands and guardrails." }
+```
+
+- `command` is the argument list of a `riff` command. Run it as given: `riff` followed by each argument. When it is `null`, you act yourself and `reason` says what to do.
+- `role` is set for `build` and `fix`. It names the kind of work, never a model or a host. `profile` and `brief` are `null` in this version.
+- A `stop` on a state no rule covers also carries `facts`: what the pilot read. It never guesses.
+
+The loop is: call `riff next --json`, do the action, call it again. Don't skip an action and don't run a step it didn't name.
+
+## What to do for each action
+
+| Action | What you do |
+| --- | --- |
+| `sync` | Run the command (`riff wave sync`). The roadmap changed since the last sync. |
+| `preflight` | Run the command. If an access is missing, the next call stops and names it: the owner provides it. |
+| `resume` | Run the command. It records the starting point of an active phase. |
+| `activate` | Run the command. For a batch, the next calls activate the other members one by one. |
+| `expect-red` | Run the command before you build. Each verify command is seen failing first. |
+| `build` | Build the phase until each `done_when` line holds, then stage the complete candidate with `git add`. For a batch, follow the batch rules of the operating contract: one worker per phase, one shared candidate. The reason also names a staging problem to fix, such as unstaged edits or files outside the owned paths. |
+| `fix` | When there is a command, run it first: it records the one targeted correction of a failed validation. Then correct the failure the reason names and stage the fix. |
+| `validate` | Run the command. When it is `null`, the reason gives the command to complete (a check to pass with `--command`, or `--already-green` with a reason). |
+| `review` | Run the command, then run each record command it prints, unchanged. |
+| `set-aside` | Run the command: it parks the phase for the owner. The run goes on with the phases that don't depend on it. |
+| `commit` | Commit the staged candidate. The pre-commit gate checks the same proof. |
+| `improve` | Write zero to three improvement proposals for the whole version as a JSON array in the file the command names (an empty array is valid), then run the command. |
+| `complete` | Run the command. It also removes finished worktrees. |
+| `integrate` | Merge the branch the reason names, or run the command that imports the phase record from its worktree. |
+| `delivery-review` | Run the command, then the record command it prints (`riff finish --review FILE`). |
+| `final-report` | Run the command (`riff finish --check`). It closes the run. Then write the final report with its TL;DR. |
+| `stop` | Stop and report the reason. It names what is missing, often something only the owner can give. |
+
+## Rules the pilot applies
+
+The rules are a table, tried in order; the first that holds gives the action. The data contracts list them (D-007, rows T-01 to T-23). In short:
+
+1. A state, roadmap or run contract that can't be read stops the run.
+2. A roadmap that changed is synchronized first. A dossier that fails `riff discovery check` stops the run.
+3. Before a run opens, the accesses of the run contract are tested once.
+4. Then, for the active phases: record a starting point, run the verify commands before the work, build or fix, validate, review, set aside at a limit, commit, record the improvement pass on the last phase, complete.
+5. A phase completed in a batch worktree is integrated.
+6. When every phase is finished, the delivery is reviewed, then `final-report` names `riff finish --check`.
+7. Anything else stops with the facts read.
+
+Budgets come from where the commands read them. A failed validation allows one targeted correction (`riff wave retry`). A failed review allows another round until the round limit of the review configuration (two by default). At the limit, the phase is set aside with `riff wave park --kind validation-failure`. Keeping the best attempt instead, when the run contract asks for it, isn't available in this version: the pilot stops and the owner decides.
+
+Who does a `build` or `fix` and which reviews a phase needs come from `riff/lib/routing.mjs`: a functional review always, and a security review for a sensitive phase.
+
+Detached validations and reviews, and records of which session drives a run, aren't available in this version. The rules that need them stop with a reason that says so.

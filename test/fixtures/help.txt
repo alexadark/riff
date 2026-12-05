@@ -12,6 +12,7 @@ Usage:
   riff doctor [--record-hooks-approved]
   riff dashboard [--port 4000|--no-open|--snapshot|--check]
   riff status [--json]
+  riff next [--json]   (the one next action of the run; writes nothing)
   riff delivery [--merge standing|ask|none] [--deploy standing|ask|none]
   riff discovery [snapshot|check|review --evidence FILE]
   riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]
@@ -54,4 +55,4 @@ Evidence and lifecycle:
   riff state import --from WORKTREE_PATH --phase phase-1 [--dry-run]
 
 Loop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.
-RIFF never provides a public next command. Selection belongs to wave.
+riff next names the one next action of a run; the command it names does the writing.
