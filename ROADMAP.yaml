@@ -60,3 +60,501 @@ phases:
     verify:
       - "npm test; the dry mode from a fresh clone in another folder."
       - "One real quick comparison, at most two runs per arm, its cost reported."
+
+  # Version 2: the uninterrupted run. Planned on 2026-12-05 from
+  # docs/plans/2026-11-28-run-sans-interruption.md and docs/plans/2026-12-05-revue-et-decisions.md.
+  # Change analysis and phase mapping: docs/specs/evolutions/2026-12-05-uninterrupted-run.md.
+  # File layout that the `owns` lists rely on: docs/specs/architecture.md.
+  - id: P-004
+    title: Each command family lives in its own module
+    outcome: The CLI entry point only parses and dispatches. Every command family, wave subcommand, hook event, review step and host integration has its own file, so two phases can change RIFF at the same time without touching the same file. Behavior doesn't change.
+    demo: A new file dropped into the commands folder of a copied tree answers `riff <name>` without another file being edited, and the whole existing suite passes on the split tree.
+    priority: P0
+    depends_on: []
+    sensitive: false
+    stories: [S-007]
+    owns: ["riff/bin", "riff/lib", "riff/hooks", "test"]
+    risks:
+      - A moved function behaves differently because of load order or shared module state.
+      - The split drifts into rewriting, which hides a regression in a large diff.
+    done_when:
+      - "The tree matches the layout in docs/specs/architecture.md: `riff/bin/riff.mjs` holds argument parsing and dispatch only and is under 200 lines, and each top-level command, wave subcommand, hook event, review step, doctor check and host integration is in the file the layout names."
+      - "Commands, wave subcommands, hook events and doctor checks are found by listing their folder: adding one means adding one file. A test adds a command file to a copied tree and runs it."
+      - "Importing any module under `riff/lib` runs nothing: no output, no exit, no file written. A test imports every module."
+      - "Behavior is unchanged: `riff --help` prints the same text byte for byte as before the split, and every test that passed before passes after with only its imports and its file name changed."
+      - "The two largest test files (the CLI suite and the review bridge suite) are split into the per-family test files the layout names, with shared setup under `test/helpers`. The number of test cases doesn't go down."
+      - "`riff/lib/roadmap.mjs` also returns the parsed roadmap with its unknown phase fields, so a later feature reads its own field without editing the normalization."
+    verify:
+      - "node --test test/layout.test.mjs"
+      - "npm test"
+  - id: P-005
+    title: No model or host name gets into the core
+    outcome: Model and host names live only in the catalog and in the host integration files. A test counts every other occurrence and fails when the count goes up, and any phase can replay its behavior on each supported host with stand-in binaries.
+    demo: Adding a model name to a wave module makes `npm test` fail with the file and line; removing one lowers the recorded count.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-008]
+    owns: ["test/neutrality.test.mjs", "test/neutrality", "test/helpers/hosts.mjs", "test/host-fixtures.test.mjs"]
+    risks:
+      - The allowed list grows until the check proves nothing.
+      - A stand-in host passes where the real one fails.
+    done_when:
+      - "A test scans `riff/` for the model identifiers of the catalog and the host names of the integration folders. They are allowed in the catalog, the generated agent files, the plugin manifests, `riff/lib/hosts`, `riff/lib/review/runners` and the installer code that handles old names; everywhere else they are counted per file against a recorded baseline."
+      - "The test fails when a file's count goes above its baseline or a new file appears with a count, and names the file and line. It also fails when a count went down and the baseline wasn't lowered, so the baseline only moves down."
+      - "`test/helpers/hosts.mjs` runs a scenario once per host integration, in a temporary project with stand-in host binaries. A sample scenario (install, registered hooks, one hook call) passes for each."
+      - "This phase changes none of the counted files."
+    verify:
+      - "node --test test/neutrality.test.mjs"
+      - "node --test test/host-fixtures.test.mjs"
+  - id: P-006
+    title: Finished worktrees clean themselves up
+    outcome: When a phase or a batch has been integrated, RIFF removes the worktrees it no longer needs and their merged branches, without being asked. Work that isn't merged or isn't committed is never removed.
+    demo: In a fixture repository with one clean merged worktree, one dirty worktree and one entry whose folder is gone, completing a phase leaves only the dirty one, and `riff doctor` names it.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-010]
+    owns: ["riff/lib/worktrees.mjs", "riff/lib/commands/worktree.mjs", "riff/lib/doctor/worktrees.mjs", "riff/lib/wave/complete.mjs", "riff/references/worktrees.md", "test/worktrees.test.mjs"]
+    risks:
+      - A worktree holding work that exists nowhere else is removed.
+      - Another session is working in a worktree that looks finished.
+    done_when:
+      - "`riff worktree sweep` removes each linked worktree that is clean and whose branch is fully merged into the branch of the main checkout, deletes that local branch, and prunes entries whose folder no longer exists. It prints one line per removal."
+      - "A worktree with uncommitted or untracked files, an unmerged branch, a detached head with unmerged commits, or a RIFF lock held by a live process is kept and listed with its reason. Nothing is forced. The main checkout and the worktree the command runs from are never removed."
+      - "`riff worktree sweep --dry-run` prints the same list and changes nothing."
+      - "`riff wave complete` runs the sweep after it recorded the completion; a sweep failure is a warning and never undoes the completion."
+      - "`riff doctor` shows the number of leftover worktrees and why each one stays."
+      - "A remote branch is deleted only when it is merged and the delivery policy of the project allows pushing; otherwise it is listed."
+    verify:
+      - "node --test test/worktrees.test.mjs"
+  - id: P-007
+    title: A review answers every acceptance line
+    outcome: A functional review gives one verdict per `done_when` line, with the file and line that back it, and the CLI refuses a passing review that skipped a line. The prompts show what each severity level looks like.
+    demo: With a stand-in reviewer that passes a phase but answers two of its three acceptance lines, `riff review run` reports the reviewer as unusable and writes no passing artifact.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-005]
+    owns: ["riff/lib/review/prompt.mjs", "riff/lib/review/targets/phase.mjs", "riff/references/review-prompts/shared.md", "riff/references/review-prompts/functional.md", "riff/references/review-prompts/security.md", "riff/references/review-prompts/delivery.md", "riff/references/review-prompts/output.schema.json", "test/review-prompt.test.mjs"]
+    risks:
+      - A reviewer fills the verdict list mechanically and reads less of the code.
+      - Longer prompts make small reviews slower.
+    done_when:
+      - "The output of a functional review has a `criteria` list: one entry per `done_when` line of the phase, in order, each with a verdict (`met`, `unmet` or `unverifiable`), a file and line for `met` and `unmet`, and a short note."
+      - "A functional verdict whose `criteria` list doesn't match the frozen `done_when` lines of the phase one for one, or that marks a line `met` without a location, is invalid output: the existing single retry applies, then the reviewer counts as unavailable. No artifact is written from it."
+      - "An `unmet` line fails the review even when no finding is listed. An `unverifiable` line doesn't fail it; it is copied into the artifact and into the summary the record command prints."
+      - "The shared prompt and the security prompt carry two or three short examples for each of HIGH, MEDIUM and LOW, so the same defect gets the same level from one run to the next."
+      - "Security, delivery and dossier reviews keep their output shape. Artifacts and receipts recorded before this phase stay valid."
+    verify:
+      - "node --test test/review-prompt.test.mjs"
+  - id: P-008
+    title: Reviewers are data, with a role and a budget
+    outcome: Which reviewer judges which kind of review is configuration, an ordered list of profiles per review type, each with a time limit and a number of reviews per run. A reviewer that timed out or used its budget is skipped for the rest of the run, and each receipt names the model that really judged.
+    demo: With stand-in reviewers, a security review goes to the first profile until its budget of two is used, then to the next one; a profile that timed out once is not tried again in the same run; the artifact names the model, the CLI version and the prompt fingerprint.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-006, S-008]
+    owns: ["riff/lib/review/chain.mjs", "riff/lib/review/runners", "riff/lib/run.mjs", "riff/lib/doctor/reviewers.mjs", "riff/references/model-profiles.json", "riff/references/reviewers.md", "test/review-chain.test.mjs"]
+    risks:
+      - A fallback reviewer of the same family as the builder judges alone and nobody notices.
+      - A declared reviewer command can write files.
+    done_when:
+      - "`reviewers.roles` in the project configuration maps each review type to an ordered list of reviewer profiles. A project that only has the older `reviewers.chain` keeps the same behavior for every type."
+      - "The code holds no model identifier: the default list per review type is read from the catalog file, and that default no longer contains the reviewer removed by decision DEC-012."
+      - "A profile can declare a command (`via: command`, an argument list, a family and a model label): the prompt goes to its standard input and the verdict is read from its output. Its artifact is marked as a declared route."
+      - "A profile that timed out is skipped until the run ends, with the reason `skipped-after-timeout` in the artifact. The run is the one defined in docs/specs/data-contracts.md."
+      - "`reviewers.budget` gives a maximum number of reviews per profile, counted per run or since a date. A profile at its maximum is skipped with the reason `budget`, the next profile runs, and `riff doctor` shows what is left."
+      - "The artifact names the model that produced the verdict (the one requested, checked against the usage the reviewer CLI reports), the CLI version, the SHA-256 of the prompt and the RIFF version. A side model used for auxiliary calls is never reported as the reviewer."
+      - "When every profile of a type is skipped, the command fails with the list and the reasons, as today."
+    verify:
+      - "node --test test/review-chain.test.mjs"
+  - id: P-009
+    title: A small change after a passing review gets a small review
+    outcome: When a tree that already passed a review changes, the reviewer sees only what changed, and when only planning documents changed nothing is reviewed or validated again.
+    demo: After a passing review, a ten-line fix leads to a review whose context is that ten-line diff; a later edit to the roadmap alone lets `wave complete` pass with the receipts already recorded.
+    priority: P1
+    depends_on: [P-007]
+    sensitive: false
+    stories: [S-006]
+    owns: ["riff/lib/gates.mjs", "riff/lib/review/targets/phase.mjs", "riff/lib/review/rounds.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/review-delta.test.mjs"]
+    risks:
+      - A delta review misses a defect that only shows when the whole change is read together.
+      - A file that changes behavior is treated as a planning document.
+    done_when:
+      - "When the staged tree differs from a tree that holds a passing review of the same phase and type, `riff review run` sends the reviewer the contract and the diff between the two trees, says it is a delta review, and the artifact records both trees."
+      - "A delta review is used when the diff is at most `reviewers.deltaMaxLines` changed lines (default 400); above that the whole candidate is reviewed as today."
+      - "Planning documents are the files of the dossier snapshot, or `PROJECT.md` and `ROADMAP.yaml` in a project without a manifest. When the commit tree differs from the validated and reviewed tree only in those files, `wave complete` and the pre-commit hook accept the recorded validation and review, and the completion records which files differed."
+      - "Any other difference still requires a new validation of the new tree."
+      - "A failed round keeps today's recheck rules and counts."
+    verify:
+      - "node --test test/review-delta.test.mjs"
+  - id: P-010
+    title: The dossier is reviewed once per planning session
+    outcome: A planning session ends with one dossier review. That review blocks only on what the next ready phases need; what concerns a later phase is kept and shown when that phase starts.
+    demo: On a fixture dossier with a gap in the first phase and a gap in the ninth, the review fails on the first only; the second appears in `riff wave context` for the ninth phase.
+    priority: P1
+    depends_on: [P-007]
+    sensitive: false
+    stories: [S-006]
+    owns: ["riff/lib/review/targets/discovery.mjs", "riff/lib/wave/context.mjs", "riff/references/review-prompts/discovery.md", "riff/references/discovery.md", "riff/references/evolution.md", "riff/skills/evolve", "test/review-dossier.test.mjs"]
+    risks:
+      - A contradiction in a late phase is found only when that phase starts.
+    done_when:
+      - "`riff review run --type discovery` takes the snapshot itself, so one command reviews the dossier as it stands."
+      - "The context names the phases that are ready next. Each finding names the phase it concerns, or none for the dossier as a whole."
+      - "A HIGH finding that concerns only a phase that isn't ready next is recorded as MEDIUM, with its original level kept in the artifact. A finding about the dossier as a whole or about a ready phase keeps its level."
+      - "`riff wave context PHASE` lists the kept findings of that phase until a later dossier review no longer reports them."
+      - "The discovery and evolution references and the evolve skill ask for the review once, after the last edit of the session, and no longer after each change. The limit of two failed rounds stays."
+    verify:
+      - "node --test test/review-dossier.test.mjs"
+  - id: P-011
+    title: Reviewers are measured against planted bugs
+    outcome: One command plays known defects against a reviewer and reports which ones it found and at which level, so a reviewer that passes everything is noticed.
+    demo: The dry mode plays seven cases with a stand-in reviewer inside `npm test`; one real run against the functional review role prints a table of found and missed cases and its cost.
+    priority: P1
+    depends_on: [P-007, P-008]
+    sensitive: false
+    stories: [S-005]
+    owns: ["test/calibration", "test/calibration.test.mjs", "docs/calibration.md"]
+    risks:
+      - A run costs more than announced.
+      - Seven cases are read as a statistic.
+    done_when:
+      - "`test/calibration` holds six planted cases, two each at HIGH, MEDIUM and LOW, and one clean control. Each case is a small candidate, its phase contract and the expected finding (file and level)."
+      - "`node test/calibration/run.mjs --dry` plays every case through the review chain with a stand-in reviewer, without a model call, and runs inside `npm test`."
+      - "A real run needs `--role`, `--max-calls` and `--max-usd`, stops at the first limit reached, uses isolated settings like the comparison bench, and makes one reviewer call per case."
+      - "The report lists each case as found at the planted level, found at another level or missed, plus the findings on the clean control, and says that seven cases aren't enough to state a rate."
+      - "One real run against the functional review role is recorded in docs/calibration.md with its date, the profile, the table and the cost."
+    verify:
+      - "node --test test/calibration.test.mjs"
+      - "node test/calibration/run.mjs --role functional --max-calls 7 --max-usd 10"
+  - id: P-012
+    title: A run can be measured without a model
+    outcome: "`riff metrics` reads the event log of one or several projects and prints, per run, the questions asked, the stops by cause, the waiting time and what the reviews cost."
+    demo: On the frozen fixture logs the command prints the expected table; on this repository it prints the figures of its own log.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-004]
+    owns: ["riff/lib/metrics.mjs", "riff/lib/commands/metrics.mjs", "test/metrics.test.mjs", "test/fixtures/metrics", "docs/metrics.md"]
+    risks:
+      - A figure is shown as zero when the log simply doesn't record it.
+      - Old logs and new logs are counted differently without saying so.
+    done_when:
+      - "`riff metrics [--project-root PATH]... [--since DATE] [--until DATE] [--json]` reads `events.ndjson` and the review artifacts, calls no model and no network, and writes nothing."
+      - "Per run it prints: stops that needed a human, by cause (human gesture or permission, missing credentials or access, production or third-party check, failed validation or review, destructive target not identified, other); waiting time between a stop and the next activity; reviews by reviewer and type with count, median and longest duration and failures; reviews repeated after a pass; dossier reviews per dossier version; phases completed without a failed validation or review; and runs that ended without a final report."
+      - "Runs follow `run_started` and `run_finished` events when the log has them; otherwise the selected period counts as one run and the output says so."
+      - "A figure the log can't give is printed as unknown, never as 0."
+      - "On the fixture logs the output equals the expected file exactly. Several `--project-root` give one block per project and a total."
+      - "docs/metrics.md explains each figure and records the measurements of 2026-11-28 and 2026-12-05 as the baseline to compare with."
+    verify:
+      - "node --test test/metrics.test.mjs"
+      - "node riff/bin/riff.mjs metrics --json"
+  - id: P-013
+    title: A wave refuses to start when an access is missing
+    outcome: "Planning writes a run contract: the accesses each phase needs, the permissions given in advance, what to do when a review doesn't converge, and the gestures only a human can make. `riff preflight` tests every access before the build, and a wave doesn't start while one is missing."
+    demo: In a fixture project whose third phase needs an environment variable that isn't set, activating the first phase is refused and names that variable; once it is set, the wave starts and no phase stops for an access.
+    priority: P1
+    depends_on: [P-004, P-008]
+    sensitive: true
+    stories: [S-001, S-002]
+    owns: ["riff/lib/run-contract.mjs", "riff/lib/commands/preflight.mjs", "riff/lib/commands/delivery.mjs", "riff/lib/wave/activate.mjs", "riff/lib/doctor/run-contract.mjs", "riff/lib/hooks/session-start.mjs", "riff/references/run-contract.md", "riff/skills/start", "test/run-contract.test.mjs"]
+    risks:
+      - The value of a credential ends up in an output, a log or an event.
+      - A permission given in advance covers more than the owner meant, such as a production deployment.
+      - A check passes on this machine and the access still fails during the build.
+    done_when:
+      - "`docs/specs/run-contract.json` follows the shape in docs/specs/data-contracts.md. An invalid file is refused with the field at fault. A project without the file behaves as today, and `riff doctor` says it has no run contract."
+      - "`riff preflight` tests each access needed by a phase that isn't finished: an environment variable is present, a command exits 0, a URL answers with the expected status, a file exists. It prints one line per access with its identifier and result, exits non-zero when one is missing, and lists the human gestures to make before launch."
+      - "No credential value is printed, logged or written to an event: a variable is tested for presence only, and the output of a check command is discarded."
+      - "The first `wave activate` of a run is refused while any access of any unfinished phase is missing, with the same list as preflight. Later activations test the accesses of their own phase."
+      - "Permissions default to granted for a preview deployment, an additive database change and a production deployment, and the start skill lets the owner withdraw each one. A destructive operation can't be granted by the contract."
+      - "The contract is the single source for deployment permissions: when the file exists, `riff delivery` shows them and refuses to change them elsewhere. The session-start context and `riff wave context` state them."
+      - "The start skill builds the access list phase by phase from the dossier, asks the permission questions once, and writes the file before the dossier review."
+    verify:
+      - "node --test test/run-contract.test.mjs"
+  - id: P-014
+    title: A phase finishes on local proof and the rest waits in one queue
+    outcome: A phase completes on what can be proven locally or on a preview. What needs production, a third party or a human gesture becomes a deferred check in one queue, blocks only the phases that really depend on it, and is shown once at the end.
+    demo: A fixture phase with a production check completes, the check appears in `riff deferred list`, the next phase starts, and `riff finish --check` prints the queue in one block.
+    priority: P1
+    depends_on: [P-013]
+    sensitive: false
+    stories: [S-001, S-002]
+    owns: ["riff/lib/deferred.mjs", "riff/lib/commands/deferred.mjs", "riff/lib/commands/finish.mjs", "riff/lib/wave/complete.mjs", "riff/lib/phase-selection.mjs", "riff/references/deferred.md", "test/deferred.test.mjs"]
+    risks:
+      - A check that should block a later phase is deferred and a defect reaches production unchecked.
+      - The queue grows and nobody resolves it.
+    done_when:
+      - "A phase can list `verify_later` items in ROADMAP.yaml, each with the check, what it needs (`production`, `third-party` or `human`) and optionally the phases it blocks."
+      - "`wave complete` accepts the phase when its local `verify` and its reviews pass, and opens one queue entry per `verify_later` item."
+      - "A phase named in `blocks` isn't selectable while that entry is open; every other ready phase is."
+      - "`riff deferred list` prints the queue, and `riff deferred resolve ID --evidence FILE --status pass|fail` closes an entry with its proof. A failed entry stays listed as needing a correction."
+      - "`riff finish --check` prints the open entries, the gestures of the run contract due at the end and the withdrawn permissions that held something back as one list, and doesn't pass while an entry is open."
+      - "A roadmap without `verify_later` behaves as today."
+    verify:
+      - "node --test test/deferred.test.mjs"
+  - id: P-015
+    title: Verify lines are commands, seen failing first
+    outcome: The `verify` lines of a phase are commands RIFF runs itself. Each is run before the work to see it fail and after the work to see it pass, so a check that could never fail is noticed.
+    demo: In a fixture phase, validation is refused because one verify command was never seen failing; after the red run is recorded and the code written, the same command passes and the phase validates.
+    priority: P1
+    depends_on: [P-004]
+    sensitive: false
+    stories: [S-007]
+    owns: ["riff/lib/verify-commands.mjs", "riff/lib/wave/validate.mjs", "riff/lib/guardrails.mjs", "riff/lib/commands/guardrails.mjs", "riff/lib/roadmap.mjs", "riff/lib/doctor/verify.mjs", "riff/references/project-framing.md", "riff/references/verify.md", "riff/skills/add-phase", "test/verify-commands.test.mjs", "test/guardrails.test.mjs"]
+    risks:
+      - Every regression suite needs an exception because it was already green.
+      - A command with shell syntax is run differently from what its writer meant.
+    done_when:
+      - "A `verify` line that names a runnable command is run without a shell, split into arguments with quotes honored. `riff wave validate PHASE --run` without `--command` runs every such line of the frozen contract and reports each one apart, next to the project guardrails."
+      - "`riff wave validate PHASE --expect-red` runs the same lines before the work and records which ones fail. A later validation refuses a line that was never seen failing, unless it is also a recorded project guardrail or `--already-green REASON` records why."
+      - "A line that isn't a command is handed to the agent as today, and `riff doctor` counts such lines."
+      - "When the phase command equals a recorded guardrail, the known findings of that guardrail still apply: a suite that was already red fails only on a new finding."
+      - "A guardrail that is red when recorded and shows no readable finding is recorded as unreadable and reported by `riff doctor`; it is never kept as a known state that can't fail."
+      - "A `blocking_edges` item that contains a colon followed by a space is kept as the sentence written; sync never stores an object in its place."
+      - "The framing reference and the add-phase skill ask for verify lines that are commands and for the proving test to be written and seen failing before the work."
+    verify:
+      - "node --test test/verify-commands.test.mjs"
+      - "node --test test/guardrails.test.mjs"
+  - id: P-016
+    title: A gate accepts only proof it produced itself
+    outcome: A review counts only when RIFF itself ran it, so a file written or edited by hand is refused. An edit made while a long validation holds the lock is still scanned, and the check that a receipt belongs to a tree exists once.
+    demo: A hand-written passing review placed in the reviews folder is refused at recording; a file with a planted credential saved during a three-minute validation is reported by the post-edit hook.
+    priority: P1
+    depends_on: [P-008, P-009]
+    sensitive: true
+    stories: [S-005]
+    owns: ["riff/lib/gates.mjs", "riff/lib/core/lock.mjs", "riff/lib/safety.mjs", "riff/lib/review/run.mjs", "riff/lib/wave/review.mjs", "riff/lib/wave/resume.mjs", "riff/lib/commands/discovery.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/status.mjs", "riff/lib/hooks/post-tool.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/gates.test.mjs", "test/review-run.test.mjs"]
+    risks:
+      - A project that relied on the fallback for a reviewer the bridge can't reach has no way left to record a review.
+      - The hook waits too long and slows every edit.
+      - The stricter lock breaks recovery after a crash.
+    done_when:
+      - "`riff review run` records the SHA-256 of the artifact it wrote, under the write lock. `wave review`, `discovery review` and `finish --review` refuse a file whose hash wasn't recorded: a file written by hand, an edited artifact and an artifact of another candidate are each refused in a test."
+      - "A new artifact marked as a native fallback is refused, with a message that points to declared reviewer routes. Receipts recorded before this phase stay valid."
+      - "The lock file is created complete in one step, so a reader never finds it empty, and a damaged lock gives the `invalid RIFF lock` message."
+      - "When the lock is held, the post-edit hook waits within its time limit and then scans the touched files without the lock; a HIGH or CRITICAL finding still blocks. A test holds the lock for longer than the limit and edits a file with a planted credential."
+      - "`riff review run` prints its verdict and the record command even when it couldn't take the lock in time, with a distinct exit code, and the artifact can still be recorded afterwards."
+      - "One function decides whether a validation or a review is valid for a tree, and completion, owner acceptance, the pre-commit hook, finish, resume, status and the dashboard data all call it."
+    verify:
+      - "node --test test/gates.test.mjs"
+      - "node --test test/review-run.test.mjs"
+  - id: P-017
+    title: One command says what to do next
+    outcome: The wave is a state machine in code. `riff next` reads the state and returns exactly one action, so the same state always leads to the same step and the wave skill no longer carries the loop.
+    demo: On a fixture project of twelve small phases with stand-in hosts and reviewers, a loop that only does what `riff next` says reaches the final report, and a second run from the same start gives the same list of actions.
+    priority: P1
+    depends_on: [P-006, P-014, P-015, P-016]
+    sensitive: false
+    stories: [S-001]
+    owns: ["riff/lib/pilot", "riff/lib/commands/next.mjs", "riff/lib/run.mjs", "riff/lib/routing.mjs", "riff/references/pilot.md", "riff/skills/wave", "DEFERRED.md", "test/pilot-machine.test.mjs", "test/pilot-next.test.mjs", "test/fixtures/twelve-phases"]
+    risks:
+      - The machine and the commands it names disagree, and the run loops on one action.
+      - A case the table doesn't know stops every run.
+    done_when:
+      - "`riff/lib/pilot` holds the transition table of a run as a pure function of the RIFF state, the roadmap, the run contract and facts read from Git. Each transition that docs/specs/data-contracts.md assigns to this phase has its own test, and each row assigned to a later phase returns `stop` with its reason until that phase."
+      - "`riff next --json` prints exactly one action with its phase, role, command and reason, from the list in the data contracts. It writes nothing: the command it names does the writing."
+      - "Called twice on the same state and files it prints the same bytes. The decision never depends on the clock or on chance."
+      - "The role of a build action and the type of a review come from `riff/lib/routing.mjs`, which this phase creates with today's rules (a security review for a sensitive phase, a functional review always). A later phase completes that module without editing the pilot."
+      - "A state the table doesn't cover gives the action `stop` with the reason and the facts read, never a guess."
+      - "The first activation opens a run and the final report closes it, with `run_started` and `run_finished` events."
+      - "On the twelve-phase fixture, a driver that only executes the returned actions reaches `final-report` without a stop, and two runs give the same sequence."
+      - "The wave skill tells the agent to call `riff next`, do the action and repeat; `riff --help` and DEFERRED.md no longer say the command is deferred."
+    verify:
+      - "node --test test/pilot-machine.test.mjs"
+      - "node --test test/pilot-next.test.mjs"
+  - id: P-018
+    title: A stuck phase is set aside and the run goes on
+    outcome: A phase that can't advance is set aside with the phases that depend on it, and everything else continues. When a review doesn't converge, RIFF keeps the best attempt, goes on, and asks one question in the single final report.
+    demo: In the twelve-phase fixture, one phase waits for a third-party answer and one fails its review twice. The run finishes the other phases, and the final report lists the first as set aside with its cause and the second with one question.
+    priority: P1
+    depends_on: [P-017]
+    sensitive: false
+    stories: [S-001]
+    owns: ["riff/lib/pilot", "riff/lib/wave/park.mjs", "riff/lib/wave/complete.mjs", "riff/lib/review/rounds.mjs", "riff/lib/commands/finish.mjs", "riff/lib/phase-selection.mjs", "riff/lib/hooks/git-pre-commit.mjs", "riff/references/evidence.md", "test/set-aside.test.mjs", "test/wave.test.mjs"]
+    risks:
+      - A defect accepted as best attempt is built upon by later phases.
+      - The final report becomes a long list nobody reads.
+    done_when:
+      - "A phase stopped by a recorded blocker kind is set aside together with every phase that depends on it, and `riff next` goes on with the other ready phases. The run ends when nothing is ready."
+      - "At the review round limit with `on_review_limit: best-attempt` (the default), RIFF restores the candidate that had the fewest blocking findings among the rounds, the latest on a tie, checks its validation receipt, completes the phase as accepted with open findings, records each remaining blocking finding as a residual risk and adds one question to the final report."
+      - "A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way: the phase is set aside."
+      - "With `on_review_limit: park` the phase is set aside as today. The owner-only `--accept-risks` completion keeps working."
+      - "The pre-commit hook lets the commit of a phase accepted under this rule through, so no manual park, commit and complete sequence is needed."
+      - "`riff finish` writes one final report: phases completed, phases accepted with their question, phases set aside with the cause and what is needed, the deferred queue, the human gestures and the figures of `riff metrics` for the run."
+    verify:
+      - "node --test test/set-aside.test.mjs"
+  - id: P-019
+    title: The agent keeps going while work remains
+    outcome: While a run is open and an action remains, the turn-end hook of the host tells the agent to continue with that action. It lets the agent stop when the run is over, when a real blocker is recorded, or when the agent makes no progress.
+    demo: With each stand-in host, a turn that ends in the middle of the twelve-phase fixture is answered by a decision to continue that names the next action; after the final report the same hook lets the turn end.
+    priority: P1
+    depends_on: [P-017]
+    sensitive: false
+    stories: [S-001]
+    owns: ["riff/lib/hooks/stop.mjs", "riff/lib/hosts/hooks", "test/stop-hook.test.mjs"]
+    risks:
+      - The hook holds an agent that is confused and burns its budget.
+      - It holds a session that has nothing to do with the run.
+    done_when:
+      - "With a run open and `riff next` returning anything other than `final-report` or `stop`, the turn-end hook returns the host's decision to continue and names the action. The test passes for every host integration."
+      - "It returns nothing when no run is open, in guided mode, when the next action is `stop`, and after the final report."
+      - "After three refusals in a row with no new RIFF event in between, it lets the turn end and records `run_stalled`."
+      - "The turn end of a subagent is never held."
+      - "The hook answers within its existing time limit and writes nothing to RIFF state beyond its own events."
+    verify:
+      - "node --test test/stop-hook.test.mjs"
+  - id: P-020
+    title: Workers are chosen and briefed by code
+    outcome: A table maps roles to profiles for each host, and a brief is generated from a template and the state. The agent no longer picks a model from a prose table or writes a brief from scratch, and a worker hands back its result with the facts it missed.
+    demo: For a build action on each stand-in host, `riff next` returns the worker profile of that host and a brief file; the same state gives the same brief byte for byte.
+    priority: P1
+    depends_on: [P-017]
+    sensitive: false
+    stories: [S-008]
+    owns: ["riff/lib/routing.mjs", "riff/lib/briefs.mjs", "riff/lib/commands/brief.mjs", "riff/lib/hosts/agents", "riff/agents", "riff/references/model-profiles.json", "riff/references/model-routing.md", "riff/references/brief-template.md", "test/routing.test.mjs", "test/briefs.test.mjs"]
+    risks:
+      - A host without an equivalent profile gets a worker that can't do the package.
+      - A generated brief leaves out what a human would have added.
+    done_when:
+      - "The catalog maps each role (read, bounded change, whole phase, hard diagnosis, and one per review type) to a profile for each host. Code, skills and references name roles only, and a project can override a role in its configuration."
+      - "Worker agent files are generated from the catalog for every host integration, and a test fails when a generated file is stale."
+      - "`riff brief make PHASE` writes a brief generated from the template, the phase contract, the owned paths, the exclusions, the commands and the expected evidence; the same state gives the same file byte for byte. For a build action `riff next` returns, through the routing module, the profile of the current host and the path of that brief."
+      - "The review to request comes from the table: a security review when the phase is sensitive or the candidate touches a path declared sensitive in the run contract, a delta or a full review by the size rule."
+      - "A worker report has a fixed shape: branch, commits, checks observed and a list of missing facts. `riff brief check FILE` validates it, and missing facts are recorded and shown in the final report."
+    verify:
+      - "node --test test/routing.test.mjs"
+      - "node --test test/briefs.test.mjs"
+  - id: P-021
+    title: A cut in the middle of a run resumes at the right step
+    outcome: A validation or a review survives the death of the host that started it, and a new session picks the run up at the exact step, without redoing finished work and without two sessions driving the same phase.
+    demo: The twelve-phase fixture is killed at each step in turn; every time, a new session reaches the same final state as an uninterrupted run. A second session opened while the first is alive is told who holds the run.
+    priority: P1
+    depends_on: [P-017, P-019]
+    sensitive: false
+    stories: [S-003]
+    owns: ["riff/lib/pilot", "riff/lib/review/run.mjs", "riff/lib/commands/review.mjs", "riff/lib/wave/validate.mjs", "riff/lib/wave/resume.mjs", "riff/lib/run.mjs", "riff/lib/hooks/stop.mjs", "test/resume.test.mjs", "test/pilot-machine.test.mjs"]
+    risks:
+      - A job that outlives its host keeps running after the run was abandoned.
+      - A dead session is believed alive and the run can't be taken over.
+    done_when:
+      - "`riff review run` and `riff wave validate --run` start their work detached from the host, with output and a status file under the state folder, and wait for it. If the caller dies the work goes on."
+      - "`riff review status` and `riff wave validate PHASE --status` say running or finished with the result. A finished result is picked up and recorded; it is never started a second time."
+      - "For each kill point of the fixture run (a table in the test), `riff next` in a new session returns the right action and the run ends in the same state as an uninterrupted run."
+      - "The run records its driver (session, process, host) and a heartbeat refreshed by RIFF commands and hooks. `riff next` and `wave resume` from another session refuse to drive while the driver is alive and recently active, and name it; a dead driver is taken over."
+      - "The turn-end hook holds only the driver session."
+    verify:
+      - "node --test test/resume.test.mjs"
+  - id: P-022
+    title: Reviews run while the next phase is built
+    outcome: After a passing validation the phase is committed and its review runs in the background while the next phase is built. A failed review creates a correction phase and doesn't freeze the run, and every delivered tree still has its receipts.
+    demo: On the twelve-phase fixture with slow stand-in reviewers, `riff metrics` shows no waiting on reviews; one planted failure yields a correction phase that is built and reviewed, and `riff finish --check` passes only once every tree has its receipt.
+    priority: P2
+    depends_on: [P-018, P-021]
+    sensitive: true
+    stories: [S-006]
+    owns: ["riff/lib/review/background.mjs", "riff/lib/pilot", "riff/lib/gates.mjs", "riff/lib/wave/complete.mjs", "riff/lib/hooks/git-pre-commit.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/discovery.mjs", "riff/references/background-reviews.md", "test/background-review.test.mjs"]
+    risks:
+      - Phases are built on a defect that the review reports later.
+      - A tree is delivered without the review it was owed.
+      - Generated correction phases pile up.
+    done_when:
+      - "The run contract field `review_mode` is `blocking` or `background`. With `blocking` everything behaves as before this phase. A security review of a sensitive phase is always blocking."
+      - "With `background`, a phase whose validation passed is committed and marked completed with its review pending, the review starts detached, and `riff next` moves to the next ready phase."
+      - "A passing background review attaches its receipt to the committed tree and clears the pending mark."
+      - "A failed one appends a correction phase to the roadmap: a new stable ID, a dependency on the reviewed phase, the blocking findings as `done_when`, the same `owns`. It is marked as generated, synced, and built like any phase."
+      - "A generated correction phase doesn't make a passing dossier review stale; any other roadmap edit still does."
+      - "`riff finish --check` refuses while a committed tree has a pending review, or a failed review without a completed correction."
+      - "On the fixture run `riff metrics` reports zero waiting time on background reviews."
+    verify:
+      - "node --test test/background-review.test.mjs"
+  - id: P-023
+    title: Skills say only what the code can't decide
+    outcome: Each rule is written once, the contradictions between texts are gone, and what the code now decides has left the prose. The user documentation describes the commands of this version.
+    demo: "`npm test` fails when a sentence is repeated in two skills, when a skill names a model, or when a skill mentions a command that `riff --help` doesn't list."
+    priority: P1
+    depends_on: [P-018, P-019, P-020, P-021, P-022]
+    sensitive: false
+    stories: [S-011]
+    owns: ["riff/skills", "riff/references", "README.md", "docs/usage.md", "docs/technical-reference.md", "docs/installation.md", "docs/how-it-works.md", "docs/managed-hooks.md", "riff-documentation.html", "test/texts.test.mjs", "test/neutrality"]
+    risks:
+      - A rule removed from a skill wasn't really enforced by code.
+      - Shorter skills lose the reason behind a rule and agents apply it badly.
+    done_when:
+      - "Each contradiction in the inventory of docs/specs/evolutions/2026-12-05-uninterrupted-run.md is settled: one statement remains, in one file."
+      - "No sentence of twelve words or more appears in two skills. Shared rules live in the operating contract and skills link to them."
+      - "The wave skill no longer describes selection, activation, review routing or what to do on a failure: it points to `riff next`. Each removed rule is named in the phase report with the test or command that enforces it."
+      - "Skills and references name roles, never a model or a host, outside the catalog and the per-host installation notes; the neutrality baseline is zero for `riff/skills` and `riff/references`."
+      - "Every `riff` command a skill mentions exists in `riff --help`."
+      - "README, usage, technical reference, installation guide and the HTML manual describe preflight, the run contract, the deferred queue, `riff next`, metrics, calibration and the worktree sweep."
+    verify:
+      - "node --test test/texts.test.mjs"
+      - "node --test test/neutrality.test.mjs"
+  - id: P-024
+    title: The dashboard answers only its own page
+    outcome: The dashboard listens on the local machine only, refuses a write that doesn't come from its own page, and reads the roadmap with the same code as the CLI.
+    demo: A request from another origin to each write route is refused, a connection from another address isn't accepted, and a fixture roadmap shows the same phases in the dashboard and in `riff status`.
+    priority: P2
+    depends_on: [P-004, P-008]
+    sensitive: true
+    stories: [S-012]
+    owns: ["riff/dashboard", "riff/lib/dashboard.mjs", "test/dashboard.test.mjs"]
+    risks:
+      - A setup that reaches the dashboard through another name is locked out.
+      - The shared roadmap code changes what the dashboard shows for old projects.
+    done_when:
+      - "The server binds to the loopback address only. A test that connects through another address of the machine is refused."
+      - "Each write route (add a project, remove a project, pick a folder, review an observation, decide an improvement) refuses a request whose origin isn't the dashboard's own or whose body isn't JSON. One test per route."
+      - "The dashboard parses the roadmap through `riff/lib/roadmap.mjs` and its own parser is gone. Fixture roadmaps in both supported formats show the same phases and states as before."
+      - "`riff dashboard --check` and the existing dashboard tests pass."
+    verify:
+      - "node --test test/dashboard.test.mjs"
+      - "node riff/bin/riff.mjs dashboard --check"
+  - id: P-025
+    title: Projects run a numbered copy named riff
+    outcome: A project uses a numbered copy of RIFF installed in a neutral folder, so editing the working checkout changes nothing for a project in progress. The host integrations are thin pointers to that copy, the framework is called riff everywhere, and one command moves existing projects.
+    demo: A fixture project linked to one version keeps the same behavior after the checkout is edited, and `riff use` switches it to another. `riff relink --dry-run` on copies of three project layouts lists every link and name it would change, and `--apply` leaves them working.
+    priority: P1
+    depends_on: [P-023, P-024]
+    sensitive: false
+    stories: [S-009]
+    owns: ["."]
+    risks:
+      - A project in the middle of a wave is switched to another version.
+      - A link rewritten in a project breaks its hooks.
+      - Old and new names coexist and a hook runs twice.
+    done_when:
+      - "`riff install` copies the framework into `<riff home>/versions/<version>/`, where the home is `~/.riff` unless an environment variable says otherwise. It is idempotent, and refuses to overwrite a version whose content differs."
+      - "`riff init` and `riff resync` point `.riff-cli` at an installed version, never at a working checkout. `riff doctor` prints the version in use and the newer versions installed."
+      - "`riff use VERSION` switches a project explicitly, is recorded in its configuration, and is refused while a phase is active."
+      - "After a file of the working checkout is edited, the output of a linked project is unchanged. A test proves it."
+      - "Each host integration (plugin manifest, skill links, hook commands) resolves to the installed copy of the project and holds no logic and no copy of a skill. The install, hook and skill scenario passes on every host fixture."
+      - "The command, the package, the skill links, the hook identifiers, the state link names, the test files and the documentation use the name riff. The old name stays only in the code that moves old installations, in its tests, and in the planning documents (`PROJECT.md`, `taste.md`, `docs/specs`, `docs/plans`, `docs/diagrams`), which this phase doesn't edit."
+      - "`riff relink [PROJECT...] --dry-run` lists every link, hook identifier, skill link, marketplace path and folder name it would change; `--apply` does it, keeps a backup, never edits state content, is idempotent, and is refused while a phase is active. Tests cover a current layout, a layout from before the first rename and a project of the original framework, which is left untouched."
+      - "`riff relink --machine --dry-run` prints the steps on the owner's machine as commands: rename the folder of the original framework, rename this checkout, rename the hosted repository, update the remotes. The wave doesn't run them; the final report lists this one command as the gesture left to the owner."
+    verify:
+      - "node --test test/install-version.test.mjs"
+      - "node --test test/relink.test.mjs"
+  - id: P-026
+    title: A whole run is proven end to end on two hosts
+    outcome: The version is proven as a whole, with a twelve-phase run that asks no question, the same on every host fixture, and one real run on a second host with its result written down.
+    demo: "`riff metrics` on the fixture run shows zero questions; docs/support-matrix.md shows the real run on the second host with its date, versions, result and cost."
+    priority: P1
+    depends_on: [P-005, P-010, P-011, P-012, P-022, P-025]
+    sensitive: false
+    stories: [S-001, S-004, S-008]
+    owns: ["test/e2e", "docs/support-matrix.md"]
+    risks:
+      - The fixture proves the stand-ins, not the hosts.
+      - The real run costs more than announced.
+    done_when:
+      - "`test/e2e/twelve-phases.test.mjs` drives a twelve-phase fixture with `riff next` only, with stand-in hosts and reviewers. The scenario includes an access missing at preflight and then provided, two phases built side by side, a review that fails twice, a `verify_later` item, a background review that fails, and a kill in the middle. It reaches the final report with no stop that needs a human, and `riff metrics` on its log reports zero questions."
+      - "The same scenario passes on every host fixture."
+      - "`node test/e2e/real-run.mjs --other-host --max-usd AMOUNT` builds a two-phase fixture for real on an installed host other than the one that built this version, through `riff next`, with a real functional review. It is run once, after the owner was told the limit."
+      - "docs/support-matrix.md records for each host what was verified, what is limited and what is unverified, with host and model versions, date, result and cost of the real run."
+    verify:
+      - "node --test test/e2e/twelve-phases.test.mjs"
+      - "node test/e2e/real-run.mjs --other-host --max-usd 10"

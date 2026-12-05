@@ -1,0 +1,27 @@
+flowchart TD
+  owner([Owner]) --> skills[Skills: start, evolve, wave]
+  skills --> host[Host agent]
+  host -->|riff next, wave subcommands| cli[riff CLI: dispatch]
+  host -->|hook events| hooks[Hooks: session start, post edit, pre-commit, turn end]
+  hooks --> hostfiles[Host files: registration and decision format]
+  cli --> pilot[Pilot: state and facts in, one action out]
+  cli --> wave[Wave subcommands]
+  cli --> review[Review: prompt, reviewer list, run]
+  cli --> metrics[Metrics]
+  cli --> install[Install: numbered copies, relink]
+  pilot --> core
+  wave --> gates[Gates: receipt valid for a tree]
+  gates --> core[Core: state, events, lock, Git facts, config]
+  review --> runners[Reviewer runners]
+  runners -->|subprocess, time limit| reviewers([Reviewer CLIs])
+  review --> gates
+  hooks --> core
+  metrics --> core
+  core --> data[(.riff-data: state, events, receipts, review artifacts)]
+  core --> git[(Git repository)]
+  wave --> dossier[(ROADMAP.yaml, dossier, run contract)]
+  pilot --> dossier
+  catalog[(Catalog: roles to profiles per host)] --> review
+  catalog --> pilot
+  install --> home[(riff home: versions)]
+  dashboard[Dashboard, loopback only] --> core

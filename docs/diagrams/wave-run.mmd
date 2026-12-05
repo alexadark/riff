@@ -1,0 +1,28 @@
+stateDiagram-v2
+  [*] --> Planned
+  Planned --> Refused: preflight finds a missing access
+  Refused --> Planned: access provided
+  Planned --> RunOpen: first activation
+  state RunOpen {
+    [*] --> Ready
+    Ready --> Active: activate
+    Active --> RedSeen: verify commands seen failing
+    RedSeen --> Candidate: build
+    Candidate --> Validated: validate passes
+    Candidate --> Candidate: validation fails, fix within budget
+    Validated --> Reviewed: required reviews pass
+    Validated --> Candidate: review fails, fix within budget
+    Validated --> BestAttempt: round limit, policy best attempt
+    Validated --> SetAside: round limit otherwise, or a blocker
+    Active --> SetAside: recorded blocker
+    Reviewed --> Committed: commit
+    BestAttempt --> Committed: commit with open findings
+    Committed --> Completed: complete, deferred checks queued
+    Completed --> [*]
+    SetAside --> [*]
+  }
+  RunOpen --> RunOpen: turn ends while an action remains, hook says continue
+  RunOpen --> Stalled: three refusals with no new event
+  RunOpen --> Reported: nothing ready, final report
+  Stalled --> RunOpen: a session resumes
+  Reported --> [*]

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "areas": {
+    "product": { "files": ["PROJECT.md", "docs/specs/evolutions/2026-12-05-uninterrupted-run.md"] },
+    "stories": { "files": ["docs/specs/stories.md"] },
+    "journeys": { "files": ["docs/specs/stories.md"] },
+    "wireframes": { "not_applicable": "RIFF is a command-line framework; this version adds commands and files, and changes no screen of the local dashboard." },
+    "design": { "not_applicable": "No visual surface is added or changed: the dashboard keeps its pages, and P-024 only changes how its server listens and parses." },
+    "data": { "files": ["docs/specs/data-contracts.md"] },
+    "architecture": { "files": ["docs/specs/architecture.md"] },
+    "verification": { "files": ["docs/specs/risks-and-verification.md"] },
+    "risks": { "files": ["docs/specs/risks-and-verification.md"] },
+    "roadmap": { "files": ["ROADMAP.yaml"] },
+    "decisions": { "files": ["docs/specs/decisions.md"] },
+    "diagrams": { "files": ["docs/diagrams/architecture.mmd", "docs/diagrams/wave-run.mmd"] }
+  }
+}
