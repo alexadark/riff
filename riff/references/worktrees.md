@@ -16,7 +16,7 @@ The target is the branch checked out in the main checkout. "Merged" means fully 
 - A linked worktree with no uncommitted or untracked file, whose branch is merged, is removed with `git worktree remove`. Its local branch is then deleted with `git branch -d`, run from the main checkout.
 - A detached worktree whose head is merged is removed the same way. It has no branch to delete.
 - An entry whose folder no longer exists is pruned with `git worktree prune`. Its branch is deleted when it is merged.
-- A remote branch with the same name as a deleted local branch is deleted with `git push <remote> --delete` only when it is merged too and the delivery policy allows pushing (`riff delivery`, Git setting `finish.push`). Otherwise it is listed with the reason. The remote copy of the target branch is never touched.
+- A remote branch with the same name as a deleted local branch is deleted only when it is merged too and the delivery policy allows pushing (`riff delivery`, Git setting `finish.push`). The deletion carries a lease on the commit last fetched: when the branch moved on the remote since, the remote refuses and the branch is listed as kept. Otherwise it is listed with the reason. The remote copy of the target branch is never touched.
 
 ## What stays
 

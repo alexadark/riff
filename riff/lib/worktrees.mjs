@@ -54,8 +54,9 @@ const merged = (cwd, commit, target) => tryGit(cwd, ['merge-base', '--is-ancesto
 function remoteBranches(main, branch, target) {
   if (branch === target) return [];
   const remotes = tryGit(main, ['remote']).out?.split('\n').filter(Boolean) ?? [];
-  return remotes.filter((remote) => tryGit(main, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]).ok)
-    .map((remote) => ({ remote, branch, ref: `refs/remotes/${remote}/${branch}` }));
+  return remotes.map((remote) => ({ remote, branch, ref: `refs/remotes/${remote}/${branch}` }))
+    .map((item) => ({ ...item, sha: tryGit(main, ['rev-parse', '--verify', '--quiet', item.ref]).out?.trim() }))
+    .filter((item) => item.sha);
 }
 
 // Decides what a sweep does, without changing anything. Each item is a removal or a kept entry with its reason.
@@ -147,8 +148,10 @@ function execute(plan) {
       else { done.push({ kind: 'keep-branch', branch: item.branch, reason: `git refused: ${result.error}` }); skipBranch = true; }
     } else if (item.kind === 'delete-remote') {
       if (skipBranch) continue;
-      const result = tryGit(plan.main, ['push', '--quiet', item.remote, '--delete', item.branch]);
-      done.push(result.ok ? item : { kind: 'keep-remote', ...item, reason: `push refused: ${result.error}` });
+      // The tracking ref is only as fresh as the last fetch. The lease makes the remote refuse the deletion
+      // when the branch moved since, so commits pushed from elsewhere are never deleted.
+      const result = tryGit(plan.main, ['push', '--quiet', `--force-with-lease=refs/heads/${item.branch}:${item.sha}`, item.remote, `:refs/heads/${item.branch}`]);
+      done.push(result.ok ? item : { ...item, kind: 'keep-remote', reason: `push refused: ${result.error}` });
     } else if (!(item.kind === 'keep-remote' && skipBranch)) done.push(item);
   }
   return done;

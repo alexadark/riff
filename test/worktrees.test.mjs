@@ -96,6 +96,13 @@ test('a merged remote branch is deleted only when the delivery policy allows pus
   commitIn(diverged, 'remote-only.txt');
   git(diverged, 'push', '-q', 'origin', 'diverged');
   git(diverged, 'reset', '-q', '--hard', 'main');
+  // Another clone pushes to a merged branch after the last fetch here: the tracking ref is stale.
+  linkedWorktree(root, 'moved');
+  git(root, 'push', '-q', 'origin', 'moved');
+  const elsewhere = path.join(fixture(), 'elsewhere');
+  git(path.dirname(elsewhere), 'clone', '-q', '--branch', 'moved', remote, elsewhere);
+  commitIn(elsewhere, 'pushed-elsewhere.txt');
+  git(elsewhere, 'push', '-q', 'origin', 'moved');
 
   git(root, 'config', 'finish.push', 'false');
   const refused = runCli(root, 'worktree', 'sweep', '--dry-run');
@@ -106,7 +113,8 @@ test('a merged remote branch is deleted only when the delivery policy allows pus
   const output = runCli(root, 'worktree', 'sweep');
   assert.match(output, /^deleted remote branch origin\/shipped$/m);
   assert.match(output, /^kept remote branch origin\/diverged: not merged into main$/m);
-  assert.deepEqual(git(root, 'ls-remote', '--heads', 'origin').split('\n').map((line) => line.split('\t')[1]).sort(), ['refs/heads/diverged', 'refs/heads/main']);
+  assert.match(output, /^kept remote branch origin\/moved: push refused: /m);
+  assert.deepEqual(git(root, 'ls-remote', '--heads', 'origin').split('\n').map((line) => line.split('\t')[1]).sort(), ['refs/heads/diverged', 'refs/heads/main', 'refs/heads/moved']);
   assert.ok(!git(root, 'worktree', 'list').includes(shipped));
 });
 
