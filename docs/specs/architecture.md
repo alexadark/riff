@@ -38,12 +38,17 @@ riff/lib/roadmap.mjs              parse, normalize; also returns the raw phases 
 riff/lib/phase-selection.mjs      ready phases, batches
 riff/lib/gates.mjs                receipt valid for a tree
 riff/lib/safety.mjs               secret scan and protected paths
-riff/lib/commands/<command>.mjs   one file per top-level command, found by listing the folder
+riff/lib/commands/<command>.mjs   one file per top-level command, found by listing the folder;
+                                  each exports its usage lines
+riff/lib/commands/help.mjs        header, footer and order of the help text assembled from them
 riff/lib/wave/<subcommand>.mjs    select, resume, sync, activate, context, checkpoint, validate,
                                   review, decision, risk, retry, park, complete
 riff/lib/review/prompt.mjs        prompt assembly
 riff/lib/review/chain.mjs         reviewer list, skips, budget
-riff/lib/review/run.mjs           run one review and write the artifact
+riff/lib/review/output.mjs        parse and validate a reviewer's answer against the output schema
+riff/lib/review/artifact.mjs      build the artifact: reviewer identity, fingerprints, the validated
+                                  output, and the extra fields the target returns
+riff/lib/review/run.mjs           run one review end to end and write the artifact
 riff/lib/review/rounds.mjs        rounds and limits
 riff/lib/review/runners/<cli>.mjs one file per reviewer CLI
 riff/lib/review/targets/<type>.mjs  phase, discovery, delivery, quick
@@ -66,12 +71,14 @@ Existing modules that already have their own file (lessons, guardrails, evals, d
 1. A feature adds its own files. It edits a shared file only when that file is in its `owns`.
 2. A new state key is added lazily by the module of the feature, with a default when the key is absent. No phase edits a central schema to add a key.
 3. A new roadmap field is read from the raw phases by the module of the feature. The normalization isn't edited for it.
-4. A new command, wave subcommand, hook event or doctor check is a new file in its folder; the dispatcher isn't edited.
+4. A new command, wave subcommand, hook event or doctor check is a new file in its folder; the dispatcher and the help file aren't edited, because a command carries its own usage lines.
 5. Host names appear only under `riff/lib/hosts`, in the review runners, in the catalog, in generated agent files, in plugin manifests and in the installer code for old names. The neutrality test (P-005) counts every other occurrence.
 6. Model names appear only in the catalog file `riff/references/model-profiles.json` and in project configuration.
 7. Shared user documentation (README, usage, technical reference, installation, the HTML manual) is edited only by the texts phase (P-023) and the install phase (P-025). Other phases document their feature in the reference file they own.
 8. Dossier files under `docs/specs` and `docs/diagrams` aren't edited by a build phase: a change there is a planning change and goes through evolve.
 9. Importing a module runs nothing.
+10. A review target (`targets/<type>.mjs`) returns the extra fields of its artifact, such as the delta trees or the phase of a finding; `artifact.mjs` merges them. A phase that adds such a field edits its target, not the artifact module.
+11. A phase edits only files under its `owns`. When a criterion turns out to need another file, the phase records a blocker; the fix is to extend `owns` in the roadmap through evolve, not to edit outside the list.
 
 ## Contracts between parts
 

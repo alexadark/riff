@@ -70,15 +70,17 @@ State key `runs`, added lazily by `riff/lib/run.mjs`.
     "driver": { "session": "<host session id>", "pid": 4242, "host": "<host id>" },
     "heartbeat_at": "2026-12-06T10:00:00Z",
     "skipped_reviewers": { "<profile>": "skipped-after-timeout" },
-    "review_counts": { "<profile>": 2 },
-    "stop_refusals": 0
+    "review_counts": { "<profile>": 2 }
   },
   "last_id": 3
 }
 ```
 
-- A run opens at the first `wave activate` when none is open, and closes when `riff finish` writes the final report. IDs count up and are never reused.
-- Events: `run_started` (id, driver), `run_finished` (id, counts), `run_stalled` (id, last action). `riff metrics` groups by these.
+- P-008 builds the run: `riff/lib/run.mjs`, the call in `wave activate` that opens a run when none is open, the call in `riff finish` that closes it, and the command `riff run status|close`. No other phase opens or closes a run.
+- A run closes when `riff finish --check` passes, when `riff finish` writes the final report (from P-018 on), or when the owner runs `riff run close`. An activation while a run is open continues it. IDs count up and are never reused.
+- A review asked while no run is open (a quick review, a dossier review) isn't in a run: nothing is skipped for an earlier timeout, and a budget counted per run doesn't apply to it; a budget counted since a date does.
+- Events: `run_started` (id, driver) and `run_finished` (id, counts) from P-008; `run_stalled` (id, last action) from P-019. `riff metrics` groups by these.
+- The driver fields and the heartbeat are filled from P-021 on; before it they are `null`. The turn-end hook keeps its refusal count under its own state key `stop_hook`, not in the run.
 - The heartbeat is refreshed by RIFF commands and hooks of the driver session. A driver is alive when its process exists and its heartbeat is recent; the limit is a fixed value in the run module.
 
 ## D-004 Review configuration: `reviewers` in `.riff-data/config.json`

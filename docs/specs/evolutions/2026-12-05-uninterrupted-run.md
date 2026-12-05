@@ -143,5 +143,5 @@ These apply to the wave that builds version 2 in this repository. They aren't pr
 ## Operating notes for rare cases
 
 - A phase finds that the layout of `docs/specs/architecture.md` doesn't fit: it follows the layout anyway when it can, records the mismatch as a decision with `riff wave decision`, and the texts phase or a later evolve settles it.
-- A phase needs a file owned by a phase running beside it: selection already prevents it through `owns`. If the need appears during the work, the phase records a blocker and is picked up after the other is integrated.
+- A phase needs a file outside its `owns`: it doesn't edit it. It records a blocker with the file and the criterion; the roadmap is corrected through evolve (the file joins the `owns` list) and the phase is picked up again. A reviewer of a batch only sees the diff under `owns`, so an edit outside it would go unreviewed.
 - The neutrality count of P-005 goes up because a later phase moved code: the phase lowers the count by moving the name into the catalog or a host file. Raising the baseline isn't allowed.

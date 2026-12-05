@@ -81,7 +81,7 @@ phases:
       - The split drifts into rewriting, which hides a regression in a large diff.
     done_when:
       - "The tree matches the layout in docs/specs/architecture.md: `riff/bin/riff.mjs` holds argument parsing and dispatch only and is under 200 lines, and each top-level command, wave subcommand, hook event, review step, doctor check and host integration is in the file the layout names."
-      - "Commands, wave subcommands, hook events and doctor checks are found by listing their folder: adding one means adding one file. A test adds a command file to a copied tree and runs it."
+      - "Commands, wave subcommands, hook events and doctor checks are found by listing their folder: adding one means adding one file. Each command file carries its own usage lines, and `riff/lib/commands/help.mjs` assembles the help text from them around a fixed header and footer. A test adds a command file to a copied tree, runs it and finds its usage line in the help."
       - "Importing any module under `riff/lib` runs nothing: no output, no exit, no file written. A test imports every module."
       - "Behavior is unchanged: `riff --help` prints the same text byte for byte as before the split, and every test that passed before passes after with only its imports and its file name changed."
       - "The two largest test files (the CLI suite and the review bridge suite) are split into the per-family test files the layout names, with shared setup under `test/helpers`. The number of test cases doesn't go down."
@@ -138,14 +138,14 @@ phases:
     depends_on: [P-004]
     sensitive: false
     stories: [S-005]
-    owns: ["riff/lib/review/prompt.mjs", "riff/lib/review/targets/phase.mjs", "riff/references/review-prompts/shared.md", "riff/references/review-prompts/functional.md", "riff/references/review-prompts/security.md", "riff/references/review-prompts/delivery.md", "riff/references/review-prompts/output.schema.json", "test/review-prompt.test.mjs"]
+    owns: ["riff/lib/review/prompt.mjs", "riff/lib/review/output.mjs", "riff/lib/review/targets/phase.mjs", "riff/references/review-prompts/shared.md", "riff/references/review-prompts/functional.md", "riff/references/review-prompts/security.md", "riff/references/review-prompts/delivery.md", "riff/references/review-prompts/output.schema.json", "test/review-prompt.test.mjs"]
     risks:
       - A reviewer fills the verdict list mechanically and reads less of the code.
       - Longer prompts make small reviews slower.
     done_when:
       - "The output of a functional review has a `criteria` list: one entry per `done_when` line of the phase, in order, each with a verdict (`met`, `unmet` or `unverifiable`), a file and line for `met` and `unmet`, and a short note."
       - "A functional verdict whose `criteria` list doesn't match the frozen `done_when` lines of the phase one for one, or that marks a line `met` without a location, is invalid output: the existing single retry applies, then the reviewer counts as unavailable. No artifact is written from it."
-      - "An `unmet` line fails the review even when no finding is listed. An `unverifiable` line doesn't fail it; it is copied into the artifact and into the summary the record command prints."
+      - "An `unmet` line fails the review even when no finding is listed. An `unverifiable` line doesn't fail it; it is kept in the artifact with the rest of the validated output, and `riff review run` prints the number of such lines with its verdict."
       - "The shared prompt and the security prompt carry two or three short examples for each of HIGH, MEDIUM and LOW, so the same defect gets the same level from one run to the next."
       - "Security, delivery and dossier reviews keep their output shape. Artifacts and receipts recorded before this phase stay valid."
     verify:
@@ -158,7 +158,7 @@ phases:
     depends_on: [P-004]
     sensitive: false
     stories: [S-006, S-008]
-    owns: ["riff/lib/review/chain.mjs", "riff/lib/review/runners", "riff/lib/run.mjs", "riff/lib/doctor/reviewers.mjs", "riff/references/model-profiles.json", "riff/references/reviewers.md", "test/review-chain.test.mjs"]
+    owns: ["riff/lib/review/chain.mjs", "riff/lib/review/artifact.mjs", "riff/lib/review/runners", "riff/lib/run.mjs", "riff/lib/commands/run.mjs", "riff/lib/wave/activate.mjs", "riff/lib/commands/finish.mjs", "riff/lib/doctor/reviewers.mjs", "riff/references/model-profiles.json", "riff/references/reviewers.md", "test/review-chain.test.mjs", "test/run.test.mjs"]
     risks:
       - A fallback reviewer of the same family as the builder judges alone and nobody notices.
       - A declared reviewer command can write files.
@@ -166,12 +166,14 @@ phases:
       - "`reviewers.roles` in the project configuration maps each review type to an ordered list of reviewer profiles. A project that only has the older `reviewers.chain` keeps the same behavior for every type."
       - "The code holds no model identifier: the default list per review type is read from the catalog file, and that default no longer contains the reviewer removed by decision DEC-012."
       - "A profile can declare a command (`via: command`, an argument list, a family and a model label): the prompt goes to its standard input and the verdict is read from its output. Its artifact is marked as a declared route."
-      - "A profile that timed out is skipped until the run ends, with the reason `skipped-after-timeout` in the artifact. The run is the one defined in docs/specs/data-contracts.md."
+      - "This phase builds the run of docs/specs/data-contracts.md (D-003): `wave activate` opens a run when none is open, a passing `riff finish --check` or `riff run close` closes it, `riff run status` shows it, and `run_started` and `run_finished` events are written. An activation while a run is open continues that run."
+      - "A profile that timed out is skipped until the run closes, with the reason `skipped-after-timeout` in the artifact. A review asked while no run is open skips nothing on that ground."
       - "`reviewers.budget` gives a maximum number of reviews per profile, counted per run or since a date. A profile at its maximum is skipped with the reason `budget`, the next profile runs, and `riff doctor` shows what is left."
       - "The artifact names the model that produced the verdict (the one requested, checked against the usage the reviewer CLI reports), the CLI version, the SHA-256 of the prompt and the RIFF version. A side model used for auxiliary calls is never reported as the reviewer."
       - "When every profile of a type is skipped, the command fails with the list and the reasons, as today."
     verify:
       - "node --test test/review-chain.test.mjs"
+      - "node --test test/run.test.mjs"
   - id: P-009
     title: A small change after a passing review gets a small review
     outcome: When a tree that already passed a review changes, the reviewer sees only what changed, and when only planning documents changed nothing is reviewed or validated again.
@@ -180,7 +182,7 @@ phases:
     depends_on: [P-007]
     sensitive: false
     stories: [S-006]
-    owns: ["riff/lib/gates.mjs", "riff/lib/review/targets/phase.mjs", "riff/lib/review/rounds.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/review-delta.test.mjs"]
+    owns: ["riff/lib/gates.mjs", "riff/lib/review/targets/phase.mjs", "riff/lib/review/rounds.mjs", "riff/lib/wave/complete.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/review-delta.test.mjs"]
     risks:
       - A delta review misses a defect that only shows when the whole change is read together.
       - A file that changes behavior is treated as a planning document.
@@ -262,7 +264,7 @@ phases:
     depends_on: [P-004, P-008]
     sensitive: true
     stories: [S-001, S-002]
-    owns: ["riff/lib/run-contract.mjs", "riff/lib/commands/preflight.mjs", "riff/lib/commands/delivery.mjs", "riff/lib/wave/activate.mjs", "riff/lib/doctor/run-contract.mjs", "riff/lib/hooks/session-start.mjs", "riff/references/run-contract.md", "riff/skills/start", "test/run-contract.test.mjs"]
+    owns: ["riff/lib/run-contract.mjs", "riff/lib/commands/preflight.mjs", "riff/lib/commands/delivery.mjs", "riff/lib/wave/activate.mjs", "riff/lib/wave/context.mjs", "riff/lib/doctor/run-contract.mjs", "riff/lib/hooks/session-start.mjs", "riff/references/run-contract.md", "riff/skills/start", "test/run-contract.test.mjs"]
     risks:
       - The value of a credential ends up in an output, a log or an event.
       - A permission given in advance covers more than the owner meant, such as a production deployment.
@@ -329,7 +331,7 @@ phases:
     depends_on: [P-008, P-009]
     sensitive: true
     stories: [S-005]
-    owns: ["riff/lib/gates.mjs", "riff/lib/core/lock.mjs", "riff/lib/safety.mjs", "riff/lib/review/run.mjs", "riff/lib/wave/review.mjs", "riff/lib/wave/resume.mjs", "riff/lib/commands/discovery.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/status.mjs", "riff/lib/hooks/post-tool.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/gates.test.mjs", "test/review-run.test.mjs"]
+    owns: ["riff/lib/gates.mjs", "riff/lib/core/lock.mjs", "riff/lib/safety.mjs", "riff/lib/review/run.mjs", "riff/lib/review/artifact.mjs", "riff/lib/wave/review.mjs", "riff/lib/wave/complete.mjs", "riff/lib/wave/resume.mjs", "riff/lib/dashboard.mjs", "riff/lib/commands/discovery.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/status.mjs", "riff/lib/hooks/post-tool.mjs", "riff/lib/hooks/git-pre-commit.mjs", "test/gates.test.mjs", "test/review-run.test.mjs"]
     risks:
       - A project that relied on the fallback for a reviewer the bridge can't reach has no way left to record a review.
       - The hook waits too long and slows every edit.
@@ -340,7 +342,7 @@ phases:
       - "The lock file is created complete in one step, so a reader never finds it empty, and a damaged lock gives the `invalid RIFF lock` message."
       - "When the lock is held, the post-edit hook waits within its time limit and then scans the touched files without the lock; a HIGH or CRITICAL finding still blocks. A test holds the lock for longer than the limit and edits a file with a planted credential."
       - "`riff review run` prints its verdict and the record command even when it couldn't take the lock in time, with a distinct exit code, and the artifact can still be recorded afterwards."
-      - "One function decides whether a validation or a review is valid for a tree, and completion, owner acceptance, the pre-commit hook, finish, resume, status and the dashboard data all call it."
+      - "One function decides whether a validation or a review is valid for a tree, and completion with or without `--accept-risks` (`wave/complete.mjs`), the pre-commit hook, finish, resume, status and the dashboard data module all call it."
     verify:
       - "node --test test/gates.test.mjs"
       - "node --test test/review-run.test.mjs"
@@ -352,7 +354,7 @@ phases:
     depends_on: [P-006, P-014, P-015, P-016]
     sensitive: false
     stories: [S-001]
-    owns: ["riff/lib/pilot", "riff/lib/commands/next.mjs", "riff/lib/run.mjs", "riff/lib/routing.mjs", "riff/references/pilot.md", "riff/skills/wave", "DEFERRED.md", "test/pilot-machine.test.mjs", "test/pilot-next.test.mjs", "test/fixtures/twelve-phases"]
+    owns: ["riff/lib/pilot", "riff/lib/commands/next.mjs", "riff/lib/commands/help.mjs", "riff/lib/routing.mjs", "riff/references/pilot.md", "riff/skills/wave", "DEFERRED.md", "test/pilot-machine.test.mjs", "test/pilot-next.test.mjs", "test/fixtures/twelve-phases"]
     risks:
       - The machine and the commands it names disagree, and the run loops on one action.
       - A case the table doesn't know stops every run.
@@ -362,7 +364,7 @@ phases:
       - "Called twice on the same state and files it prints the same bytes. The decision never depends on the clock or on chance."
       - "The role of a build action and the type of a review come from `riff/lib/routing.mjs`, which this phase creates with today's rules (a security review for a sensitive phase, a functional review always). A later phase completes that module without editing the pilot."
       - "A state the table doesn't cover gives the action `stop` with the reason and the facts read, never a guess."
-      - "The first activation opens a run and the final report closes it, with `run_started` and `run_finished` events."
+      - "The pilot reads the run that the first activation opened (built in P-008) and doesn't open or close one itself: the action `final-report` names the finish command, which closes it."
       - "On the twelve-phase fixture, a driver that only executes the returned actions reaches `final-report` without a stop, and two runs give the same sequence."
       - "The wave skill tells the agent to call `riff next`, do the action and repeat; `riff --help` and DEFERRED.md no longer say the command is deferred."
     verify:
@@ -404,7 +406,7 @@ phases:
     done_when:
       - "With a run open and `riff next` returning anything other than `final-report` or `stop`, the turn-end hook returns the host's decision to continue and names the action. The test passes for every host integration."
       - "It returns nothing when no run is open, in guided mode, when the next action is `stop`, and after the final report."
-      - "After three refusals in a row with no new RIFF event in between, it lets the turn end and records `run_stalled`."
+      - "After three refusals in a row with no new RIFF event in between, it lets the turn end and records `run_stalled`. The hook keeps that count under its own state key."
       - "The turn end of a subagent is never held."
       - "The hook answers within its existing time limit and writes nothing to RIFF state beyond its own events."
     verify:
@@ -414,10 +416,10 @@ phases:
     outcome: A table maps roles to profiles for each host, and a brief is generated from a template and the state. The agent no longer picks a model from a prose table or writes a brief from scratch, and a worker hands back its result with the facts it missed.
     demo: For a build action on each stand-in host, `riff next` returns the worker profile of that host and a brief file; the same state gives the same brief byte for byte.
     priority: P1
-    depends_on: [P-017]
+    depends_on: [P-017, P-018]
     sensitive: false
     stories: [S-008]
-    owns: ["riff/lib/routing.mjs", "riff/lib/briefs.mjs", "riff/lib/commands/brief.mjs", "riff/lib/hosts/agents", "riff/agents", "riff/references/model-profiles.json", "riff/references/model-routing.md", "riff/references/brief-template.md", "test/routing.test.mjs", "test/briefs.test.mjs"]
+    owns: ["riff/lib/routing.mjs", "riff/lib/briefs.mjs", "riff/lib/commands/brief.mjs", "riff/lib/commands/finish.mjs", "riff/lib/hosts/agents", "riff/agents", "riff/references/model-profiles.json", "riff/references/model-routing.md", "riff/references/brief-template.md", "test/routing.test.mjs", "test/briefs.test.mjs"]
     risks:
       - A host without an equivalent profile gets a worker that can't do the package.
       - A generated brief leaves out what a human would have added.
@@ -438,7 +440,7 @@ phases:
     depends_on: [P-017, P-019]
     sensitive: false
     stories: [S-003]
-    owns: ["riff/lib/pilot", "riff/lib/review/run.mjs", "riff/lib/commands/review.mjs", "riff/lib/wave/validate.mjs", "riff/lib/wave/resume.mjs", "riff/lib/run.mjs", "riff/lib/hooks/stop.mjs", "test/resume.test.mjs", "test/pilot-machine.test.mjs"]
+    owns: ["riff/bin/riff.mjs", "riff/lib/pilot", "riff/lib/review/run.mjs", "riff/lib/commands/review.mjs", "riff/lib/wave/validate.mjs", "riff/lib/wave/resume.mjs", "riff/lib/run.mjs", "riff/lib/hooks", "test/resume.test.mjs", "test/pilot-machine.test.mjs"]
     risks:
       - A job that outlives its host keeps running after the run was abandoned.
       - A dead session is believed alive and the run can't be taken over.
@@ -446,7 +448,7 @@ phases:
       - "`riff review run` and `riff wave validate --run` start their work detached from the host, with output and a status file under the state folder, and wait for it. If the caller dies the work goes on."
       - "`riff review status` and `riff wave validate PHASE --status` say running or finished with the result. A finished result is picked up and recorded; it is never started a second time."
       - "For each kill point of the fixture run (a table in the test), `riff next` in a new session returns the right action and the run ends in the same state as an uninterrupted run."
-      - "The run records its driver (session, process, host) and a heartbeat refreshed by RIFF commands and hooks. `riff next` and `wave resume` from another session refuse to drive while the driver is alive and recently active, and name it; a dead driver is taken over."
+      - "The run records its driver (session, process, host) and a heartbeat refreshed by every RIFF command (one call in the dispatcher) and every hook. `riff next` and `wave resume` from another session refuse to drive while the driver is alive and recently active, and name it; a dead driver is taken over."
       - "The turn-end hook holds only the driver session."
     verify:
       - "node --test test/resume.test.mjs"
@@ -458,7 +460,7 @@ phases:
     depends_on: [P-018, P-021]
     sensitive: true
     stories: [S-006]
-    owns: ["riff/lib/review/background.mjs", "riff/lib/pilot", "riff/lib/gates.mjs", "riff/lib/wave/complete.mjs", "riff/lib/hooks/git-pre-commit.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/discovery.mjs", "riff/references/background-reviews.md", "test/background-review.test.mjs"]
+    owns: ["riff/lib/review/background.mjs", "riff/lib/pilot", "riff/lib/gates.mjs", "riff/lib/wave/complete.mjs", "riff/lib/hooks/git-pre-commit.mjs", "riff/lib/commands/finish.mjs", "riff/lib/commands/discovery.mjs", "riff/lib/metrics.mjs", "riff/references/background-reviews.md", "test/background-review.test.mjs"]
     risks:
       - Phases are built on a defect that the review reports later.
       - A tree is delivered without the review it was owed.
