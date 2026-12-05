@@ -6,7 +6,7 @@ import { withLock } from '../core/lock.mjs';
 import { readJson } from '../core/paths.mjs';
 import { readState, saveState } from '../core/state.mjs';
 import { DISCOVERY_MANIFEST, discoverySnapshot } from '../delivery-contract.mjs';
-import { reviewArtifact, storedReviewValid } from '../gates.mjs';
+import { proofVerdict, reviewArtifact } from '../gates.mjs';
 import { localPath } from '../safety.mjs';
 
 export const usage = [
@@ -40,7 +40,7 @@ function cmdDiscovery(tokens) {
   if (!state.discovery || state.discovery.manifest !== DISCOVERY_MANIFEST) throw new Error('discovery snapshot is required before checking or reviewing the dossier');
   if (state.discovery.digest !== snapshot.digest) throw new Error('discovery snapshot is stale; run discovery snapshot before checking or reviewing');
   if (action === 'check') {
-    if (!storedReviewValid(root, state.discovery.review, 'discovery', snapshot.digest)) throw new Error('discovery dossier lacks an intact passing independent review');
+    if (!proofVerdict(root, state, { kind: 'discovery', tree: snapshot.digest }).valid) throw new Error('discovery dossier lacks an intact passing independent review');
     process.stdout.write(`${JSON.stringify({ ...snapshot, reviewed: true }, null, 2)}\n`);
     return;
   }
@@ -51,7 +51,7 @@ function cmdDiscovery(tokens) {
   if (state.discovery.review?.status === 'fail' && state.discovery.review.candidate === snapshot.digest) {
     throw new Error('repeated discovery review after a failure on the unchanged candidate; revise the dossier before retrying');
   }
-  const proof = reviewArtifact(root, evidence, snapshot.digest, 'discovery', status);
+  const proof = reviewArtifact(root, evidence, snapshot.digest, 'discovery', status, state);
   state.discovery.review = {
     version: 1,
     type: 'discovery',

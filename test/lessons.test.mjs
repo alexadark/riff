@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { proofFile } from './helpers/cli.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'riff', 'bin', 'riff.mjs');
 const roots = [];
@@ -149,8 +150,7 @@ test('the last phase of a version cannot complete without its improvement pass, 
     write(root, 'README.md', `${id}\n`);
     git(root, 'add', '--', 'README.md');
     ok(root, 'wave', 'validate', id, '--run', '--command', '["node","-e","0"]', '--paths', '["README.md","src","test"]');
-    write(root, '.riff-data/review.json', { version: 1, candidate: git(root, 'write-tree'), type: 'functional', status: 'pass', reviewedBy: 'native-subagent', fallbackReason: 'test fixture', reviewer: { id: 'fresh', independent: true }, evidence: ['README.md:1'], findings: [] });
-    ok(root, 'wave', 'review', id, '--type', 'functional', '--status', 'pass', '--summary', 'Works', '--evidence', '.riff-data/review.json');
+    ok(root, 'wave', 'review', id, '--type', 'functional', '--status', 'pass', '--summary', 'Works', '--evidence', proofFile(root, 'functional', git(root, 'write-tree')));
     git(root, 'commit', '-qm', `Phase ${id}`);
   };
   deliver('a');

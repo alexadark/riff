@@ -30,7 +30,8 @@ export function recordReview(root, state, phase, options) {
     throw new Error(`repeated ${type} review after a failure on the unchanged candidate; record one targeted correction before retrying`);
   }
   if (status === 'pass') requireValidation(root, phase, candidate);
-  const proof = reviewArtifact(root, optionRequired(options, 'evidence'), candidate, type, status);
+  // Accepts only an artifact `riff review run` wrote, unchanged; its hash is saved with the receipt below.
+  const proof = reviewArtifact(root, optionRequired(options, 'evidence'), candidate, type, status, state);
   const receipt = {
     version: 1,
     phase: phase.id,

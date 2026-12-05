@@ -7,7 +7,7 @@ import { readJson } from '../core/paths.mjs';
 import { readState, saveState } from '../core/state.mjs';
 import { observationList } from '../dashboard.mjs';
 import { finishCheckText } from '../deferred.mjs';
-import { checkTerminalPhaseEvidence, discoveryEnrolled, discoveryGate, pendingObservationError, reviewArtifact, storedReviewValid } from '../gates.mjs';
+import { checkTerminalPhaseEvidence, discoveryEnrolled, discoveryGate, pendingObservationError, proofVerdict, reviewArtifact } from '../gates.mjs';
 import { closeOpenRun } from '../run.mjs';
 import { localPath } from '../safety.mjs';
 
@@ -42,7 +42,7 @@ function cmdFinish(tokens) {
     if (run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root })) throw new Error('final delivery review requires a clean tracked candidate');
     const deliveryStatus = readJson(localPath(root, options.review)).status;
     if (!['pass', 'fail'].includes(deliveryStatus)) throw new Error('delivery review status must be pass or fail');
-    const proof = reviewArtifact(root, options.review, candidate, 'delivery', deliveryStatus);
+    const proof = reviewArtifact(root, options.review, candidate, 'delivery', deliveryStatus, state);
     state.deliveryReview = {
       version: 1,
       type: 'delivery',
@@ -62,7 +62,7 @@ function cmdFinish(tokens) {
   if (discoveryEnrolled(root, state)) {
     discoveryGate(root, state);
     const candidate = run('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root });
-    if (!storedReviewValid(root, state.deliveryReview, 'delivery', candidate)) throw new Error('enrolled project requires an intact passing final delivery review for the current candidate');
+    if (!proofVerdict(root, state, { kind: 'delivery', tree: candidate }).valid) throw new Error('enrolled project requires an intact passing final delivery review for the current candidate');
   }
   if (run('git', ['status', '--porcelain'], { cwd: root })) throw new Error('commit or preserve pending project changes before finishing');
   // Refused while a deferred entry is open or failed; otherwise the end-of-run list, empty for most projects.

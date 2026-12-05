@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { fail, optionRequired, parseOptions } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
 import { gitRoot } from '../core/git.mjs';
-import { withLockRetry } from '../core/lock.mjs';
+import { LOCK_BUSY_EXIT, withLockRetry } from '../core/lock.mjs';
 import { CLI_SCRIPT, pathsFor, readJson } from '../core/paths.mjs';
 import { reviewerConfig } from '../review/chain.mjs';
 import { REVIEW_TYPES } from '../review/prompt.mjs';
@@ -87,19 +87,23 @@ async function cmdReview(tokens) {
       withLockRetry(root, () => event(root, 'review_timeout', { reviewType: result.type, phase: result.phase, minutes }));
       return { type: result.type, phase: result.phase, status: 'timeout', error: `the ${result.type} review exceeded ${minutes} minutes and was stopped; nothing was recorded. Retry later or raise --timeout-minutes.` };
     }
-    if (result.code !== 0) return { type: result.type, phase: result.phase, status: 'error', error: result.stderr.replace(/^RIFF: /, '').trim() || `review process exited ${result.code ?? result.signal}` };
+    // A review whose child couldn't take the lock still printed its verdict and record command.
+    if (result.code !== 0 && result.code !== LOCK_BUSY_EXIT) return { type: result.type, phase: result.phase, status: 'error', error: result.stderr.replace(/^RIFF: /, '').trim() || `review process exited ${result.code ?? result.signal}` };
     try { return JSON.parse(result.stdout); }
     catch { return { type: result.type, phase: result.phase, status: 'error', error: 'review process printed no JSON result' }; }
   });
   const failed = outcomes.filter((outcome) => ['timeout', 'error'].includes(outcome.status));
+  const busy = outcomes.some((outcome) => outcome.lock === 'busy');
   if (results.length === 1) {
     // One review keeps the historical single-object output and error text.
     if (failed.length) fail(failed[0].error);
     process.stdout.write(`${JSON.stringify(outcomes[0], null, 2)}\n`);
+    if (busy) process.exitCode = LOCK_BUSY_EXIT;
     return;
   }
   process.stdout.write(`${JSON.stringify({ reviews: outcomes, record: outcomes.map((outcome) => outcome.record).filter(Boolean) }, null, 2)}\n`);
   if (failed.length) process.exitCode = 1;
+  else if (busy) process.exitCode = LOCK_BUSY_EXIT;
 }
 
 export async function main(tokens) {

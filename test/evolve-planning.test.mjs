@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { DISCOVERY_AREAS } from '../riff/lib/delivery-contract.mjs';
+import { proofFile } from './helpers/cli.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const cliPath = path.join(repository, 'riff/bin/riff.mjs');
@@ -39,12 +40,7 @@ function fixture() {
 }
 function review(root) {
   const snapshot = JSON.parse(ok(root, 'discovery', 'snapshot'));
-  write(root, '.riff-codex-state/discovery-input.json', {
-    version: 1, candidate: snapshot.digest, type: 'discovery', status: 'pass',
-    reviewedBy: 'native-subagent', fallbackReason: 'test fixture without a reviewer CLI', reviewer: { id: 'fixture-reviewer', independent: true },
-    evidence: ['Synthetic lifecycle fixture, not a product review.'], findings: [],
-  });
-  ok(root, 'discovery', 'review', '--evidence', '.riff-codex-state/discovery-input.json');
+  ok(root, 'discovery', 'review', '--evidence', proofFile(root, 'discovery', snapshot.digest));
   ok(root, 'discovery', 'check');
   return snapshot.digest;
 }

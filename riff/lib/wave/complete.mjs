@@ -1,9 +1,8 @@
 import { clip, now, optionRequired, run } from '../core/cli.mjs';
-import { evidenceValid, receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
 import { openDeferredFor, openedText, verifyLaterItems } from '../deferred.mjs';
-import { evidenceTreeFor, requireEnrolledCompletionGates, requireImprovementPass, requireValidation, reviewTypesFor } from '../gates.mjs';
+import { phaseProof, proofVerdict, requireEnrolledCompletionGates, requireImprovementPass, reviewTypesFor } from '../gates.mjs';
 import { failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { sweepAfterCompletion } from '../worktrees.mjs';
 
@@ -22,12 +21,8 @@ export function completePhase(root, state, phase, commit) {
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
   // A commit that differs from the validated and reviewed tree only in planning documents keeps that evidence.
-  const { tree, files } = evidenceTreeFor(root, state, phase, commitTree);
-  requireValidation(root, phase, tree);
-  const functional = receiptFor(root, phase, 'functional');
-  const security = receiptFor(root, phase, 'security');
-  if (!functional || functional.status !== 'pass' || functional.candidate !== tree || !evidenceValid(root, functional.evidence)) throw new Error('a passing functional receipt with intact evidence for the exact commit tree is required');
-  if (phase.sensitive && (!security || security.status !== 'pass' || security.candidate !== tree || !evidenceValid(root, security.evidence))) throw new Error('a passing security receipt with intact evidence for the exact sensitive commit tree is required');
+  const { tree, files, failure } = phaseProof(root, state, phase, commitTree);
+  if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `a passing ${failure.kind} receipt with intact evidence for the exact ${failure.kind === 'security' ? 'sensitive ' : ''}commit tree is required`);
   requireEnrolledCompletionGates(root, state, phase);
   requireImprovementPass(state, phase);
   if (files.length) phase.planningDifference = { tree, commit_tree: commitTree, files };
@@ -71,14 +66,14 @@ export function acceptPhase(root, state, phase, commit, options) {
   if (!dependenciesComplete(state, phase)) throw new Error(`phase ${phase.id} has unfinished dependencies`);
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
-  requireValidation(root, phase, commitTree);
+  const validation = proofVerdict(root, state, { kind: 'validation', phase, tree: commitTree });
+  if (!validation.valid) throw new Error(validation.reason);
   const limits = reviewLimits(root);
   const risks = phaseResidualRisks(state, phase);
   const recorded = new Set(risks.flatMap((risk) => [risk.finding, risk.summary].filter(Boolean).map(findingKey)));
   const waived = [];
   for (const type of reviewTypesFor(phase)) {
-    const receipt = receiptFor(root, phase, type);
-    if (receipt?.status === 'pass' && receipt.candidate === commitTree && evidenceValid(root, receipt.evidence)) continue;
+    if (proofVerdict(root, state, { kind: type, phase, tree: commitTree }).valid) continue;
     if (failedRounds(phase, type) < limits.maxFailedRounds) throw new Error(`${type} review has ${failedRounds(phase, type)} failed round(s) out of ${limits.maxFailedRounds}; owner completion applies only at the round limit. Otherwise record a passing ${type} review for the commit tree`);
     const last = (phase.reviewRounds?.[type]?.log ?? []).at(-1);
     const open = (last?.findings ?? []).filter((finding) => ['HIGH', 'CRITICAL'].includes(finding.severity) && !recorded.has(findingKey(finding.title)));

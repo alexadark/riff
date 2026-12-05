@@ -1,11 +1,11 @@
 import { now } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
 import { candidateTree } from '../core/git.mjs';
-import { withLockRetry } from '../core/lock.mjs';
+import { isLockBusy, LOCK_BUSY_EXIT, withLockWithin } from '../core/lock.mjs';
 import { pathsFor, readJson, stateDirFor, writeJson } from '../core/paths.mjs';
 import { phaseById, readState, saveState } from '../core/state.mjs';
 import { localPath } from '../safety.mjs';
-import { toArtifact } from './artifact.mjs';
+import { mergeWrittenArtifacts, noteWrittenArtifact, toArtifact } from './artifact.mjs';
 import { runReviewChain } from './chain.mjs';
 import { SEVERITY_ORDER } from './output.mjs';
 import { buildPrompt } from './prompt.mjs';
@@ -16,6 +16,16 @@ import { phaseTarget } from './targets/phase.mjs';
 import { quickTarget } from './targets/quick.mjs';
 
 export const REVIEW_READY = 'RIFF_REVIEW_TARGET_READY';
+
+// How long a finished review waits for the state lock. Competing state writes take milliseconds; a holder past
+// this is a validation or another long command, and the artifact stays recordable through its pending hash.
+const REVIEW_LOCK_WAIT_MS = 10_000;
+
+// Events are appended one line at a time; when the lock stays busy, the review still leaves its event.
+function lockedEvent(root, type, data) {
+  try { withLockWithin(root, REVIEW_LOCK_WAIT_MS, () => event(root, type, data)); }
+  catch (error) { if (!isLockBusy(error)) throw error; event(root, type, { ...data, lockBusy: true }); }
+}
 
 // Resolve what the reviewer judges, refusing a run the existing record commands would reject anyway.
 export function reviewTarget(root, state, type, options) {
@@ -58,7 +68,7 @@ export function runSingleReview(root, type, options) {
   let result;
   try { result = runReviewChain({ type, prompt, root, config, deadline }); }
   catch (error) {
-    withLockRetry(root, () => event(root, 'review_unavailable', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, skipped: error.skipped ?? [] }));
+    lockedEvent(root, 'review_unavailable', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, skipped: error.skipped ?? [] });
     throw error;
   }
   // Architecture rule 10: a review target may adjust the validated verdict (`adjustVerdict`) and return extra
@@ -67,19 +77,42 @@ export function runSingleReview(root, type, options) {
   const artifact = toArtifact({ candidate: target.candidate, type, verdict, reviewer: result.reviewer, runAt, extra: target.artifact ?? {} });
   const file = `${stateDirFor(root)}/reviews/${type}-${target.candidate.slice(0, 12)}-${runAt.replace(/[:.]/g, '-')}.json`;
   writeJson(localPath(root, file), artifact);
+  // The record commands accept the artifact only once its hash is recorded: first as a pending record,
+  // then in the state under the lock (review/artifact.mjs).
+  noteWrittenArtifact(root, file, { type, candidate: target.candidate, runAt });
   let round = null;
-  withLockRetry(root, () => {
-    if (target.phase) {
+  let lockBusy = false;
+  const runEvent = { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, status: artifact.status, reviewer: result.reviewer.id, sameFamily: result.reviewer.sameFamily, skipped: result.reviewer.skipped, artifact: file };
+  try {
+    withLockWithin(root, REVIEW_LOCK_WAIT_MS, () => {
       const current = readState(root);
-      const phase = phaseById(current, target.phase);
-      if (noteReviewRound(phase, type, { candidate: target.candidate, status: artifact.status, summary: artifact.summary, findings: artifact.findings, at: runAt })) saveState(root, current);
-      round = phase.reviewRounds?.[type] ? { failed: phase.reviewRounds[type].failed, limit: reviewLimits(root).maxFailedRounds } : null;
-    }
-    event(root, 'review_run', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, status: artifact.status, reviewer: result.reviewer.id, sameFamily: result.reviewer.sameFamily, skipped: result.reviewer.skipped, artifact: file, failedRounds: round?.failed ?? null });
-  });
+      const merged = mergeWrittenArtifacts(root, current);
+      if (target.phase) {
+        const phase = phaseById(current, target.phase);
+        noteReviewRound(phase, type, { candidate: target.candidate, status: artifact.status, summary: artifact.summary, findings: artifact.findings, at: runAt });
+        round = phase.reviewRounds?.[type] ? { failed: phase.reviewRounds[type].failed, limit: reviewLimits(root).maxFailedRounds } : null;
+      }
+      saveState(root, current);
+      merged?.();
+      event(root, 'review_run', { ...runEvent, failedRounds: round?.failed ?? null });
+    });
+  } catch (error) {
+    if (!isLockBusy(error)) throw error;
+    // The verdict and the record command are still printed. The record command, which runs under the lock,
+    // takes the pending hash into the state and counts the review round.
+    lockBusy = true;
+    event(root, 'review_run', { ...runEvent, failedRounds: null, lockBusy: true });
+  }
   const conflicts = artifact.findings.filter((finding) => /^CONFLICT:/i.test(String(finding.title ?? '')));
-  const note = conflicts.length
+  const busyNote = lockBusy ? `RIFF was busy (another command held the state lock for over ${REVIEW_LOCK_WAIT_MS / 1000} seconds), so this review is not in the state yet. Its hash is kept as pending: run the record command once the other command has finished.` : null;
+  const note = [conflicts.length
     ? 'The reviewer reports conflicting contracts. Choose one and record why with riff wave decision, or park the phase for the human; do not flip the earlier fix back.'
-    : round && round.failed >= round.limit ? `This was failed ${type} round ${round.failed} of ${round.limit}; record it, then park the phase for the human (riff review run explains how).` : undefined;
-  process.stdout.write(`${JSON.stringify({ type, ...(target.phase ? { phase: target.phase } : {}), artifact: file, status: artifact.status, summary: artifact.summary, reviewer: result.reviewer, findings: artifact.findings, ...(artifact.criteria ? { unverifiable: artifact.criteria.filter((entry) => entry.verdict === 'unverifiable').length } : {}), advisory: Boolean(target.advisory), record: reviewRecordCommand(type, target, artifact, file), ...(round ? { failedRounds: round.failed, maxFailedRounds: round.limit } : {}), ...(note ? { note } : {}) }, null, 2)}\n`);
+    : round && round.failed >= round.limit ? `This was failed ${type} round ${round.failed} of ${round.limit}; record it, then park the phase for the human (riff review run explains how).` : null, busyNote].filter(Boolean).join(' ') || undefined;
+  const record = reviewRecordCommand(type, target, artifact, file);
+  process.stdout.write(`${JSON.stringify({ type, ...(target.phase ? { phase: target.phase } : {}), artifact: file, status: artifact.status, summary: artifact.summary, reviewer: result.reviewer, findings: artifact.findings, ...(artifact.criteria ? { unverifiable: artifact.criteria.filter((entry) => entry.verdict === 'unverifiable').length } : {}), advisory: Boolean(target.advisory), record, ...(round ? { failedRounds: round.failed, maxFailedRounds: round.limit } : {}), ...(lockBusy ? { lock: 'busy' } : {}), ...(note ? { note } : {}) }, null, 2)}\n`);
+  if (lockBusy) {
+    // A distinct exit code: the review ran and its artifact is recordable, but the state doesn't have it yet.
+    process.stderr.write(`RIFF: ${type} review ${artifact.status}; the state lock stayed busy. ${record ? `Record it later with: ${record}` : `Artifact: ${file}`}\n`);
+    process.exitCode = LOCK_BUSY_EXIT;
+  }
 }

@@ -7,6 +7,7 @@ import { recentEvents } from './core/events.mjs';
 import { candidateTree } from './core/git.mjs';
 import { dependenciesComplete, phaseById, PHASE_STATES, readState } from './core/state.mjs';
 import { pathsFor } from './core/paths.mjs';
+import { proofVerdict } from './gates.mjs';
 import { selectReadyPhase } from './phase-selection.mjs';
 import { readRoadmap, STATUS_ALIASES } from './roadmap.mjs';
 
@@ -155,13 +156,16 @@ export function reviewObservation(state, { id, revision, status, note }) {
   return review;
 }
 
-function receiptValidity(root, phase, receipt) {
+// Whether the latest receipt of a review type holds for its phase's tree (the completed commit, else the staged
+// candidate), decided by the gates' proofVerdict, so the board and `riff status` agree with completion.
+function receiptValidity(root, state, type, receipt) {
   if (!receipt) return null;
   try {
-    const expected = phase?.status === 'completed' && phase.commit
+    const phase = phaseById(state, receipt.phase);
+    const tree = phase.status === 'completed' && phase.commit
       ? run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root })
       : candidateTree(root);
-    return receipt.candidate === expected;
+    return proofVerdict(root, state, { kind: type, phase, tree }).valid;
   } catch { return false; }
 }
 
@@ -183,8 +187,8 @@ export function dashboardData(root) {
     lastCommit: state.lastCommit ?? gitCommit,
     lastValidation: state.lastValidation,
     reviews: {
-      functional: functional ? { ...functional, valid: receiptValidity(root, phaseById(state, functional.phase), functional) } : null,
-      security: security ? { ...security, valid: receiptValidity(root, phaseById(state, security.phase), security) } : null,
+      functional: functional ? { ...functional, valid: receiptValidity(root, state, 'functional', functional) } : null,
+      security: security ? { ...security, valid: receiptValidity(root, state, 'security', security) } : null,
     },
     securityFindings: observationList(state),
     humanAction: state.humanAction,

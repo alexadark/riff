@@ -1,9 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { optionRequired, run } from '../core/cli.mjs';
-import { evidenceValid } from '../core/evidence.mjs';
 import { baseline, candidateTree } from '../core/git.mjs';
 import { activePhases, addDecision, markPhase, phaseById, saveState, selectPhase, TERMINAL_PHASE_STATES } from '../core/state.mjs';
-import { discoveryGate } from '../gates.mjs';
+import { discoveryGate, proofVerdict } from '../gates.mjs';
 import { canRunBeside } from '../phase-selection.mjs';
 import { reviewLimits } from '../review/rounds.mjs';
 import { completePhase } from './complete.mjs';
@@ -47,13 +46,16 @@ export function main({ root, state, options }) {
     const head = headResult.status === 0 ? headResult.stdout.trim() : null;
     const tree = head ? run('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root }) : null;
     const clean = !run('git', ['status', '--porcelain'], { cwd: root });
-    if (head && head !== phase.baseCommit && clean && phase.validation?.candidate === tree) {
+    // HEAD holds the validated candidate, or differs from it only in planning documents: completion then
+    // applies the gates and says what is missing.
+    const validated = head && phase.validation?.candidate && proofVerdict(root, state, { kind: 'validation', phase, tree }).tree === phase.validation.candidate;
+    if (validated && head !== phase.baseCommit && clean) {
       // Complete only through the same validation/review gates as normal delivery.
       try { completePhase(root, state, phase, 'HEAD'); return; }
       catch (error) { process.stdout.write(`Recovery needs attention: ${error.message}\n`); }
     }
     const candidate = candidateTree(root);
-    const evidenceCurrent = phase.validation?.status === 'pass' && phase.validation.executed && phase.validation.candidate === candidate && evidenceValid(root, phase.validation?.evidence) && evidenceValid(root, phase.validation?.verification);
+    const evidenceCurrent = proofVerdict(root, state, { kind: 'validation', phase, tree: candidate }).valid;
     process.stdout.write(`Recovery: preserved working tree and index; ${evidenceCurrent ? 'validation evidence matches the staged candidate' : 'validate the candidate before delivery'}.\n`);
   }
   process.stdout.write(`${JSON.stringify(phase, null, 2)}\n`);

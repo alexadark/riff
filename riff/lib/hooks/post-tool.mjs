@@ -2,13 +2,17 @@ import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { now } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
+import { isLockBusy, withLockWithin } from '../core/lock.mjs';
+import { pathsFor } from '../core/paths.mjs';
 import { activePhases, readState, saveState, setActiveWave } from '../core/state.mjs';
 import { observationList } from '../dashboard.mjs';
 import { ownsOverlap } from '../phase-selection.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
 
-// Runs under the state lock when the checkout has RIFF state.
-export const locked = true;
+// The hook takes the state lock itself (no `locked` export): when another command holds it, the scan still runs.
+// Hosts give this hook 10 seconds; waiting at most 2 for the lock leaves the rest for Node and the scan, and
+// keeps an edit made during a long validation from waiting longer than that.
+const LOCK_WAIT_MS = 2_000;
 
 // Only the files this tool call named. Bash calls name none; the pre-commit hook scans what they staged.
 function changedFiles(root, payload) {
@@ -55,20 +59,48 @@ function accumulateValidation(root, files) {
   saveState(root, state);
 }
 
-function postTool(root, payload) {
-  const files = changedFiles(root, payload);
-  accumulateValidation(root, files);
-  // Each finding keeps its file so a batch can attribute it to the phase that owns that file.
-  const detected = files.flatMap((file) => [...scanFile(file), orphanFinding(root, file)].filter(Boolean)
+// Each finding keeps its file so a batch can attribute it to the phase that owns that file.
+function detect(root, files) {
+  return files.flatMap((file) => [...scanFile(file), orphanFinding(root, file)].filter(Boolean)
     .map((finding) => ({ ...plainFinding(finding), file: path.relative(root, file).replaceAll(path.sep, '/') })));
+}
+
+// A blocking finding still present in a touched file blocks again, even when it is already recorded.
+function blockFor(detected) {
+  const blocking = detected.find((finding) => ['HIGH', 'CRITICAL'].includes(finding.severity));
+  return blocking ? { decision: 'block', reason: `${blocking.summary} ${blocking.what_could_happen} Affected: ${blocking.affected} Fix: ${blocking.recommended_fix} ${blocking.decision_reason}` } : null;
+}
+
+function postTool(root, payload, files) {
+  accumulateValidation(root, files);
+  const detected = detect(root, files);
   const findings = detected.filter((finding) => parkForFinding(root, finding));
   for (const finding of findings) event(root, 'hook_finding', { hook: finding.kind, severity: finding.severity, file: finding.summary });
-  // A blocking finding still present in a touched file blocks again, even when it is already recorded.
-  const blocking = detected.find((finding) => ['HIGH', 'CRITICAL'].includes(finding.severity));
-  if (blocking) return { decision: 'block', reason: `${blocking.summary} ${blocking.what_could_happen} Affected: ${blocking.affected} Fix: ${blocking.recommended_fix} ${blocking.decision_reason}` };
+  const block = blockFor(detected);
+  if (block) return block;
   if (findings.length) return { systemMessage: `RIFF recorded ${findings.length} focused warning(s). Review the changed boundary before issuing a candidate-bound receipt.`, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: findings.map((finding) => finding.summary).join(' ') } };
   event(root, 'hook_post_tool', { tool: payload.tool_name, files: files.length });
   return {};
 }
 
-export const main = postTool;
+// The lock stayed busy: scan the touched files without it and record nothing in the state. A HIGH or CRITICAL
+// finding still blocks; the pre-commit hook scans the same files again before any commit.
+function scanUnlocked(root, payload, files) {
+  const detected = detect(root, files);
+  event(root, 'hook_post_tool', { tool: payload.tool_name, files: files.length, findings: detected.length, lockBusy: true });
+  const block = blockFor(detected);
+  if (block) return block;
+  if (detected.length) return { systemMessage: `RIFF found ${detected.length} focused warning(s) but could not record them while another command held the state lock. Review the changed boundary before issuing a candidate-bound receipt.`, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: detected.map((finding) => finding.summary).join(' ') } };
+  return {};
+}
+
+export function main(root, payload) {
+  const files = changedFiles(root, payload);
+  // A checkout without RIFF state (a linked worktree) gets no state folder and no lock.
+  if (!existsSync(pathsFor(root).riff)) return postTool(root, payload, files);
+  try { return withLockWithin(root, LOCK_WAIT_MS, () => postTool(root, payload, files), 100); }
+  catch (error) {
+    if (!isLockBusy(error)) throw error;
+    return scanUnlocked(root, payload, files);
+  }
+}

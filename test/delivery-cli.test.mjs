@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { proofFile } from './helpers/cli.mjs';
 
 const CLI = fileURLToPath(new URL('../riff/bin/riff.mjs', import.meta.url));
 const roots = [];
@@ -33,13 +34,7 @@ function rejected(root, pattern, ...args) {
 function commit(root, message = 'Fixture change') {
   git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message);
 }
-function proof(root, type, candidate, status = 'pass') {
-  const file = `.riff-codex-state/${type}-input.json`;
-  write(root, file, { version: 1, candidate, type, status,
-    reviewedBy: 'native-subagent', fallbackReason: 'test fixture without a reviewer CLI', reviewer: { id: 'independent-fixture-reviewer', independent: true },
-    evidence: ['Fixture lifecycle assertion observed by the test runner.'], findings: [] });
-  return file;
-}
+const proof = (root, type, candidate, status = 'pass') => proofFile(root, type, candidate, status);
 function enroll(root) {
   write(root, 'docs/specs/readiness.json', { version: 1,
     areas: Object.fromEntries(areas.map((area) => [area, { files: ['PROJECT.md'] }])) });

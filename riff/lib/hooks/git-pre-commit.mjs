@@ -2,12 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { validationTimeoutSeconds } from '../core/config.mjs';
-import { evidenceValid, receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { baseline, candidateTree } from '../core/git.mjs';
 import { pathsFor } from '../core/paths.mjs';
 import { activePhases, readState } from '../core/state.mjs';
-import { evidenceTreeFor, requireValidation } from '../gates.mjs';
+import { phaseProof } from '../gates.mjs';
 import { requireLessons } from '../lessons.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
 
@@ -56,18 +55,13 @@ function preCommit(root) {
   for (const active of actives) {
     const label = actives.length > 1 ? ` (phase ${active.id})` : '';
     // A staged tree that differs from the validated and reviewed tree only in planning documents keeps that evidence.
-    const { tree, files } = evidenceTreeFor(root, state, active, candidate);
+    const { files, failure } = phaseProof(root, state, active, candidate);
     if (files.length) planning[active.id] = files;
-    try { requireValidation(root, active, tree); }
-    catch (error) { process.stderr.write(`RIFF pre-commit blocked${label}: ${error.message}\n`); return 1; }
-    const functional = receiptFor(root, active, 'functional');
-    const security = receiptFor(root, active, 'security');
-    if (!functional || functional.status !== 'pass' || functional.candidate !== tree || !evidenceValid(root, functional.evidence)) {
-      process.stderr.write(`RIFF pre-commit blocked${label}: the active wave needs a fresh passing functional review receipt for this exact staged tree.\n`);
-      return 1;
-    }
-    if (active.sensitive && (!security || security.status !== 'pass' || security.candidate !== tree || !evidenceValid(root, security.evidence))) {
-      process.stderr.write(`RIFF pre-commit blocked${label}: this sensitive wave needs a fresh passing security receipt for this exact staged tree.\n`);
+    if (failure) {
+      const reason = failure.kind === 'validation' ? failure.reason
+        : failure.kind === 'security' ? 'this sensitive wave needs a fresh passing security receipt for this exact staged tree.'
+          : `the active wave needs a fresh passing ${failure.kind} review receipt for this exact staged tree.`;
+      process.stderr.write(`RIFF pre-commit blocked${label}: ${reason}\n`);
       return 1;
     }
   }

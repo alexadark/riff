@@ -11,6 +11,7 @@ function cmdStatus(tokens) {
   const root = gitRoot();
   const data = dashboardData(root);
   if (parseOptions(tokens).json) {
+    // `valid` is the gates' proofVerdict for the receipt's phase tree, computed once in dashboardData (receiptValidity).
     const review = (receipt) => receipt && { phase: receipt.phase, status: receipt.status, summary: receipt.summary ?? null, valid: receipt.valid };
     // Stable contract for host integrations; extend, never rename.
     process.stdout.write(`${JSON.stringify({

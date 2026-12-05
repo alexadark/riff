@@ -3,6 +3,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { expectCriteria, parseVerdict, SCHEMA_FILE } from '../riff/lib/review/output.mjs';
+import { noteWrittenArtifact } from '../riff/lib/review/artifact.mjs';
 import { buildPrompt } from '../riff/lib/review/prompt.mjs';
 import { calls, cleanup, cli, commit, enroll, fixture, git, ok, plan, read, record, review, validatedCandidate, write } from './helpers/reviewers.mjs';
 
@@ -174,6 +175,8 @@ test('an unmet line fails the review without a finding, and unverifiable lines a
   // An artifact written before this phase, without criteria, is still accepted by the record command.
   const { criteria, ...older } = artifact;
   write(root, passed.artifact, older);
+  // Since P-016 a record command takes only an artifact whose hash riff review run noted.
+  noteWrittenArtifact(root, passed.artifact, { type: 'functional', candidate: older.candidate, runAt: older.runAt });
   assert.equal(record(root, passed.record).status, 0);
   git(root, 'checkout', '--', 'ROADMAP.yaml');
   write(root, 'README.md', 'feature, second try\n');

@@ -2,42 +2,139 @@ import { existsSync, readFileSync } from 'node:fs';
 import { run, sha } from './core/cli.mjs';
 import { evidenceValid, receiptFor } from './core/evidence.mjs';
 import { stateDirFor } from './core/paths.mjs';
-import { TERMINAL_PHASE_STATES } from './core/state.mjs';
+import { readState, TERMINAL_PHASE_STATES } from './core/state.mjs';
+// dashboard.mjs imports proofVerdict from this module; the cycle is safe because neither runs code on import.
 import { observationList } from './dashboard.mjs';
 import { DISCOVERY_MANIFEST, discoverySnapshot } from './delivery-contract.mjs';
 import { improvementPassError } from './improvements.mjs';
+import { writtenArtifact } from './review/artifact.mjs';
 import { REVIEW_TYPES } from './review/prompt.mjs';
 import { inside, localPath } from './safety.mjs';
 
-export function reviewArtifact(root, file, candidate, type, status) {
+const BLOCKING = ['HIGH', 'CRITICAL'];
+const blocking = (findings) => findings.some((finding) => BLOCKING.includes(String(finding.severity).toUpperCase()));
+
+// ---------- Validity of recorded proof ----------
+
+/**
+ * Whether recorded proof holds for a tree. Every gate asks this one function: completion with or without
+ * `--accept-risks`, the pre-commit hook, `finish`, `wave resume`, `status` and the dashboard data module.
+ *
+ * In: the project root, the state and `{ kind, tree, phase }`.
+ * - `kind` 'validation', 'functional' or 'security', with `phase`: the phase's executed validation, or its
+ *   review receipt (`receipts/<phase>-<type>.json`). `tree` is the commit or staged tree to deliver. When it
+ *   differs from the validated tree only in planning documents (`planningDocuments`), the proof recorded for
+ *   the validated tree holds. A review type the owner waived when accepting residual risks
+ *   (`phase.acceptance`) holds for the completed commit.
+ * - `kind` 'discovery': the stored dossier review, `tree` being the snapshot digest.
+ * - `kind` 'delivery': the stored final delivery review, `tree` being the HEAD tree.
+ *
+ * Out: `{ valid, reason, tree, files, waived }`. `reason` says why the proof doesn't hold (null when it does),
+ * `tree` is the tree whose proof was read, `files` the planning documents that differ from it, `waived` marks
+ * an owner waiver.
+ *
+ * It writes nothing; it reads the receipts, the evidence files they name and, for a planning difference, Git.
+ * Recording new proof binds it to the exact candidate instead: see `requireValidation` and `reviewArtifact`.
+ */
+export function proofVerdict(root, state, { kind, tree, phase = null }) {
+  if (kind === 'discovery' || kind === 'delivery') {
+    const receipt = kind === 'discovery' ? state.discovery?.review : state.deliveryReview;
+    const reason = storedReviewError(root, receipt, kind, tree);
+    return { valid: !reason, reason, tree, files: [], waived: false };
+  }
+  return phaseVerdict(root, phase, kind, evidenceTreeFor(root, state, phase, tree));
+}
+
+// Every proof a phase needs for `tree`, in gate order: the validation, then each required review type.
+// `failure` is the first verdict that doesn't hold, with its `kind`, or null; `tree` and `files` as above.
+export function phaseProof(root, state, phase, tree) {
+  const evidence = evidenceTreeFor(root, state, phase, tree);
+  for (const kind of ['validation', ...reviewTypesFor(phase)]) {
+    const verdict = phaseVerdict(root, phase, kind, evidence);
+    if (!verdict.valid) return { ...evidence, failure: { kind, ...verdict } };
+  }
+  return { ...evidence, failure: null };
+}
+
+function phaseVerdict(root, phase, kind, { tree, files }) {
+  const result = (reason, waived = false) => ({ valid: !reason, reason, tree, files, waived });
+  if (kind === 'validation') return result(validationError(root, phase, tree));
+  if (waivedByOwner(phase, kind)) return result(null, true);
+  return result(receiptError(root, receiptFor(root, phase, kind), kind, tree));
+}
+
+function validationError(root, phase, tree) {
+  const validation = phase.validation;
+  if (!validation || validation.status !== 'pass' || !validation.executed || validation.candidate !== tree || !evidenceValid(root, validation.evidence)) return 'a successful executed validation for this exact candidate is required';
+  if (!evidenceValid(root, validation.verification)) return 'verification report is missing or changed';
+  if (phase.verificationRequired && (!validation.verification || validation.verification.verdict !== 'PASS')) return 'this phase requires passing verification evidence';
+  return null;
+}
+
+const waivedByOwner = (phase, type) => phase.status === 'completed' && phase.acceptance?.source === 'owner'
+  && phase.acceptance.commit === phase.commit && (phase.acceptance.waived ?? []).some((entry) => entry.type === type);
+
+function receiptError(root, receipt, type, tree) {
+  if (!receipt || receipt.status !== 'pass' || receipt.candidate !== tree || !evidenceValid(root, receipt.evidence)) return `a passing ${type} receipt with intact evidence for this exact tree is required`;
+  return null;
+}
+
+// Dossier and delivery reviews also re-read the stored artifact.
+function storedReviewError(root, receipt, type, candidate) {
+  const error = receipt?.type === type ? receiptError(root, receipt, type, candidate) : `a passing ${type} review is required`;
+  if (error) return error;
+  try {
+    const artifact = JSON.parse(readFileSync(localPath(root, receipt.evidence.path), 'utf8'));
+    if (artifact.version === 1 && artifact.candidate === candidate && artifact.type === type && artifact.status === 'pass'
+      && typeof artifact.reviewer?.id === 'string' && artifact.reviewer.id.trim() && artifact.reviewer.independent === true
+      && Array.isArray(artifact.evidence) && artifact.evidence.length > 0 && artifact.evidence.every((item) => typeof item === 'string' && item.trim())
+      && Array.isArray(artifact.findings) && !blocking(artifact.findings)) return null;
+  } catch { /* unreadable */ }
+  return `the stored ${type} review artifact is incomplete or changed`;
+}
+
+// The same check as proofVerdict, for a stored review receipt the caller already holds.
+export function storedReviewValid(root, receipt, type, candidate) {
+  return !storedReviewError(root, receipt, type, candidate);
+}
+
+// ---------- Recording new proof ----------
+
+// Binding a new review needs a validation of this exact candidate: no planning-document allowance here.
+export function requireValidation(root, phase, candidate) {
+  const error = validationError(root, phase, candidate);
+  if (error) throw new Error(error);
+  return phase.validation;
+}
+
+const nativeFallbackRefusal = (root, type) => `a ${type} review written by a native subagent ("reviewedBy": "native-subagent") is no longer recorded. When no known reviewer CLI can run, declare one: a reviewer profile with "via": "command" under reviewers.roles.${type} in ${stateDirFor(root)}/config.json (references/reviewers.md, section "Declared reviewers"), then run riff review run again`;
+
+// A review artifact a record command may accept. For the review types of `riff review run`, it must be a file
+// that command wrote, unchanged: its SHA-256 recorded in the state (`review_artifacts`, see
+// review/artifact.mjs). Receipts recorded before the hashes existed keep their stored copies and stay valid
+// through proofVerdict; only new recordings need a recorded hash. The record commands pass the state they
+// hold under the lock and save it, so a hash still pending is recorded with the receipt.
+export function reviewArtifact(root, file, candidate, type, status, state = null) {
   const bytes = readFileSync(localPath(root, file));
   const artifact = JSON.parse(bytes);
   if (artifact.version !== 1 || artifact.candidate !== candidate || artifact.type !== type || artifact.status !== status || typeof artifact.reviewer?.id !== 'string' || !artifact.reviewer.id.trim() || artifact.reviewer.independent !== true || !Array.isArray(artifact.evidence) || !artifact.evidence.length || artifact.evidence.some((item) => typeof item !== 'string' || !item.trim()) || !Array.isArray(artifact.findings)) throw new Error('review artifact needs current candidate, matching type/status, independent reviewer identity, evidence and findings');
-  if (status === 'pass' && artifact.findings.some((finding) => ['HIGH', 'CRITICAL'].includes(String(finding.severity).toUpperCase()))) throw new Error('passing review cannot contain blocking findings');
-  // Bridge types must come from `riff review run`, or declare the native-subagent fallback and why the bridge could not run.
+  if (status === 'pass' && blocking(artifact.findings)) throw new Error('passing review cannot contain blocking findings');
+  const hash = sha(bytes);
   if (REVIEW_TYPES.includes(type)) {
-    const fromBridge = artifact.reviewedBy === 'riff review run' && inside(localPath(root, `${stateDirFor(root)}/reviews`), localPath(root, file));
-    const fallback = artifact.reviewedBy === 'native-subagent' && typeof artifact.fallbackReason === 'string' && artifact.fallbackReason.trim();
-    if (!fromBridge && !fallback) throw new Error(`${type} review artifact must be the file riff review run wrote under ${stateDirFor(root)}/reviews/, or a native fallback with "reviewedBy": "native-subagent" and a "fallbackReason"`);
+    if (artifact.reviewedBy === 'native-subagent') throw new Error(nativeFallbackRefusal(root, type));
+    const reviews = `${stateDirFor(root)}/reviews`;
+    if (artifact.reviewedBy !== 'riff review run' || !inside(localPath(root, reviews), localPath(root, file))) throw new Error(`${type} review artifact must be the file riff review run wrote under ${reviews}/`);
+    if (!writtenArtifact(root, state ?? readState(root), hash)) throw new Error(`${type} review artifact ${file} is not a file riff review run wrote in this project, or it changed since: its SHA-256 is not recorded. Run riff review run and record the file it prints, unchanged`);
   }
-  return { artifact, bytes, hash: sha(bytes) };
+  return { artifact, bytes, hash };
 }
+
+// ---------- Discovery ----------
 
 export function discoveryEnrolled(root, state) {
   if (state.discovery) return true;
   try { return existsSync(localPath(root, DISCOVERY_MANIFEST)); }
   catch { return true; }
-}
-
-export function storedReviewValid(root, receipt, type, candidate) {
-  if (!receipt || receipt.candidate !== candidate || receipt.status !== 'pass' || receipt.type !== type || !evidenceValid(root, receipt.evidence)) return false;
-  try {
-    const artifact = JSON.parse(readFileSync(localPath(root, receipt.evidence.path), 'utf8'));
-    return artifact.version === 1 && artifact.candidate === candidate && artifact.type === type && artifact.status === 'pass'
-      && typeof artifact.reviewer?.id === 'string' && artifact.reviewer.id.trim() && artifact.reviewer.independent === true
-      && Array.isArray(artifact.evidence) && artifact.evidence.length > 0 && artifact.evidence.every((item) => typeof item === 'string' && item.trim())
-      && Array.isArray(artifact.findings) && !artifact.findings.some((finding) => ['HIGH', 'CRITICAL'].includes(String(finding.severity).toUpperCase()));
-  } catch { return false; }
 }
 
 export function discoveryGate(root, state) {
@@ -47,23 +144,17 @@ export function discoveryGate(root, state) {
   catch (error) { throw new Error(`enrolled project discovery is invalid: ${error.message}`); }
   if (!state.discovery) throw new Error('enrolled project requires discovery snapshot and independent review before activation');
   if (state.discovery.manifest !== DISCOVERY_MANIFEST || state.discovery.digest !== snapshot.digest) throw new Error('discovery snapshot is stale; run discovery snapshot and obtain a fresh review');
-  if (!storedReviewValid(root, state.discovery.review, 'discovery', snapshot.digest)) throw new Error('enrolled project requires an intact passing discovery review');
+  if (!proofVerdict(root, state, { kind: 'discovery', tree: snapshot.digest }).valid) throw new Error('enrolled project requires an intact passing discovery review');
   return snapshot;
 }
 
 export function currentDiscovery(root, state) {
   if (!discoveryEnrolled(root, state)) return null;
   const snapshot = discoverySnapshot(root);
-  return { snapshot, stale: !state.discovery || state.discovery.digest !== snapshot.digest || !storedReviewValid(root, state.discovery?.review, 'discovery', snapshot.digest) };
+  return { snapshot, stale: !state.discovery || state.discovery.digest !== snapshot.digest || !proofVerdict(root, state, { kind: 'discovery', tree: snapshot.digest }).valid };
 }
 
-export function requireValidation(root, phase, candidate) {
-  const validation = phase.validation;
-  if (!validation || validation.status !== 'pass' || !validation.executed || validation.candidate !== candidate || !evidenceValid(root, validation.evidence)) throw new Error('a successful executed validation for this exact candidate is required');
-  if (!evidenceValid(root, validation.verification)) throw new Error('verification report is missing or changed');
-  if (phase.verificationRequired && (!validation.verification || validation.verification.verdict !== 'PASS')) throw new Error('this phase requires passing verification evidence');
-  return validation;
-}
+// ---------- Planning documents ----------
 
 // Planning documents: the files of the recorded dossier snapshot in a project with a manifest, else
 // PROJECT.md and ROADMAP.yaml. Never a pattern: a file that changes behavior must not pass as planning.
@@ -88,12 +179,14 @@ export function evidenceTreeFor(root, state, phase, tree) {
   return files?.length && files.every((file) => planning.has(file)) ? { tree: validated, files } : { tree, files: [] };
 }
 
+// ---------- Other completion gates ----------
+
 export function pendingObservationError(state) {
   const observations = observationList(state).filter((finding) => finding.status === 'pending');
   // Only HIGH and CRITICAL observations block completion; lower ones stay listed in the dashboard.
   for (const finding of observations) {
     const severity = String(finding.severity ?? 'INFO').toUpperCase();
-    if (['HIGH', 'CRITICAL'].includes(severity)) return `pending ${severity} observation ${finding.id} blocks completion`;
+    if (BLOCKING.includes(severity)) return `pending ${severity} observation ${finding.id} blocks completion`;
   }
   return null;
 }
@@ -115,13 +208,8 @@ export const reviewTypesFor = (phase) => (phase.sensitive ? ['functional', 'secu
 export function checkTerminalPhaseEvidence(root, state) {
   if (state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status))) throw new Error('unfinished phases remain');
   for (const phase of state.phases.filter((phase) => phase.status === 'completed')) {
-    const { tree } = evidenceTreeFor(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
-    requireValidation(root, phase, tree);
-    for (const type of reviewTypesFor(phase)) {
-      const receipt = receiptFor(root, phase, type);
-      if (phase.acceptance?.source === 'owner' && phase.acceptance.commit === phase.commit && phase.acceptance.waived.some((entry) => entry.type === type)) continue;
-      if (receipt?.status !== 'pass' || receipt.candidate !== tree || !evidenceValid(root, receipt.evidence)) throw new Error(`phase ${phase.id} lacks intact ${type} evidence`);
-    }
+    const { failure } = phaseProof(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
+    if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `phase ${phase.id} lacks intact ${failure.kind} evidence`);
     run('git', ['merge-base', '--is-ancestor', phase.commit, 'HEAD'], { cwd: root });
   }
 }

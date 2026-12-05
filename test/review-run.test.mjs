@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
-import { calls, cleanup, commit, enroll, fixture, git, ok, plan, read, record, rejected, review, validatedCandidate, write } from './helpers/reviewers.mjs';
+import { calls, cleanup, cli, commit, enroll, fixture, git, ok, plan, read, record, rejected, review, validatedCandidate, write } from './helpers/reviewers.mjs';
 
 test.after(cleanup);
 
@@ -103,4 +108,56 @@ test('discovery and delivery artifacts are accepted by their record commands, an
   const recorded = record(fresh, delivery.record);
   assert.equal(recorded.status, 0, recorded.text);
   assert.equal(read(fresh, '.riff-data/state.json').deliveryReview.reviewer.id, 'codex:gpt-6.1-sol@high');
+});
+
+// A reviewer CLI that, while it reviews, lets another process take the state lock: it writes the lock of the
+// process named in holder.pid, then answers as the stand-in reviewer.
+const LOCK_TAKING_REVIEWER = `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const dir = path.dirname(process.argv[1]);
+const args = process.argv.slice(2);
+if (args[0] === 'exec') {
+  const root = args[args.indexOf('-C') + 1];
+  fs.writeFileSync(path.join(root, '.riff-data', 'write.lock'), JSON.stringify({ pid: Number(fs.readFileSync(path.join(dir, 'holder.pid'), 'utf8')), at: new Date().toISOString() }));
+}
+const result = spawnSync(path.join(dir, 'fake-codex'), args, { input: args[0] === 'exec' ? fs.readFileSync(0) : '', stdio: ['pipe', 'inherit', 'inherit'] });
+process.exit(result.status ?? 1);
+`;
+
+test('review run records the hash of its artifact in the state, and when the lock stays busy it still prints the verdict, exits 75 and the artifact records later', async () => {
+  const root = fixture();
+  validatedCandidate(root);
+  const first = review(root, '--type', 'functional');
+  const hash = createHash('sha256').update(readFileSync(path.join(root, first.artifact))).digest('hex');
+  assert.deepEqual(read(root, '.riff-data/state.json').review_artifacts[hash], { file: first.artifact, type: 'functional', candidate: git(root, 'write-tree'), runAt: read(root, first.artifact).runAt });
+  assert.deepEqual(readdirSync(path.join(root, '.riff-data/pending-review-hashes')), []);
+  // No open run, so nothing but the end of the review needs the lock.
+  ok(root, 'run', 'close');
+  write(root, '.fixture-home/lock-taking-codex', LOCK_TAKING_REVIEWER);
+  chmodSync(path.join(root, '.fixture-home/lock-taking-codex'), 0o755);
+  const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore' });
+  const exited = once(holder, 'exit');
+  let busy;
+  try {
+    write(root, '.fixture-home/holder.pid', String(holder.pid));
+    // The child `riff review run` starts for each review; the parent passes its result through.
+    busy = cli(root, { RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_CODEX_BIN: path.join(root, '.fixture-home/lock-taking-codex') }, 'review', 'run', '--type', 'functional');
+  } finally { holder.kill(); }
+  await exited;
+  assert.equal(busy.status, 75, busy.text);
+  const result = JSON.parse(busy.stdout);
+  assert.equal(result.status, 'pass');
+  assert.equal(result.lock, 'busy');
+  assert.match(result.record, /^riff wave review a --type functional --status pass /);
+  assert.match(result.note, /RIFF was busy/);
+  const pendingHash = createHash('sha256').update(readFileSync(path.join(root, result.artifact))).digest('hex');
+  assert.equal(read(root, '.riff-data/state.json').review_artifacts[pendingHash], undefined);
+  assert.equal(existsSync(path.join(root, '.riff-data/pending-review-hashes', `${pendingHash}.json`)), true);
+  assert.match(readFileSync(path.join(root, '.riff-data/events.ndjson'), 'utf8'), /"type":"review_run".*"lockBusy":true/);
+  const recorded = record(root, result.record);
+  assert.equal(recorded.status, 0, recorded.text);
+  assert.equal(read(root, '.riff-data/state.json').review_artifacts[pendingHash].type, 'functional');
+  assert.equal(read(root, '.riff-data/receipts/a-functional.json').evidence.hash, pendingHash);
 });

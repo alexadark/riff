@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { noteWrittenArtifact } from '../../riff/lib/review/artifact.mjs';
 
 export const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -140,9 +141,13 @@ export function improvementPass(root, id, proposals = []) {
   return runCli(root, 'improve', 'record', '--phase', id, '--file', file);
 }
 
+// A review artifact as `riff review run` leaves it: the file under the reviews folder and its hash noted
+// through the same function, so the record commands accept it unchanged.
 export function proofFile(root, type, candidate, status = 'pass') {
-  const file = path.join(root, '.riff-codex-state', `${type}-review.json`);
-  writeJson(file, { version: 1, candidate, type, status, reviewedBy: 'native-subagent', fallbackReason: 'test fixture without a reviewer CLI', reviewer: { id: 'fresh-test-reviewer', independent: true }, evidence: ['README.md:1 inspected'], findings: [] });
+  const file = path.join(root, '.riff-codex-state', 'reviews', `${type}-review.json`);
+  const runAt = new Date().toISOString();
+  writeJson(file, { version: 1, candidate, type, status, summary: 'Fixture review', reviewer: { id: 'fresh-test-reviewer', independent: true }, evidence: ['README.md:1 inspected'], findings: [], reviewedBy: 'riff review run', runAt });
+  noteWrittenArtifact(root, file, { type, candidate, runAt });
   return file;
 }
 

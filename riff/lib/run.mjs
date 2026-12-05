@@ -1,6 +1,6 @@
 import { now } from './core/cli.mjs';
 import { event } from './core/events.mjs';
-import { withLockRetry } from './core/lock.mjs';
+import { isLockBusy, withLockRetry, withLockWithin } from './core/lock.mjs';
 import { readState, saveState } from './core/state.mjs';
 
 // The run (docs/specs/data-contracts.md, D-003): state key `runs`, added here when the first run opens.
@@ -49,14 +49,21 @@ export function closeOpenRun(root) {
 }
 
 // Changes the open run under the lock; nothing happens when no run is open.
+// A review that finished while another command holds the lock keeps its verdict: the count is skipped
+// (a per-run budget may then pass by one) and an event says so.
 function updateRun(root, change) {
-  withLockRetry(root, () => {
-    const state = readState(root);
-    const run = currentRun(state);
-    if (!run) return;
-    change(run);
-    saveState(root, state);
-  });
+  try {
+    withLockWithin(root, 2_000, () => {
+      const state = readState(root);
+      const run = currentRun(state);
+      if (!run) return;
+      change(run);
+      saveState(root, state);
+    });
+  } catch (error) {
+    if (!isLockBusy(error)) throw error;
+    event(root, 'run_update_skipped', { reason: 'lock busy' });
+  }
 }
 
 // A review that produced a verdict counts against its profile for the rest of the run.
