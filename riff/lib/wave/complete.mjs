@@ -4,6 +4,7 @@ import { event } from '../core/events.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
 import { requireEnrolledCompletionGates, requireImprovementPass, requireValidation, reviewTypesFor } from '../gates.mjs';
 import { failedRounds, reviewLimits } from '../review/rounds.mjs';
+import { sweepAfterCompletion } from '../worktrees.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
 export const takesPhase = true;
@@ -92,4 +93,5 @@ export function main({ root, state, options, id, phase }) {
   if (phase.status === 'completed' && phase.commit === run('git', ['rev-parse', commit], { cwd: root })) { process.stdout.write(`${id} already completed.\n`); return; }
   if (options.accept_risks === true) acceptPhase(root, state, phase, commit, options);
   else completePhase(root, state, phase, commit);
+  sweepAfterCompletion(root);
 }

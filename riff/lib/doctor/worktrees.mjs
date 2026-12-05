@@ -2,6 +2,7 @@ import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { otherWorktrees } from '../core/git.mjs';
 import { CODEX_STATE_DIR, readJson, STATE_DIR } from '../core/paths.mjs';
+import { leftoverWorktrees } from '../worktrees.mjs';
 
 // A linked worktree holding a copy of this checkout's state with an active phase makes its
 // pre-commit hook ask for review receipts a batch worker can't produce.
@@ -25,4 +26,9 @@ export const order = 130;
 export function check(context) {
   const { root, add } = context;
   for (const note of copiedWorktreeStates(root)) add('warn', 'worktree state', note);
+  // Every linked worktree still on disk or registered, and why the sweep leaves it.
+  let leftovers;
+  try { leftovers = leftoverWorktrees(root); } catch (error) { add('warn', 'worktrees', `could not list them: ${String(error.message).split('\n')[0]}`); return; }
+  add('ok', 'worktrees', `${leftovers.length} leftover worktree(s)`);
+  for (const { path: worktree, reason } of leftovers) add('ok', 'worktrees', `${worktree} stays: ${reason}`);
 }

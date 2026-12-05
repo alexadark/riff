@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["status", "summary", "evidence", "findings"],
+  "required": ["status", "summary", "evidence", "findings", "criteria"],
   "properties": {
     "status": { "type": "string", "enum": ["pass", "fail"] },
     "summary": { "type": "string" },
@@ -20,6 +20,27 @@
           "recommendation": { "type": "string" }
         }
       }
+    },
+    "criteria": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["index", "text", "verdict", "file", "line", "note"],
+            "properties": {
+              "index": { "type": "integer" },
+              "text": { "type": "string" },
+              "verdict": { "type": "string", "enum": ["met", "unmet", "unverifiable"] },
+              "file": { "type": ["string", "null"] },
+              "line": { "type": ["integer", "null"] },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        { "type": "null" }
+      ]
     }
   }
 }

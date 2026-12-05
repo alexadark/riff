@@ -31,24 +31,43 @@ function modules(dir) {
   return readdirSync(dir, { recursive: true }).filter((file) => file.endsWith('.mjs') && !file.endsWith('.d.mts')).sort();
 }
 
+const layout = {
+  commands: ['dashboard', 'delivery', 'discovery', 'doctor', 'finish', 'guardrails', 'help', 'hook', 'improve', 'incident', 'init', 'lesson', 'model-advice', 'next', 'observations', 'promote', 'report', 'resync', 'review', 'state', 'status', 'wave'],
+  wave: ['activate', 'await', 'block', 'checkpoint', 'complete', 'context', 'decision', 'park', 'resume', 'retry', 'review', 'risk', 'select', 'sync', 'validate'],
+  hooks: ['git-commit-msg', 'git-pre-commit', 'post-tool', 'pre-compact', 'pre-tool', 'session-end', 'session-start', 'stop'],
+  doctor: ['configuration', 'dashboard', 'executables', 'framework', 'git-hooks', 'guardrails', 'phase-contracts', 'resumable-wave', 'reviewers', 'roadmap', 'state', 'worktrees'],
+  core: ['cli', 'config', 'events', 'evidence', 'git', 'lock', 'paths', 'state'],
+  review: ['artifact', 'chain', 'output', 'prompt', 'rounds', 'run'],
+  'review/runners': ['claude', 'codex', 'opencode'],
+  'review/targets': ['delivery', 'discovery', 'phase', 'quick'],
+  'hosts/agents': ['claude'],
+  'hosts/doctor': ['claude', 'codex'],
+  'hosts/hooks': ['claude', 'codex'],
+  'hosts/install': ['claude', 'codex'],
+  install: ['git-hooks', 'links', 'migrate', 'preflight', 'registry', 'sync'],
+};
+
+// The fixture holds the help text of the split. A command or wave subcommand file added later carries its
+// own usage lines (architecture rule 4), so the comparison removes the lines of the files the split didn't have.
+async function addedUsageLines() {
+  const lines = [];
+  for (const [folder, known] of [['commands', layout.commands], ['wave', layout.wave]]) {
+    for (const name of readdirSync(path.join(LIB, folder)).filter((file) => file.endsWith('.mjs')).map((file) => file.slice(0, -4)).sort()) {
+      if (known.includes(name)) continue;
+      const { usage } = await import(pathToFileURL(path.join(LIB, folder, `${name}.mjs`)).href);
+      lines.push(...(Array.isArray(usage) ? usage : Object.values(usage ?? {}).flat()));
+    }
+  }
+  return lines;
+}
+
+function withoutLines(help, lines) {
+  return lines.reduce((text, line) => text.replace(`  ${line}\n`, ''), help);
+}
+
 test.after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 test('the CLI is split into the named folders and the entry point only parses and dispatches', () => {
-  const layout = {
-    commands: ['dashboard', 'delivery', 'discovery', 'doctor', 'finish', 'guardrails', 'help', 'hook', 'improve', 'incident', 'init', 'lesson', 'model-advice', 'next', 'observations', 'promote', 'report', 'resync', 'review', 'state', 'status', 'wave'],
-    wave: ['activate', 'await', 'block', 'checkpoint', 'complete', 'context', 'decision', 'park', 'resume', 'retry', 'review', 'risk', 'select', 'sync', 'validate'],
-    hooks: ['git-commit-msg', 'git-pre-commit', 'post-tool', 'pre-compact', 'pre-tool', 'session-end', 'session-start', 'stop'],
-    doctor: ['configuration', 'dashboard', 'executables', 'framework', 'git-hooks', 'guardrails', 'phase-contracts', 'resumable-wave', 'reviewers', 'roadmap', 'state', 'worktrees'],
-    core: ['cli', 'config', 'events', 'evidence', 'git', 'lock', 'paths', 'state'],
-    review: ['artifact', 'chain', 'output', 'prompt', 'rounds', 'run'],
-    'review/runners': ['claude', 'codex', 'opencode'],
-    'review/targets': ['delivery', 'discovery', 'phase', 'quick'],
-    'hosts/agents': ['claude'],
-    'hosts/doctor': ['claude', 'codex'],
-    'hosts/hooks': ['claude', 'codex'],
-    'hosts/install': ['claude', 'codex'],
-    install: ['git-hooks', 'links', 'migrate', 'preflight', 'registry', 'sync'],
-  };
   for (const [folder, names] of Object.entries(layout)) {
     for (const name of names) assert.ok(existsSync(path.join(LIB, folder, `${name}.mjs`)), `riff/lib/${folder}/${name}.mjs is missing`);
   }
@@ -59,7 +78,7 @@ test('the CLI is split into the named folders and the entry point only parses an
   assert.doesNotMatch(bin, /^(?:export )?(?:async )?function /m, 'riff/bin/riff.mjs defines no command of its own');
 });
 
-test('a command file added to a copied tree runs and its usage line appears in the help', () => {
+test('a command file added to a copied tree runs and its usage line appears in the help', async () => {
   const copy = temporary('riff-layout-copy-');
   const riff = path.join(copy, 'riff');
   mkdirSync(riff);
@@ -76,8 +95,9 @@ test('a command file added to a copied tree runs and its usage line appears in t
   assert.equal(execFileSync(process.execPath, [cli, 'hello', 'layout'], { cwd: copy, encoding: 'utf8' }), 'hello layout\n');
   const help = execFileSync(process.execPath, [cli, '--help'], { cwd: copy, encoding: 'utf8' });
   const usage = help.slice(help.indexOf('Usage:\n'), help.indexOf('Wave state examples:\n'));
-  assert.match(usage, /\n {2}riff hello <name>\n\n$/, 'a new command lands at the end of the usage section');
-  assert.equal(help.replace('  riff hello <name>\n', ''), HELP.toString('utf8'));
+  assert.match(usage, /\n {2}riff hello <name>\n/, 'a new command lands in the usage section');
+  assert.ok(usage.indexOf('  riff hello <name>\n') > usage.indexOf('  riff wave ['), 'after the commands of the fixed order');
+  assert.equal(withoutLines(help, ['riff hello <name>', ...await addedUsageLines()]), HELP.toString('utf8'));
 });
 
 test('importing every module under riff/lib prints nothing, exits nothing and writes nothing', () => {
@@ -101,10 +121,11 @@ test('importing every module under riff/lib prints nothing, exits nothing and wr
   assert.equal(riffStatus(), repositoryBefore);
 });
 
-test('help output is byte-identical to the saved fixture', () => {
+test('help output is byte-identical to the saved fixture', async () => {
   const root = temporary('riff-layout-help-');
+  const added = await addedUsageLines();
   for (const args of [[], ['--help'], ['-h'], ['help']]) {
-    assert.deepEqual(execFileSync(process.execPath, [CLI, ...args], { cwd: root }), HELP, `riff ${args.join(' ')}`);
+    assert.equal(withoutLines(execFileSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8' }), added), HELP.toString('utf8'), `riff ${args.join(' ')}`);
   }
 });
 

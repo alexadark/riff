@@ -7,6 +7,7 @@ import { readJson } from '../core/paths.mjs';
 import { readState, saveState } from '../core/state.mjs';
 import { observationList } from '../dashboard.mjs';
 import { checkTerminalPhaseEvidence, discoveryEnrolled, discoveryGate, pendingObservationError, reviewArtifact, storedReviewValid } from '../gates.mjs';
+import { closeOpenRun } from '../run.mjs';
 import { localPath } from '../safety.mjs';
 
 export const usage = { lifecycle: [
@@ -66,7 +67,8 @@ function cmdFinish(tokens) {
   // Expert-review findings never block delivery: they ship with the agent's documented interim decision and stay listed.
   const expert = observationList(state).filter((finding) => finding.status === 'expert_review');
   const expertText = expert.length ? `Points for a human expert when one is available (${expert.length}: security findings and known residual risks), shipped with the interim decision in each note:\n${expert.map((finding) => `- ${finding.severity} ${finding.summary}: ${finding.review.note}`).join('\n')}\n` : '';
-  process.stdout.write(`Ready for explicit Git finalization at ${run('git', ['rev-parse', 'HEAD'], { cwd: root })}.\n${acceptedPhasesText(state)}${expertText}No push, merge or deployment performed.\n`);
+  const closed = closeOpenRun(root);
+  process.stdout.write(`Ready for explicit Git finalization at ${run('git', ['rev-parse', 'HEAD'], { cwd: root })}.\n${acceptedPhasesText(state)}${expertText}No push, merge or deployment performed.\n${closed ? `Closed run ${closed.id}.\n` : ''}`);
 }
 
 // Recording a delivery review writes state under the lock; the check only reads.

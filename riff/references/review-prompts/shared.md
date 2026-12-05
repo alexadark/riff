@@ -18,6 +18,15 @@ Severity:
 - MEDIUM: a real weakness that does not break a criterion in normal use: a rare race, a crash window between two writes, an unusual input, an operator mistake, missing hardening, a missing test for a path outside the criteria.
 - LOW and INFO: minor issues, naming, style, small cleanups.
 
+Examples, so the same defect gets the same level each time:
+
+- HIGH example: a new `--phase` option is parsed but never used, so the command always acts on the active phase.
+- HIGH example: a save drops a field the next screen reads, so the page is empty after a reload.
+- MEDIUM example: two runs started at the same moment can both write the state file, and the second write wins.
+- MEDIUM example: an empty input list throws a stack trace instead of a message.
+- LOW example: a new helper repeats one that already exists in a shared module.
+- LOW example: an error message names the wrong option.
+
 When unsure between two levels, pick the lower one. Report every blocking finding you see in this round; a later round only re-checks them.
 
 Your answer:
@@ -26,3 +35,4 @@ Your answer:
 - `summary` states the observed outcome in one or two sentences.
 - `evidence` lists what you actually inspected and checked: paths, behaviors, commands you read. At least one entry.
 - `findings` lists each problem with severity, title, location, evidence and a concrete recommendation. Empty when you found none.
+- `criteria` is null, except in a functional review, which explains it below.

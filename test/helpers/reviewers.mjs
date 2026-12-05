@@ -55,7 +55,10 @@ const verdicts = {
   pass: { status: 'pass', summary: 'Fake reviewer saw the outcome.', evidence: ['Read README.md and the staged diff.'], findings: [] },
   'pass-with-high': { status: 'pass', summary: 'Looks fine.', evidence: ['Read README.md.'], findings: [{ severity: 'HIGH', title: 'Missing authorization check', location: 'README.md:1', evidence: 'No check before write.', recommendation: 'Add the check.' }] },
 };
-const body = behavior === 'invalid' ? 'not json' : JSON.stringify(verdicts[behavior]);
+// A functional review answers each numbered done_when line of the prompt.
+const block = prompt.includes('Review type: functional') ? (prompt.split('\\ndone_when:\\n')[1] ?? '').split('\\nverify:')[0] : null;
+const criteria = block === null ? null : block.split('\\n').map((row) => row.match(/^(\\d+)\\. (.*)$/)).filter(Boolean).map((match) => ({ index: Number(match[1]), text: match[2], verdict: 'met', file: 'README.md', line: 1, note: 'Fake check.' }));
+const body = behavior === 'invalid' ? 'not json' : JSON.stringify({ ...verdicts[behavior], criteria });
 if (via === 'codex') fs.writeFileSync(args[args.indexOf('-o') + 1], body);
 else if (via === 'opencode') {
   emit({ type: 'step_start', part: { type: 'step-start' } });

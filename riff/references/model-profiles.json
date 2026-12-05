@@ -38,6 +38,15 @@
     {"id":"deepseek_low","model":"deepseek-v4.1-flash:cloud","effort":"low","provider":"ollama","usage":"Conditional Ollama Cloud option for classification, data transformation or drafts from supplied excerpts. Bounded and easy to check, to preserve Codex quota or reproduce a favorable local comparison. Not a systematic Luna replacement or unrestricted repository exploration."},
     {"id":"deepseek_high","model":"deepseek-v4.1-flash:cloud","effort":"high","provider":"ollama","usage":"Conditional Ollama Cloud option for synthesis of selected excerpts, test proposals or an isolated fix with explicit contract and verification. Requires a quota-saving goal or favorable local evidence. Not the default owner of long interdependent autonomous execution. Max benchmarks do not prove High performance."}
   ],
+  "reviewers": {
+    "usage": "Default reviewer profiles per review type, used when the project configuration has neither reviewers.roles for the type nor reviewers.chain. Profiles are tried in order. DeepSeek left this list by decision DEC-012; a project can still declare it.",
+    "roles": {
+      "functional": [{ "via": "codex", "model": "gpt-6.1-sol" }],
+      "security": [{ "via": "codex", "model": "gpt-6.1-sol" }],
+      "delivery": [{ "via": "codex", "model": "gpt-6.1-sol" }],
+      "discovery": [{ "via": "codex", "model": "gpt-6.1-sol" }]
+    }
+  },
   "sources": [
     "https://artificialanalysis.ai/articles/claude-opus-5-5/",
     "https://www.coderabbit.ai/blog/opus-5-5-model-review",

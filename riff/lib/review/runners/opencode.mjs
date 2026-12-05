@@ -6,6 +6,18 @@ export function binary(env) {
   return env.RIFF_REVIEW_OPENCODE_BIN || 'opencode';
 }
 
+// opencode serves models from many providers: the family is the vendor named in the model ID.
+export function family(entry) {
+  const name = String(entry.model ?? '').toLowerCase();
+  for (const vendor of ['deepseek', 'qwen', 'kimi', 'glm', 'mistral', 'llama', 'gemini', 'grok']) if (name.includes(vendor)) return vendor;
+  return 'opencode';
+}
+
+// opencode takes no effort setting: the reviewer ID names the variant it ran with, or "default".
+export function label(entry) {
+  return entry.variant ?? 'default';
+}
+
 // opencode's built-in "plan" agent only denies edits: its shell tool stays allowed, even without --auto. The
 // review runs a dedicated agent instead, defined inline, that can only read, list and search files (secrets
 // excluded). The inline config only applies to a private server (--standalone), not the background service.

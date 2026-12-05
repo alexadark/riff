@@ -1,6 +1,7 @@
 import { baseline } from '../core/git.mjs';
 import { markPhase, selectPhase } from '../core/state.mjs';
 import { discoveryGate } from '../gates.mjs';
+import { ensureRun } from '../run.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
 export const takesPhase = true;
@@ -13,6 +14,7 @@ export function main({ root, state, id }) {
   const selected = selectPhase(state, id);
   discoveryGate(root, state);
   selected.baseCommit ??= baseline(root);
+  ensureRun(root, state);
   markPhase(root, state, selected, 'active');
   process.stdout.write(`Activated ${id}.\n`);
 }

@@ -6,6 +6,25 @@ export function binary(env) {
   return env.RIFF_REVIEW_CLAUDE_BIN || 'claude';
 }
 
+export function family() {
+  return 'anthropic';
+}
+
+// The model that produced the verdict. The usage report can list an auxiliary model first (and the answering
+// one second), so the requested model is looked up by name; a side model is never taken for the reviewer.
+// When the report doesn't list the requested model at all, the CLI answered with another one: the model with
+// the most output tokens is named, marked as substituted.
+export function answeringModel(requested, usage) {
+  const names = Object.keys(usage ?? {});
+  if (!names.length) return { model: requested };
+  const found = names.find((name) => name === requested)
+    ?? names.find((name) => name.startsWith(`${requested}-`) || name.startsWith(`${requested}[`))
+    ?? names.find((name) => name.includes(requested));
+  if (found) return { model: found };
+  const tokens = (name) => Number(usage[name]?.outputTokens) || 0;
+  return { model: [...names].sort((left, right) => tokens(right) - tokens(left))[0], substituted: true };
+}
+
 export function run(entry, effort, prompt, root, settings, env) {
   const bin = binary(env);
   const schema = readFileSync(SCHEMA_FILE, 'utf8');
@@ -18,7 +37,7 @@ export function run(entry, effort, prompt, root, settings, env) {
   try { wrapper = JSON.parse(result.stdout); } catch {}
   if (result.status !== 0 || wrapper?.is_error) return { unavailable: unavailableReason(wrapper?.result ?? text) ?? `error: ${errorTail(wrapper?.result ?? text)}` };
   if (!wrapper) return { invalid: 'output is not JSON' };
-  const model = Object.keys(wrapper.modelUsage ?? {})[0] ?? entry.model;
-  if (wrapper.structured_output) return { raw: JSON.stringify(wrapper.structured_output), model };
-  return { raw: String(wrapper.result ?? ''), model };
+  const answered = answeringModel(entry.model, wrapper.modelUsage);
+  if (wrapper.structured_output) return { raw: JSON.stringify(wrapper.structured_output), ...answered };
+  return { raw: String(wrapper.result ?? ''), ...answered };
 }

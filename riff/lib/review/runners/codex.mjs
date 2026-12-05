@@ -8,6 +8,15 @@ export function binary(env) {
   return env.RIFF_REVIEW_CODEX_BIN || 'codex';
 }
 
+export function family() {
+  return 'openai';
+}
+
+// Doctor only: the CLI answers but may not be logged in.
+export function loggedIn(bin, env) {
+  return spawnSync(bin, ['login', 'status'], { encoding: 'utf8', env, timeout: 30000 }).status === 0;
+}
+
 // The Codex sandbox (bubblewrap, Landlock, seccomp) failed to start, so the reviewer could not read a single
 // file: whatever verdict it returns is not a review. Example: "bwrap: loopback: Failed RTM_NEWADDR".
 export function sandboxFailure(text) {

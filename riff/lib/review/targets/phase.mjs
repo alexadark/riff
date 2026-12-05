@@ -9,6 +9,7 @@ import { observationList } from '../../dashboard.mjs';
 import { requireValidation } from '../../gates.mjs';
 import { describeResult } from '../../guardrails.mjs';
 import { localPath } from '../../safety.mjs';
+import { expectCriteria } from '../output.mjs';
 import { reviewDiff, reviewPhaseContext } from '../prompt.mjs';
 import { convergenceContext, failedRounds, reviewLimits, roundCapMessage } from '../rounds.mjs';
 
@@ -95,5 +96,8 @@ export function phaseTarget(root, state, type, requested, candidate) {
   const scoped = siblings.length > 0 && phase.owns?.length > 0;
   const batchText = scoped ? `\n\nThis phase is built in one candidate together with ${siblings.join(', ')}, which are reviewed separately. The diff below is limited to this phase's owned paths (${phase.owns.join(', ')}); read other files when needed and report only breakage this phase causes or suffers.` : '';
   const pathspec = scoped ? phase.owns : [];
-  return { candidate, phase: phase.id, context: `${reviewPhaseContext(phase)}\nThese done_when and verify items are the contract frozen when the phase was activated. Judge against them; if ROADMAP.yaml words a criterion differently, only a recorded decision below justifies the change.${decisionsContext(phase)}${deferredText}${validationContext(root, phase, validation)}${convergenceContext(root, phase, type, candidate, limits)}${batchText}\n\nStaged candidate against the phase start (${phase.baseCommit ?? 'baseline'}).\n\n${reviewDiff(root, ['diff', '--cached', phase.baseCommit ?? baseline(root)], pathspec)}` };
+  // A functional answer must judge each line frozen in the state at activation, not the current roadmap text.
+  const functional = type === 'functional';
+  expectCriteria(functional ? phase.done_when ?? [] : null);
+  return { candidate, phase: phase.id, context: `${reviewPhaseContext(phase, { numbered: functional })}\nThese done_when and verify items are the contract frozen when the phase was activated. Judge against them; if ROADMAP.yaml words a criterion differently, only a recorded decision below justifies the change.${decisionsContext(phase)}${deferredText}${validationContext(root, phase, validation)}${convergenceContext(root, phase, type, candidate, limits)}${batchText}\n\nStaged candidate against the phase start (${phase.baseCommit ?? 'baseline'}).\n\n${reviewDiff(root, ['diff', '--cached', phase.baseCommit ?? baseline(root)], pathspec)}` };
 }

@@ -61,7 +61,10 @@ export function runSingleReview(root, type, options) {
     withLockRetry(root, () => event(root, 'review_unavailable', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, skipped: error.skipped ?? [] }));
     throw error;
   }
-  const artifact = toArtifact({ candidate: target.candidate, type, verdict: result.verdict, reviewer: result.reviewer, runAt });
+  // Architecture rule 10: a review target may adjust the validated verdict (`adjustVerdict`) and return extra
+  // artifact fields (`artifact`); this module only passes them on.
+  const verdict = typeof target.adjustVerdict === 'function' ? target.adjustVerdict(result.verdict) : result.verdict;
+  const artifact = toArtifact({ candidate: target.candidate, type, verdict, reviewer: result.reviewer, runAt, extra: target.artifact ?? {} });
   const file = `${stateDirFor(root)}/reviews/${type}-${target.candidate.slice(0, 12)}-${runAt.replace(/[:.]/g, '-')}.json`;
   writeJson(localPath(root, file), artifact);
   let round = null;
@@ -78,5 +81,5 @@ export function runSingleReview(root, type, options) {
   const note = conflicts.length
     ? 'The reviewer reports conflicting contracts. Choose one and record why with riff wave decision, or park the phase for the human; do not flip the earlier fix back.'
     : round && round.failed >= round.limit ? `This was failed ${type} round ${round.failed} of ${round.limit}; record it, then park the phase for the human (riff review run explains how).` : undefined;
-  process.stdout.write(`${JSON.stringify({ type, ...(target.phase ? { phase: target.phase } : {}), artifact: file, status: artifact.status, summary: artifact.summary, reviewer: result.reviewer, findings: artifact.findings, advisory: Boolean(target.advisory), record: reviewRecordCommand(type, target, artifact, file), ...(round ? { failedRounds: round.failed, maxFailedRounds: round.limit } : {}), ...(note ? { note } : {}) }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ type, ...(target.phase ? { phase: target.phase } : {}), artifact: file, status: artifact.status, summary: artifact.summary, reviewer: result.reviewer, findings: artifact.findings, ...(artifact.criteria ? { unverifiable: artifact.criteria.filter((entry) => entry.verdict === 'unverifiable').length } : {}), advisory: Boolean(target.advisory), record: reviewRecordCommand(type, target, artifact, file), ...(round ? { failedRounds: round.failed, maxFailedRounds: round.limit } : {}), ...(note ? { note } : {}) }, null, 2)}\n`);
 }

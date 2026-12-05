@@ -35,7 +35,41 @@ export function extractJson(text) {
   return value;
 }
 
-export function parseVerdict(raw) {
+// The frozen `done_when` lines a functional answer must judge one by one, or null when the review type
+// takes no criteria. The phase target registers them before the reviewer runs; the review chain calls
+// parseVerdict(raw) without them, so a mismatch is invalid output and gets the chain's single retry.
+let expectedCriteria = null;
+
+export function expectCriteria(lines) {
+  expectedCriteria = Array.isArray(lines) ? lines.map(String) : null;
+}
+
+export const CRITERION_VERDICTS = ['met', 'unmet', 'unverifiable'];
+
+// Case, spacing, quotes and punctuation don't matter: a reviewer copying a line is not refused for a backtick.
+const comparable = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function parseCriteria(value, lines) {
+  const list = value ?? [];
+  if (!Array.isArray(list) || list.length !== lines.length) return { error: `criteria must hold one entry per done_when line (${lines.length}), in order` };
+  const criteria = [];
+  for (const [position, text] of lines.entries()) {
+    const entry = list[position] ?? {};
+    const index = position + 1;
+    if (Number(entry.index) !== index || comparable(entry.text) !== comparable(text)) return { error: `criteria line ${index} does not match done_when line ${index}` };
+    const verdict = String(entry.verdict ?? '').toLowerCase();
+    if (!CRITERION_VERDICTS.includes(verdict)) return { error: `criteria line ${index} has no valid verdict` };
+    const file = typeof entry.file === 'string' && entry.file.trim() ? entry.file.trim() : null;
+    const line = Number.isInteger(Number(entry.line)) && Number(entry.line) > 0 ? Number(entry.line) : null;
+    if (verdict !== 'unverifiable' && (!file || !line)) return { error: `criteria line ${index} is ${verdict} without a file and line` };
+    criteria.push({ index, text, verdict, file, line, note: String(entry.note ?? '').trim() });
+  }
+  return { criteria };
+}
+
+// `criteria` (an array of frozen done_when lines, or null) defaults to the registered expectation.
+// Without one, any `criteria` in the answer is ignored and the verdict keeps its original shape.
+export function parseVerdict(raw, criteria = expectedCriteria) {
   let value;
   try { value = JSON.parse(raw); } catch { return { error: 'output is not JSON' }; }
   if (!value || !['pass', 'fail'].includes(value.status) || typeof value.summary !== 'string' || !Array.isArray(value.evidence) || !Array.isArray(value.findings)) return { error: 'output does not match the review schema' };
@@ -43,7 +77,10 @@ export function parseVerdict(raw) {
   if (!evidence.length) return { error: 'review lists no inspected evidence' };
   const findings = value.findings.map((finding) => ({ ...finding, severity: String(finding?.severity ?? '').toUpperCase() }));
   if (findings.some((finding) => !SEVERITIES.includes(finding.severity) || !String(finding.title ?? '').trim())) return { error: 'finding without valid severity or title' };
-  // The status follows the findings alone: a blocking finding fails, anything else passes.
-  const status = findings.some((finding) => BLOCKING.has(finding.severity)) ? 'fail' : 'pass';
-  return { verdict: { status, summary: value.summary.trim(), evidence, findings } };
+  const judged = Array.isArray(criteria) ? parseCriteria(value.criteria, criteria) : null;
+  if (judged?.error) return { error: judged.error };
+  // The status follows the findings and the criteria alone: a blocking finding or an unmet line fails.
+  const unmet = judged?.criteria.some((entry) => entry.verdict === 'unmet') ?? false;
+  const status = unmet || findings.some((finding) => BLOCKING.has(finding.severity)) ? 'fail' : 'pass';
+  return { verdict: { status, summary: value.summary.trim(), evidence, findings, ...(judged ? { criteria: judged.criteria } : {}) } };
 }
