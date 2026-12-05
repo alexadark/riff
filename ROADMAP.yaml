@@ -102,8 +102,8 @@ phases:
       - The allowed list grows until the check proves nothing.
       - A stand-in host passes where the real one fails.
     done_when:
-      - "A test scans `riff/` for the model identifiers of the catalog and the host names of the integration folders. They are allowed in the catalog, the generated agent files, the plugin manifests, `riff/lib/hosts`, `riff/lib/review/runners` and the installer code that handles old names; everywhere else they are counted per file against a recorded baseline."
-      - "The test fails when a file's count goes above its baseline or a new file appears with a count, and names the file and line. It also fails when a count went down and the baseline wasn't lowered, so the baseline only moves down."
+      - "A test scans `riff/` for the model identifiers of the catalog and the host names of the integration folders. Model identifiers are allowed in the catalog and in the agent files generated from it. Host names are allowed there too, and in the plugin manifests, `riff/lib/hosts`, `riff/lib/review/runners` and the installer code that handles old names. Everywhere else both are counted per file against a recorded baseline."
+      - "The test fails when a file's count goes above its baseline or a new file appears with a count, and names the file and line. A count that went down doesn't fail: the test prints the files whose baseline can be lowered, so a phase that removes a name has no baseline file to edit. The texts phase lowers the baseline to the counts of its day."
       - "`test/helpers/hosts.mjs` runs a scenario once per host integration, in a temporary project with stand-in host binaries. A sample scenario (install, registered hooks, one hook call) passes for each."
       - "This phase changes none of the counted files."
     verify:
@@ -351,7 +351,7 @@ phases:
     outcome: The wave is a state machine in code. `riff next` reads the state and returns exactly one action, so the same state always leads to the same step and the wave skill no longer carries the loop.
     demo: On a fixture project of twelve small phases with stand-in hosts and reviewers, a loop that only does what `riff next` says reaches the final report, and a second run from the same start gives the same list of actions.
     priority: P1
-    depends_on: [P-006, P-014, P-015, P-016]
+    depends_on: [P-005, P-006, P-014, P-015, P-016]
     sensitive: false
     stories: [S-001]
     owns: ["riff/lib/pilot", "riff/lib/commands/next.mjs", "riff/lib/commands/help.mjs", "riff/lib/routing.mjs", "riff/references/pilot.md", "riff/skills/wave", "DEFERRED.md", "test/pilot-machine.test.mjs", "test/pilot-next.test.mjs", "test/fixtures/twelve-phases"]
@@ -424,7 +424,7 @@ phases:
       - A host without an equivalent profile gets a worker that can't do the package.
       - A generated brief leaves out what a human would have added.
     done_when:
-      - "The catalog maps each role (read, bounded change, whole phase, hard diagnosis, and one per review type) to a profile for each host. Code, skills and references name roles only, and a project can override a role in its configuration."
+      - "The catalog maps each role (read, bounded change, whole phase, hard diagnosis, and one per review type) to a profile for each host. The routing module and the routing reference name roles only, and a project can override a role in its configuration. The other skills and references are left to the texts phase."
       - "Worker agent files are generated from the catalog for every host integration, and a test fails when a generated file is stale."
       - "`riff brief make PHASE` writes a brief generated from the template, the phase contract, the owned paths, the exclusions, the commands and the expected evidence; the same state gives the same file byte for byte. For a build action `riff next` returns, through the routing module, the profile of the current host and the path of that brief."
       - "The review to request comes from the table: a security review when the phase is sensitive or the candidate touches a path declared sensitive in the run contract, a delta or a full review by the size rule."
@@ -480,7 +480,7 @@ phases:
     outcome: Each rule is written once, the contradictions between texts are gone, and what the code now decides has left the prose. The user documentation describes the commands of this version.
     demo: "`npm test` fails when a sentence is repeated in two skills, when a skill names a model, or when a skill mentions a command that `riff --help` doesn't list."
     priority: P1
-    depends_on: [P-018, P-019, P-020, P-021, P-022]
+    depends_on: [P-005, P-018, P-019, P-020, P-021, P-022]
     sensitive: false
     stories: [S-011]
     owns: ["riff/skills", "riff/references", "README.md", "docs/usage.md", "docs/technical-reference.md", "docs/installation.md", "docs/how-it-works.md", "docs/managed-hooks.md", "riff-documentation.html", "test/texts.test.mjs", "test/neutrality"]
@@ -491,7 +491,7 @@ phases:
       - "Each contradiction in the inventory of docs/specs/evolutions/2026-12-05-uninterrupted-run.md is settled: one statement remains, in one file."
       - "No sentence of twelve words or more appears in two skills. Shared rules live in the operating contract and skills link to them."
       - "The wave skill no longer describes selection, activation, review routing or what to do on a failure: it points to `riff next`. Each removed rule is named in the phase report with the test or command that enforces it."
-      - "Skills and references name roles, never a model or a host, outside the catalog and the per-host installation notes; the neutrality baseline is zero for `riff/skills` and `riff/references`."
+      - "Skills and references name roles, never a model or a host, outside the catalog and the per-host installation notes; the neutrality baseline is lowered to the current counts everywhere and is zero for `riff/skills` and `riff/references`."
       - "Every `riff` command a skill mentions exists in `riff --help`."
       - "README, usage, technical reference, installation guide and the HTML manual describe preflight, the run contract, the deferred queue, `riff next`, metrics, calibration and the worktree sweep."
     verify:

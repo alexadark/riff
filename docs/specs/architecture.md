@@ -73,7 +73,7 @@ Existing modules that already have their own file (lessons, guardrails, evals, d
 3. A new roadmap field is read from the raw phases by the module of the feature. The normalization isn't edited for it.
 4. A new command, wave subcommand, hook event or doctor check is a new file in its folder; the dispatcher and the help file aren't edited, because a command carries its own usage lines.
 5. Host names appear only under `riff/lib/hosts`, in the review runners, in the catalog, in generated agent files, in plugin manifests and in the installer code for old names. The neutrality test (P-005) counts every other occurrence.
-6. Model names appear only in the catalog file `riff/references/model-profiles.json` and in project configuration.
+6. Model names appear only in the catalog file `riff/references/model-profiles.json`, in the agent files generated from it, and in project configuration.
 7. Shared user documentation (README, usage, technical reference, installation, the HTML manual) is edited only by the texts phase (P-023) and the install phase (P-025). Other phases document their feature in the reference file they own.
 8. Dossier files under `docs/specs` and `docs/diagrams` aren't edited by a build phase: a change there is a planning change and goes through evolve.
 9. Importing a module runs nothing.

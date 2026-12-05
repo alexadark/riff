@@ -144,4 +144,5 @@ These apply to the wave that builds version 2 in this repository. They aren't pr
 
 - A phase finds that the layout of `docs/specs/architecture.md` doesn't fit: it follows the layout anyway when it can, records the mismatch as a decision with `riff wave decision`, and the texts phase or a later evolve settles it.
 - A phase needs a file outside its `owns`: it doesn't edit it. It records a blocker with the file and the criterion; the roadmap is corrected through evolve (the file joins the `owns` list) and the phase is picked up again. A reviewer of a batch only sees the diff under `owns`, so an edit outside it would go unreviewed.
-- The neutrality count of P-005 goes up because a later phase moved code: the phase lowers the count by moving the name into the catalog or a host file. Raising the baseline isn't allowed.
+- The neutrality count of P-005 goes up because a later phase moved code: the phase lowers the count by moving the name into the catalog or a host file. Raising the baseline isn't allowed. A count that goes down needs no action: only P-023 rewrites the baseline. Until then a removed name could come back without failing the test; reviewers of P-008 and P-020 check for it.
+- Host stand-ins and the neutrality test come from P-005: the pilot phases and the texts phase depend on it for that reason.
