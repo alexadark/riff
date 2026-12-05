@@ -41,11 +41,16 @@ function facts({ phases = [phase('a')], runs = OPEN_RUN, active = {}, state = {}
     errors: [], stateDir: '.riff-data',
     state: { version: 1, phases, activeWave: Object.keys(active).length ? { phase: Object.keys(active)[0] } : null, runs, lastValidation: null, deferred: [], ...state },
     roadmap: { changed: false, refused: null }, contract: null, discovery: { enrolled: false, error: null },
-    access: { state: 'unknown', missing: [] }, jobs: [],
+    access: { state: 'unknown', missing: [] }, driver: null, jobs: [],
     git: { head: 'base-commit', headTree: BASE, staged: BASE, unstaged: [] }, maxFailedRounds: 2,
     phases: active, pendingIntegration: [], end: null, ...over,
   };
 }
+
+// The driver of the open run as the facts give it, and detached jobs of the run.
+const driver = (extra = {}) => ({ session: 'session-a', pid: 4242, host: 'standin', heartbeatAt: '2026-12-05T10:00:00.000Z', alive: true, caller: 'self', ...extra });
+const job = (extra = {}) => ({ id: 'job-1', kind: 'review', phases: ['a'], types: ['functional'], status: 'running', startedAt: '2026-12-05T10:00:00.000Z', recorded: true, record: null, ...extra });
+const unrecorded = (argv) => job({ status: 'finished', recorded: false, record: { phase: 'a', type: 'functional', text: "riff wave review a --type functional --status pass --summary 'Fine.'", argv } });
 
 const finished = (end = {}) => facts({ phases: [phase('a', { status: 'completed', commit: 'head-commit' })], end: { terminalError: null, trackedClean: true, delivery: { valid: false, failedOnHead: false }, ...end } });
 const failedValidation = (extra = {}) => ({ status: 'fail', candidate: STAGED, at: '2026-12-05T10:00:00.000Z', summary: 'verify test -f src/a.txt fail: exited 1', ...extra });
@@ -53,12 +58,19 @@ const failedValidation = (extra = {}) => ({ status: 'fail', candidate: STAGED, a
 // One case per row this version builds: the facts that make the row hold, and the action it must return.
 const CASES = [
   ['T-01', 'an unreadable state stops', facts({ errors: ['RIFF state can\'t be read: missing state.json'] }), { action: 'stop', reason: /state can't be read/ }],
+  ['T-02', 'another live driver holds the run', activeFacts({ driver: driver({ caller: 'other' }) }), { action: 'stop', command: null, reason: /session-a .*process 4242.*taken over once that session ends/ }],
+  ['T-03', 'a detached review still running is waited for', activeFacts({ stage: 'validated', jobs: [job()] }), { action: 'wait', phase: 'a', command: ['review', 'status', '--wait', '--phase', 'a'], reason: /still running detached.*don't start it again/ }],
+  ['T-03', 'a detached validation still running is waited for', activeFacts({ jobs: [job({ kind: 'validation', types: [] })] }), { action: 'wait', phase: 'a', command: ['wave', 'validate', 'a', '--status', '--wait'] }],
+  ['T-04', 'a finished review is recorded, not run again', activeFacts({ stage: 'validated', jobs: [unrecorded(['wave', 'review', 'a', '--type', 'functional', '--status', 'pass', '--summary', 'Fine.'])] }), { action: 'record', phase: 'a', command: ['wave', 'review', 'a', '--type', 'functional', '--status', 'pass', '--summary', 'Fine.'], reason: /isn't run again/ }],
+  ['T-04', 'a record command with placeholders is left to the agent', activeFacts({ stage: 'validated', jobs: [unrecorded(null)] }), { action: 'record', command: null, reason: /fill the placeholders/ }],
   ['T-05', 'a changed roadmap is synchronized', facts({ roadmap: { changed: true, refused: null } }), { action: 'sync', command: ['wave', 'sync'] }],
   ['T-05', 'a roadmap change sync refuses stops', facts({ roadmap: { changed: true, refused: 'cannot change normalized plan fields for completed phase a: title' } }), { action: 'stop', reason: /plan fields/ }],
   ['T-06', 'a failing dossier check stops', facts({ discovery: { enrolled: true, error: 'discovery snapshot is stale' } }), { action: 'stop', reason: /discovery snapshot is stale/ }],
   ['T-07', 'untested accesses before a run are tested', facts({ runs: null, contract: { onReviewLimit: 'best-attempt', accessesForUnfinished: 1 } }), { action: 'preflight', command: ['preflight'] }],
   ['T-07', 'accesses preflight found missing stop', facts({ runs: null, contract: { onReviewLimit: 'best-attempt', accessesForUnfinished: 1 }, access: { state: 'missing', missing: ['A-001'] } }), { action: 'stop', reason: /A-001/ }],
   ['T-08', 'an active phase without a starting point is resumed', facts({ phases: [phase('a', { status: 'active' })], active: { a: phaseFacts() } }), { action: 'resume', phase: 'a', command: ['wave', 'resume', 'a'] }],
+  ['T-08', 'a session takes over an active run whose driver is dead', activeFacts({ driver: driver({ alive: false, caller: 'other' }) }), { action: 'resume', phase: 'a', command: ['wave', 'resume', 'a'], reason: /session-a .*gone or silent/ }],
+  ['T-08', 'a session takes over an active run without a driver', activeFacts({ driver: driver({ session: null, pid: null, host: null, heartbeatAt: null, alive: false, caller: 'other' }) }), { action: 'resume', phase: 'a', reason: /no session drives it/ }],
   ['T-09', 'the next ready phase is activated', facts(), { action: 'activate', phase: 'a', command: ['wave', 'activate', 'a'] }],
   ['T-09', 'the second member of a batch is activated before any work', facts({ phases: [phase('a', { status: 'active', baseCommit: 'base-commit' }), phase('b')], active: { a: phaseFacts({ changed: [] }) } }), { action: 'activate', phase: 'b', command: ['wave', 'activate', 'b'] }],
   ['T-10', 'verify commands run before the work', activeFacts({ phaseExtra: { expectRed: undefined } }), { action: 'expect-red', phase: 'a', command: ['wave', 'validate', 'a', '--expect-red'] }],
@@ -83,13 +95,6 @@ const CASES = [
   ['T-22', 'no run and nothing ready stops', facts({ runs: { current: null, last_id: 1 }, phases: [phase('a', { status: 'completed' })] }), { action: 'stop', reason: /complete/ }],
 ];
 
-// Rows another version builds: their condition can hold, and they stop with the reason naming what is missing.
-const LATER = [
-  ['T-02', activeFacts({ state: { runs: { current: { id: 'R-0001', driver: { session: 'other' } }, last_id: 1 } } }), /driver/],
-  ['T-03', facts({ jobs: [{ kind: 'review', phase: 'a', status: 'running' }] }), /detached/],
-  ['T-04', facts({ jobs: [{ kind: 'review', phase: 'a', status: 'finished', recorded: false }] }), /detached/],
-];
-
 test('the table lists every row of the contract once, in order', () => {
   assert.deepEqual(ROWS.map((row) => row.id), Array.from({ length: 23 }, (_, index) => `T-${String(index + 1).padStart(2, '0')}`));
 });
@@ -106,14 +111,16 @@ for (const [row, label, input, expected] of CASES) {
   });
 }
 
-for (const [row, input, reason] of LATER) {
-  test(`${row} stops with its reason until the version that builds it`, () => {
-    const result = decide(input);
-    assert.deepEqual([result.row, result.action], [row, 'stop']);
-    assert.match(result.reason, reason);
-    assert.match(result.reason, /in this version/);
-  });
-}
+test('the driver session, a caller that cannot tell its session, and a finished or failed job never stop the run', () => {
+  const cases = [
+    ['the driver itself', activeFacts({ driver: driver() })],
+    ['a caller that cannot tell its session', activeFacts({ driver: driver({ caller: 'unknown' }) })],
+    ['a dead driver and a caller that cannot tell its session', activeFacts({ driver: driver({ alive: false, caller: 'unknown' }) })],
+    ['a recorded review job', activeFacts({ jobs: [job({ status: 'finished' })] })],
+    ['a job whose process died', activeFacts({ jobs: [job({ status: 'failed' })] })],
+  ];
+  for (const [label, input] of cases) assert.deepEqual([decide(input).row, decide(input).action], ['T-12', 'validate'], label);
+});
 
 test('T-23: a state the table does not cover stops with the facts read', () => {
   // A stop with a recorded kind sets the phase aside (test/set-aside.test.mjs); one without a kind is the owner's.

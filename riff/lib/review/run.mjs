@@ -107,7 +107,7 @@ export function runSingleReview(root, type, options) {
   const busyNote = lockBusy ? `RIFF was busy (another command held the state lock for over ${REVIEW_LOCK_WAIT_MS / 1000} seconds), so this review is not in the state yet. Its hash is kept as pending: run the record command once the other command has finished.` : null;
   const note = [conflicts.length
     ? 'The reviewer reports conflicting contracts. Choose one and record why with riff wave decision, or park the phase for the human; do not flip the earlier fix back.'
-    : round && round.failed >= round.limit ? `This was failed ${type} round ${round.failed} of ${round.limit}; record it, then park the phase for the human (riff review run explains how).` : null, busyNote].filter(Boolean).join(' ') || undefined;
+    : round && round.failed >= round.limit ? `This was failed ${type} round ${round.failed} of ${round.limit}; record it, then the next action is given by riff next.` : null, busyNote].filter(Boolean).join(' ') || undefined;
   const record = reviewRecordCommand(type, target, artifact, file);
   process.stdout.write(`${JSON.stringify({ type, ...(target.phase ? { phase: target.phase } : {}), artifact: file, status: artifact.status, summary: artifact.summary, reviewer: result.reviewer, findings: artifact.findings, ...(artifact.criteria ? { unverifiable: artifact.criteria.filter((entry) => entry.verdict === 'unverifiable').length } : {}), advisory: Boolean(target.advisory), record, ...(round ? { failedRounds: round.failed, maxFailedRounds: round.limit } : {}), ...(lockBusy ? { lock: 'busy' } : {}), ...(note ? { note } : {}) }, null, 2)}\n`);
   if (lockBusy) {

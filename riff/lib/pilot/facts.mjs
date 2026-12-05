@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { sha } from '../core/cli.mjs';
 import { receiptFor } from '../core/evidence.mjs';
 import { pathsFor, stateDirFor } from '../core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
@@ -11,6 +12,7 @@ import { setAsidePhases } from '../phase-selection.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
 import { readRunContract } from '../run-contract.mjs';
+import { callerOf, driverAlive, listJobs, relationTo } from '../run.mjs';
 import { classifyVerifyLines, proofsFor } from '../verify-commands.mjs';
 import { commandKey } from '../wave/validate.mjs';
 import { phaseHasExecutionHistory } from '../wave/sync.mjs';
@@ -32,7 +34,10 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //   observationError,        in an enrolled project, the pending HIGH or CRITICAL observation that blocks completion
 //   access: { state, missing }   'unknown', 'ok', 'missing' (preflight found some) or 'refused' (an activation was
 //                            refused), from the last preflight or refused activation since the last run closed (T-07)
-//   jobs: []                 detached validations and reviews: none in this version (T-03, T-04)
+//   driver: null | { session, pid, host, heartbeatAt, alive, caller }   the driver of the open run (null when no run is
+//                            open; session null when none is recorded), whether it is alive (process and heartbeat),
+//                            and who calls: 'self', 'other' or 'unknown' (riff/lib/run.mjs, callerOf) (T-02, T-08)
+//   jobs: []                 detached validations and reviews of the open run, see jobFacts (T-03, T-04)
 //   git: { head, headTree, staged, unstaged }   HEAD, its tree, the staged tree, tracked files with unstaged changes
 //   maxFailedRounds,         the review round limit, as the review commands read it
 //   phases: { [id]: ... }    for each active phase, see activePhaseFacts
@@ -53,9 +58,10 @@ function resolve(root, revisions) {
   return revisions.map((_, index) => (/^[0-9a-f]{40,64}$/.test(out[index] ?? '') ? out[index] : null));
 }
 
-export function readFacts(root) {
+// `who` says who asks: `{ env }` for a command (the process environment by default), `{ payload }` for a host hook.
+export function readFacts(root, who = {}) {
   const stateDir = stateDirFor(root);
-  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, jobs: [], git: null, maxFailedRounds: 2, phases: {}, pendingIntegration: [], end: null };
+  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, driver: null, jobs: [], git: null, maxFailedRounds: 2, phases: {}, pendingIntegration: [], end: null };
   try { facts.state = readState(root); }
   catch (error) { facts.errors.push(`RIFF state can't be read (${error.message}); run riff init`); }
   let roadmap = null;
@@ -67,14 +73,15 @@ export function readFacts(root) {
   } catch (error) { facts.errors.push(error.message); }
   if (!facts.errors.length) {
     // Anything else that can't be read (an invalid configuration, an unreadable receipt) is reported the same way.
-    try { return gatherFacts(root, facts, roadmap); }
+    try { return gatherFacts(root, facts, roadmap, who); }
     catch (error) { facts.errors.push(error.message); }
   }
   return { ...facts, state: facts.state ?? { phases: [] }, phases: {}, git: { head: null, headTree: null, staged: null, unstaged: [] } };
 }
 
-function gatherFacts(root, facts, roadmap) {
+function gatherFacts(root, facts, roadmap, who) {
   const { state } = facts;
+  facts.driver = driverFacts(state, who);
   facts.roadmap = roadmapChange(root, state, roadmap);
   facts.discovery = discoveryFacts(root, state);
   if (facts.discovery.enrolled) facts.observationError = pendingObservationError(state);
@@ -84,6 +91,7 @@ function gatherFacts(root, facts, roadmap) {
   const bases = [...new Set(active.map((phase) => phase.baseCommit).filter(Boolean))];
   const [head, headTree, ...baseTrees] = resolve(root, ['HEAD', 'HEAD^{tree}', ...bases.map((base) => `${base}^{tree}`)]);
   facts.git = { head, headTree, staged: git(root, ['write-tree']), unstaged: lines(git(root, ['diff', '--name-only'])) };
+  facts.jobs = jobFacts(root, state, facts.git);
   const changed = new Map(bases.map((base, index) => [base, baseTrees[index] && facts.git.staged ? lines(git(root, ['diff', '--name-only', '--no-renames', baseTrees[index], facts.git.staged])) : []]));
   const retries = retryTimes(root);
   for (const phase of active) {
@@ -95,6 +103,77 @@ function gatherFacts(root, facts, roadmap) {
   facts.pendingIntegration = pendingIntegration(root, state);
   if (!active.length) facts.end = endFacts(root, state, facts.git);
   return facts;
+}
+
+function driverFacts(state, who) {
+  const run = state.runs?.current;
+  if (!run) return null;
+  const driver = run.driver ?? null;
+  return {
+    session: driver?.session ?? null, pid: driver?.pid ?? null, host: driver?.host ?? null, heartbeatAt: run.heartbeat_at ?? null,
+    alive: driverAlive(driver, run.heartbeat_at), caller: relationTo(driver, callerOf(driver, who)),
+  };
+}
+
+// The detached jobs of the open run (riff/lib/run.mjs), each as
+// { id, kind, phases, types, status, startedAt, recorded, record: null | { phase, type, text, argv } }.
+// `status` is 'running', 'finished' or 'failed'. A finished validation records itself. A finished review is
+// recorded when each artifact it printed was stored as evidence; `record` is the first that wasn't, with its
+// record command (argv null when the command holds placeholders to fill). A review of trees that are no longer the
+// staged tree and HEAD can't be recorded any more and counts as recorded.
+function jobFacts(root, state, { head, staged }) {
+  const run = state.runs?.current?.id;
+  if (!run) return [];
+  return listJobs(root).filter((job) => job.run === run && ['validation', 'review'].includes(job.kind)).map((job) => {
+    const record = job.kind === 'review' && job.status === 'finished' && job.candidate === staged && job.head === head ? unrecordedReview(root, job) : null;
+    return { id: job.id, kind: job.kind, phases: job.phases ?? [], types: job.types ?? [], status: job.status, startedAt: job.started_at, recorded: !record, record };
+  });
+}
+
+function unrecordedReview(root, job) {
+  let output;
+  try { output = JSON.parse(readFileSync(path.join(job.dir, 'out'), 'utf8')); } catch { return null; }
+  for (const entry of Array.isArray(output?.reviews) ? output.reviews : [output]) {
+    if (typeof entry?.record !== 'string' || typeof entry.artifact !== 'string') continue;
+    // A record command stores the artifact as evidence under its hash (core/evidence.mjs): it was recorded once that
+    // file exists, even when a later round replaced the receipt.
+    const kind = entry.type === 'delivery' ? 'delivery' : ['functional', 'security'].includes(entry.type) && entry.phase ? `${entry.phase}-${entry.type}` : null;
+    if (!kind) continue;
+    let hash;
+    try { hash = sha(readFileSync(path.join(root, entry.artifact))); } catch { continue; }
+    if (existsSync(path.join(root, stateDirFor(root), 'evidence', `${kind}-${hash}.json`))) continue;
+    const words = commandWords(entry.record);
+    const placeholders = /'<[^']*>'/.test(entry.record);
+    return { phase: entry.phase ?? null, type: entry.type, text: entry.record, argv: words?.[0] === 'riff' && !placeholders ? words.slice(1) : null };
+  }
+  return null;
+}
+
+// Splits a record command as a POSIX shell splits plain words: single quotes, double quotes and backslashes, no
+// expansion. Null for anything else.
+export function commandWords(text) {
+  const words = [];
+  let word = null;
+  let quote = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote === "'") { if (char === "'") quote = null; else word += char; continue; }
+    if (quote === '"') {
+      if (char === '"') quote = null;
+      else if (char === '\\' && index + 1 < text.length) word += text[++index];
+      else word += char;
+      continue;
+    }
+    if (/\s/.test(char)) { if (word !== null) words.push(word); word = null; continue; }
+    if (/[;&|<>`$()]/.test(char)) return null;
+    word ??= '';
+    if (char === "'" || char === '"') quote = char;
+    else if (char === '\\' && index + 1 < text.length) word += text[++index];
+    else word += char;
+  }
+  if (quote) return null;
+  if (word !== null) words.push(word);
+  return words;
 }
 
 function accessesForUnfinished(contract, state) {

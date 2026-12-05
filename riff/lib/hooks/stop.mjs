@@ -6,7 +6,7 @@ import { isLockBusy, withLockWithin } from '../core/lock.mjs';
 import { pathsFor, readJson, writeJson } from '../core/paths.mjs';
 import { readState } from '../core/state.mjs';
 import { nextAction } from '../pilot/index.mjs';
-import { currentRun } from '../run.mjs';
+import { callerOf, currentRun, driverAlive, noteHook } from '../run.mjs';
 
 // The turn end of a host session. It keeps the handoff message for a recorded human action, and while a run is
 // open and the pilot has an action left, it tells the agent to continue with that action. The rule lives here;
@@ -22,18 +22,23 @@ export const STALL_LIMIT = 3;
 // The lock is taken only for the hook's own small write; past this wait the turn ends without holding.
 const LOCK_WAIT_MS = 1_000;
 
-// The message that holds the turn, or null when the turn may end.
+// The message that holds the turn, or null when the turn may end. A `wait` (a detached validation or review is still
+// running) never tells the agent to start anything: it may already be waiting for that job in the background.
 export function decideTurnEnd({ run, guided, subagent, action }) {
   if (!run || guided || subagent || !action || FINAL_ACTIONS.has(action.action)) return null;
+  if (action.action === 'wait') return `RIFF run ${run.id} isn't finished: ${action.reason} If you are already waiting for it, keep waiting; otherwise wait with riff ${action.command.join(' ')}. Don't start it again. Then carry on with riff next --json.`;
   const target = action.phase ? ` for ${action.phase}` : '';
   const command = action.command ? `: run riff ${action.command.join(' ')}` : ', which has no command to run';
   return `RIFF run ${run.id} isn't finished. The next action is ${action.action}${target}${command}. See riff next --json for the details, then carry on.`;
 }
 
-// Whether this session is the one that drives the run. Every session drives it until the run records its
-// driver; the phase that records the driver narrows this condition.
-function drivesRun(_run, _payload) {
-  return true;
+// Whether this session drives the run: the recorded driver's session, alive and recently active. While no live
+// driver is recorded, the session that ends its turn is the one that drives, as before; a payload without a session
+// can't be told apart from the driver and is held too.
+function drivesRun(run, payload) {
+  if (!driverAlive(run.driver, run.heartbeat_at)) return true;
+  const caller = callerOf(run.driver, { payload });
+  return !caller.session || caller.session === run.driver.session;
 }
 
 // True when the events log holds a RIFF event after `offset`: anything a command wrote, not a hook's own notes.
@@ -78,8 +83,12 @@ export function main(root, payload) {
   if (state?.humanAction) return { systemMessage: `RIFF needs you: ${state.humanAction.reason}` };
   const run = currentRun(state);
   if (!host || input.subagent || !run || !drivesRun(run, payload)) return undefined;
+  // The driver's turn end is a sign of life; it never makes a session the driver.
+  noteHook(root, payload, { claim: false });
   if (autonomyMode(root) === 'guided') return undefined;
-  const action = nextAction(root);
+  // The session held here is the one that drives: the table answers it as the driver (a caller that names no
+  // session gets no takeover of T-08 and no refusal of T-02).
+  const action = nextAction(root, { env: {} });
   const message = decideTurnEnd({ run, guided: false, subagent: false, action });
   if (!message) return undefined;
   try {

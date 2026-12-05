@@ -1,9 +1,13 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { event } from '../core/events.mjs';
+import { noteHook } from '../run.mjs';
 import { SECRET_PATTERNS } from '../safety.mjs';
 
 function preTool(root, payload) {
+  // A sign of life of the session (riff/lib/run.mjs): refreshes its heartbeat, or records it as the driver of a run
+  // that has no live one.
+  noteHook(root, payload);
   const serialized = JSON.stringify(payload.tool_input ?? {});
   const command = String(payload.tool_input?.command ?? payload.tool_input?.cmd ?? serialized);
   const destructive = [

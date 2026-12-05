@@ -5,11 +5,18 @@ import { activePhases, addDecision, markPhase, phaseById, saveState, selectPhase
 import { discoveryGate, proofVerdict } from '../gates.mjs';
 import { canRunBeside } from '../phase-selection.mjs';
 import { reviewLimits } from '../review/rounds.mjs';
+import { callerOf, currentRun, driverRefusal, ensureRun } from '../run.mjs';
 import { completePhase } from './complete.mjs';
 
+// Resuming drives the run: another session that holds it, alive and recently active, refuses the resume and is
+// named. Otherwise the resumed run is opened when none is open, and a session that can tell who it is becomes its
+// driver when the run has no live one (riff/lib/run.mjs).
 export function main({ root, state, options }) {
   const requested = options._[0];
   discoveryGate(root, state);
+  const caller = callerOf(currentRun(state)?.driver ?? null);
+  const refusal = driverRefusal(state, caller);
+  if (refusal) throw new Error(refusal);
   if (requested) {
     const resumable = phaseById(state, requested);
     if (['parked', 'blocked', 'awaiting_human'].includes(resumable.status)) {
@@ -26,15 +33,20 @@ export function main({ root, state, options }) {
       }
       if (resumable.reviewRounds) addDecision(resumable, { note: reason, source: `resume from ${resumable.status}` });
       resumable.baseCommit ??= baseline(root);
+      ensureRun(root, state, caller);
       markPhase(root, state, resumable, 'active', reason);
       process.stdout.write(`Resumed ${requested}.\n`);
       return;
     }
   }
   const phase = selectPhase(state, requested);
-  if (phase?.status === 'active' && !phase.baseCommit) {
-    phase.baseCommit = baseline(root);
-    saveState(root, state);
+  if (phase?.status === 'active') {
+    const before = JSON.stringify(state.runs ?? null);
+    ensureRun(root, state, caller);
+    if (!phase.baseCommit || JSON.stringify(state.runs) !== before) {
+      phase.baseCommit ??= baseline(root);
+      saveState(root, state);
+    }
   }
   if (!phase) {
     const unfinished = state.phases.filter((item) => !TERMINAL_PHASE_STATES.has(item.status));

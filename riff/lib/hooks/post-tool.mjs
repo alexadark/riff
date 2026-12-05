@@ -6,6 +6,7 @@ import { isLockBusy, withLockWithin } from '../core/lock.mjs';
 import { pathsFor } from '../core/paths.mjs';
 import { activePhases, readState, saveState, setActiveWave } from '../core/state.mjs';
 import { observationList } from '../dashboard.mjs';
+import { noteHook } from '../run.mjs';
 import { ownsOverlap } from '../phase-selection.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
 
@@ -95,6 +96,7 @@ function scanUnlocked(root, payload, files) {
 }
 
 export function main(root, payload) {
+  noteHook(root, payload);
   const files = changedFiles(root, payload);
   // A checkout without RIFF state (a linked worktree) gets no state folder and no lock.
   if (!existsSync(pathsFor(root).riff)) return postTool(root, payload, files);

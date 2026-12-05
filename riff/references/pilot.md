@@ -20,7 +20,9 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 | --- | --- |
 | `sync` | Run the command (`riff wave sync`). The roadmap changed since the last sync. |
 | `preflight` | Run the command. If an access is missing, the next call stops and names it: the owner provides it. |
-| `resume` | Run the command. It records the starting point of an active phase. |
+| `wait` | A detached validation or review is still running. Don't start it again. If you already wait for it, keep waiting; otherwise run the command: it waits and prints the result. |
+| `record` | A detached review finished and isn't recorded. Run the command, its own record command, unchanged; when it is `null`, fill the placeholders the reason shows. |
+| `resume` | Run the command. It records the starting point of an active phase, and makes this session the driver of a run whose driver is gone. |
 | `activate` | Run the command. For a batch, the next calls activate the other members one by one. |
 | `expect-red` | Run the command before you build. Each verify command is seen failing first. |
 | `build` | Build the phase until each `done_when` line holds, then stage the complete candidate with `git add`. For a batch, follow the batch rules of the operating contract: one worker per phase, one shared candidate. The reason also names a staging problem to fix, such as unstaged edits or files outside the owned paths. |
@@ -42,6 +44,7 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 The rules are a table, tried in order; the first that holds gives the action. The data contracts list them (D-007, rows T-01 to T-23). In short:
 
 1. A state, roadmap or run contract that can't be read stops the run.
+   A run is driven by one session at a time. When another session drives it, alive and active in the last 15 minutes, `riff next` stops and names it. A command that can't tell its session is never refused.
 2. A roadmap that changed is synchronized first. A dossier that fails `riff discovery check` stops the run.
 3. Before a run opens, the accesses of the run contract are tested once.
 4. Then, for the active phases: record a starting point, run the verify commands before the work, build or fix, validate, review, set aside at a limit, commit, record the improvement pass on the last phase, complete.
@@ -53,4 +56,4 @@ Budgets come from where the commands read them. A failed validation allows one t
 
 Who does a `build` or `fix` and which reviews a phase needs come from `riff/lib/routing.mjs`: a functional review always, and a security review for a sensitive phase.
 
-Detached validations and reviews, and records of which session drives a run, aren't available in this version. The rules that need them stop with a reason that says so.
+`riff review run` and `riff wave validate --run` work in a detached job and wait for it; a cut caller leaves it running. `riff review status` and `riff wave validate PHASE --status` report it or hand over its result.

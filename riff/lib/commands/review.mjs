@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { fail, optionRequired, parseOptions } from '../core/cli.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { fail, optionRequired, parseOptions, sha } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
 import { gitRoot } from '../core/git.mjs';
 import { LOCK_BUSY_EXIT, withLockRetry } from '../core/lock.mjs';
@@ -7,6 +7,7 @@ import { CLI_SCRIPT, pathsFor, readJson } from '../core/paths.mjs';
 import { reviewerConfig } from '../review/chain.mjs';
 import { REVIEW_TYPES } from '../review/prompt.mjs';
 import { REVIEW_READY, runSingleReview } from '../review/run.mjs';
+import { awaitJob, beginJob, detachedJob, JOB_ENV, latestJob, relayJob } from '../run.mjs';
 
 export const usage = [
   "riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]",
@@ -28,7 +29,9 @@ function spawnReview(root, { type, phase }, options, deadline, children) {
   let ready;
   const started = new Promise((resolve) => { ready = resolve; });
   const finished = new Promise((resolve) => {
-    const child = spawn(process.execPath, args, { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_DEADLINE_MS: String(deadline) } });
+    const env = { ...process.env, RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_DEADLINE_MS: String(deadline) };
+    delete env[JOB_ENV];
+    const child = spawn(process.execPath, args, { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env });
     children.add(child);
     let stdout = '';
     let stderr = '';
@@ -52,8 +55,38 @@ function spawnReview(root, { type, phase }, options, deadline, children) {
   return { started, finished };
 }
 
+const gitOut = (root, args) => {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+
+// Runs the review in a detached job (riff/lib/run.mjs) and relays its output: the caller may die, the review goes
+// on. The same review of the same trees already running, or finished and not handed over, is joined.
+function detachedReview(root, tokens, options, types) {
+  const phases = options.phase ? [...new Set(String(options.phase).split(',').map((item) => item.trim()).filter(Boolean))] : [];
+  const candidate = gitOut(root, ['write-tree']);
+  const head = gitOut(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+  const job = detachedJob(root, { kind: 'review', key: sha(JSON.stringify(['review', tokens, candidate, head])), phases, types, candidate, head, args: ['review', ...tokens] });
+  relayJob(awaitJob(root, job), `riff review ${tokens.join(' ')}`);
+}
+
+// `riff review status [--phase ID] [--wait]`: the last detached review (of the phase). Running: says so, or waits
+// with --wait. Ended: prints the review's own output and exit code, as `riff review run` would have.
+function reviewStatus(root, options) {
+  const phase = typeof options.phase === 'string' ? options.phase : null;
+  let job = latestJob(root, (entry) => entry.kind === 'review' && (!phase || entry.phases.includes(phase)));
+  if (job?.status === 'running' && options.wait === true) job = awaitJob(root, job);
+  if (!job || job.status === 'running') {
+    const summary = job ? { status: 'running', job: job.id, types: job.types, phases: job.phases, started_at: job.started_at, pid: job.pid } : { status: 'none', ...(phase ? { phase } : {}) };
+    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+    return;
+  }
+  relayJob(job, `riff ${job.args.join(' ')}`);
+}
+
 async function cmdReview(tokens) {
   const root = gitRoot();
+  if (tokens[0] === 'status') { reviewStatus(root, parseOptions(tokens.slice(1))); return; }
   if (tokens[0] !== 'run') throw new Error('use riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes N]');
   const options = parseOptions(tokens.slice(1));
   const types = reviewTypes(optionRequired(options, 'type'));
@@ -65,6 +98,7 @@ async function cmdReview(tokens) {
   const config = readJson(pathsFor(root).config, false) ?? {};
   const minutes = options.timeout_minutes === undefined ? reviewerConfig(config).runTimeoutMinutes : Number(options.timeout_minutes);
   if (!(minutes > 0)) throw new Error('--timeout-minutes must be a positive number');
+  if (!beginJob()) { detachedReview(root, tokens, options, types); return; }
   const deadline = Date.now() + minutes * 60_000;
   const children = new Set();
   const stopChildren = (signal) => {

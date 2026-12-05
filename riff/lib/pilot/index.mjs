@@ -8,8 +8,8 @@ import { decide, ROWS } from './table.mjs';
 export { decide, readFacts, ROWS };
 
 // The next action of the project at `root`, as `riff next --json` prints it: the decision without the row that
-// produced it.
-export function nextAction(root) {
-  const { row: _row, ...action } = decide(readFacts(root));
+// produced it. `who` says who asks (readFacts): the calling command's environment by default.
+export function nextAction(root, who = {}) {
+  const { row: _row, ...action } = decide(readFacts(root, who));
   return action;
 }

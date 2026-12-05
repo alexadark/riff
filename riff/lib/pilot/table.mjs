@@ -1,5 +1,6 @@
 import { dependentsOf, selectParallelBatch, selectReadyPhase, setAsidePhases } from '../phase-selection.mjs';
 import { reviewsFor, workerFor } from '../routing.mjs';
+import { DRIVER_SILENCE_MS } from '../run.mjs';
 
 // The transition table of a run (docs/specs/data-contracts.md, D-007): one entry per row, in the contract's
 // order. `decide(facts)` tries each row and returns the action of the first one whose condition holds. It reads
@@ -11,6 +12,9 @@ import { reviewsFor, workerFor } from '../routing.mjs';
 // `command` is the argument list of the `riff` command to run, or null when the agent acts itself.
 // A row whose part of the contract a later version builds holds only on facts this version never reads, and
 // then stops with a reason that names what is missing.
+//
+// Who drives the run and which detached jobs it has come from the facts too (`driver`, `jobs`): the clock and the
+// processes are read there, so the table stays a pure function.
 
 const TERMINAL = new Set(['completed', 'skipped']);
 
@@ -112,23 +116,38 @@ export const ROWS = [
   {
     id: 'T-02',
     action: 'stop',
-    when: (facts) => (facts.state.runs?.current?.driver
-      ? stop('This run records a driver, and driver records aren\'t read in this version: check that no other session drives the run before going on.')
-      : null),
+    when: (facts) => {
+      const driver = facts.driver;
+      if (!driver?.alive || driver.caller !== 'other') return null;
+      return stop(`Run ${facts.state.runs.current.id} is driven by session ${driver.session} (${driver.host ?? 'host not named'}, process ${driver.pid}), last active at ${driver.heartbeatAt}. Don't drive it from this session: it is taken over once that session ends or stays silent for ${DRIVER_SILENCE_MS / 60_000} minutes.`);
+    },
   },
   {
     id: 'T-03',
     action: 'wait',
-    when: (facts) => (facts.jobs.some((job) => job.status === 'running')
-      ? stop('A validation or review of this run is still running detached, and detached jobs aren\'t available in this version: wait for it, then record its result.')
-      : null),
+    // In this version every detached job works on the active candidate or on the delivery, so nothing else of the
+    // run is ready while one runs. Waiting starts nothing: the status command waits and prints the job's result.
+    when: (facts) => {
+      const job = facts.jobs.find((entry) => entry.status === 'running');
+      if (!job) return null;
+      const [phase = null] = job.phases;
+      const what = job.kind === 'validation' ? `validation of ${phase}` : `${job.types.join(' and ')} review${job.phases.length ? ` of ${job.phases.join(', ')}` : ''}`;
+      const command = job.kind === 'validation' ? ['wave', 'validate', phase, '--status', '--wait'] : ['review', 'status', '--wait', ...(phase ? ['--phase', phase] : [])];
+      return { phase, command, reason: `The ${what} started at ${job.startedAt} is still running detached, and nothing else of the run is ready meanwhile. Wait for it and don't start it again: the command waits for it to end and prints its result.` };
+    },
   },
   {
     id: 'T-04',
     action: 'record',
-    when: (facts) => (facts.jobs.some((job) => job.status === 'finished' && !job.recorded)
-      ? stop('A detached validation or review finished without being recorded, and detached jobs aren\'t available in this version: record its result with the command it printed.')
-      : null),
+    when: (facts) => {
+      const job = facts.jobs.find((entry) => entry.status === 'finished' && !entry.recorded);
+      if (!job) return null;
+      const { phase, type, text, argv } = job.record;
+      const what = `${type} review${phase ? ` of ${phase}` : ''}`;
+      return { phase, command: argv, reason: argv
+        ? `The detached ${what} finished and its result isn't recorded: record it with the command it printed, unchanged. The review isn't run again.`
+        : `The detached ${what} finished and its result isn't recorded: fill the placeholders of its record command from its findings, then run it (${text}). The review isn't run again.` };
+    },
   },
   {
     id: 'T-05',
@@ -164,8 +183,17 @@ export const ROWS = [
   {
     id: 'T-08',
     action: 'resume',
-    when: (facts) => eachActive(facts, (phase) => (phase.baseCommit ? null
-      : { phase: phase.id, command: ['wave', 'resume', phase.id], reason: `${phase.id} is active without a recorded starting point: resume it to record one before any validation.` })),
+    when: (facts) => {
+      const legacy = eachActive(facts, (phase) => (phase.baseCommit ? null
+        : { phase: phase.id, command: ['wave', 'resume', phase.id], reason: `${phase.id} is active without a recorded starting point: resume it to record one before any validation.` }));
+      if (legacy) return legacy;
+      // Only a caller that can tell its session can take the run over; one that can't goes on as before.
+      const [lead] = activePhases(facts);
+      const driver = facts.driver;
+      if (!lead || !driver || driver.alive || driver.caller !== 'other') return null;
+      const gone = driver.session ? `its driver, session ${driver.session} (process ${driver.pid}), is gone or silent since ${driver.heartbeatAt}` : 'no session drives it';
+      return { phase: lead.id, command: ['wave', 'resume', lead.id], reason: `Run ${facts.state.runs.current.id} has ${lead.id} active and ${gone}: resume ${lead.id} from this session, which takes the run over, then carry on.` };
+    },
   },
   {
     id: 'T-09',

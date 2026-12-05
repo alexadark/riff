@@ -2,8 +2,10 @@ import { deliveryPolicy, deliverySummary } from '../commands/delivery.mjs';
 import { event } from '../core/events.mjs';
 import { frameworkDirFor, pathsFor, readJson, stateDirFor } from '../core/paths.mjs';
 import { permissionSummary, runContractContext } from '../run-contract.mjs';
+import { noteHook } from '../run.mjs';
 
 export function main(root, payload) {
+  noteHook(root, payload);
   const config = readJson(pathsFor(root).config, false);
   const state = readJson(pathsFor(root).state, false);
   event(root, 'hook_session_start', { source: payload.source, model: payload.model });

@@ -1,21 +1,27 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { clip, now, optionRequired, run } from '../core/cli.mjs';
+import { clip, now, optionRequired, run, sha } from '../core/cli.mjs';
 import { validationTimeoutSeconds } from '../core/config.mjs';
 import { storeEvidence } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { candidateTree } from '../core/git.mjs';
+import { withLock } from '../core/lock.mjs';
 import { STATE_DIR } from '../core/paths.mjs';
-import { activePhase, saveState } from '../core/state.mjs';
+import { activePhase, phaseById, readState, saveState } from '../core/state.mjs';
 import { discoveryEnrolled } from '../gates.mjs';
 import { baseGuardrails, describeResult, effectiveGuardrails, guardrailPassed, runGuardrail } from '../guardrails.mjs';
 import { requireLessons } from '../lessons.mjs';
 import { verificationEvidence, writeReport } from '../report.mjs';
 import { inside, localPath } from '../safety.mjs';
+import { awaitJob, beginJob, detachedJob, latestJob, relayJob } from '../run.mjs';
 import { classifyVerifyLines, proofsFor, recordExpectRed, runVerifyCommand } from '../verify-commands.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
 export const takesPhase = true;
+
+// Takes the state lock itself: a validation run (--run, --rerun) is a detached job that holds the lock in its own
+// process, so a caller that dies while it runs leaves no lock behind (riff/lib/run.mjs, detached jobs).
+export const unlocked = true;
 
 export const usage = { wave: [
     "riff wave validate phase-1 --run --command '[\"npm\",\"test\"]' --paths '[\"src\",\"test\"]'",
@@ -183,7 +189,37 @@ function expectRed(root, state, phase, options) {
   process.stdout.write(`Red run recorded for ${phase.id}: ${record.red.length} of ${results.length} command line(s) seen failing.\n${out.map((line) => `- ${line}\n`).join('')}`);
 }
 
-export function main({ root, state, options, id, phase }) {
+const gitOut = (root, args) => {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  return result.status === 0 ? result.stdout.trim() : null;
+};
+
+// `riff wave validate PHASE --status [--wait]`: the last detached validation of the phase. Running: says so, or
+// waits with --wait. Ended: prints its own output and exit code, as the validation command would have.
+function validationStatus(root, id, options) {
+  let job = latestJob(root, (entry) => entry.kind === 'validation' && entry.phases.includes(id));
+  if (job?.status === 'running' && options.wait === true) job = awaitJob(root, job);
+  if (!job) { process.stdout.write(`No detached validation of ${id}.\n`); return; }
+  if (job.status === 'running') { process.stdout.write(`Validation of ${id} is running detached since ${job.started_at} (process ${job.pid ?? 'starting'}).\n`); return; }
+  relayJob(job, `riff ${job.args.join(' ')}`);
+}
+
+export function main({ root, options, id }) {
+  if (options.status === true) { validationStatus(root, id, options); return; }
+  const runs = (options.run === true || options.rerun === true) && options.expect_red === undefined;
+  if (runs && !beginJob()) {
+    // The command's own arguments, run again in the detached job; the same run on the same trees is joined.
+    const args = process.argv.slice(2);
+    const candidate = gitOut(root, ['write-tree']);
+    const head = gitOut(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+    relayJob(awaitJob(root, detachedJob(root, { kind: 'validation', key: sha(JSON.stringify(['validation', args, candidate, head])), phases: [id], candidate, head, args })), `riff ${args.join(' ')}`);
+    return;
+  }
+  withLock(root, () => validateLocked(root, readState(root), options, id));
+}
+
+function validateLocked(root, state, options, id) {
+  const phase = phaseById(state, id);
   activePhase(state, phase);
   if (options.expect_red !== undefined) { expectRed(root, state, phase, options); return; }
   const validation = validateCandidate(root, state, phase, options);
