@@ -103,6 +103,40 @@ console.log(JSON.stringify({ is_error: false, structured_output: JSON.parse(answ
   assert.match(text, /Cost: 12\.0000 USD of at most 10 USD, as reported by the reviewer CLI/);
 });
 
+test('a malformed answer and its retry are two calls, each capped by the spending left in the ledger', (t) => {
+  // Stand-in for the reviewer CLI: its first review answer is malformed, every later one valid; each reports 4 USD.
+  const runWith = (maxCalls) => {
+    const { root, record } = launchFolder(t);
+    writeFileSync(path.join(root, '.riff-data', 'config.json'), JSON.stringify({ reviewers: { roles: { functional: [{ via: 'claude', model: 'stand-in-model' }] } } }));
+    const bin = path.join(root, 'reviewer-cli');
+    const log = path.join(root, 'argv.log');
+    writeFileSync(bin, `#!${process.execPath}
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('0.0.0 (stand-in)'); process.exit(0); }
+const first = !existsSync(${JSON.stringify(log)});
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
+const answer = spawnSync(process.execPath, [${JSON.stringify(STAND_IN)}], { input: readFileSync(0), encoding: 'utf8' });
+console.log(JSON.stringify({ is_error: false, structured_output: first ? { malformed: true } : JSON.parse(answer.stdout), total_cost_usd: 4, modelUsage: {} }));
+`, { mode: 0o755 });
+    const result = calibrate(['--role', 'functional', '--max-calls', String(maxCalls), '--max-usd', '10', '--record', record], { cwd: root, env: { RIFF_REVIEW_CLAUDE_BIN: bin } });
+    assert.equal(result.status, 0, result.out);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+    return { caps: calls.map((args) => args[args.indexOf('--max-budget-usd') + 1]), text: readFileSync(record, 'utf8') };
+  };
+  // The retry of the first case gets the 6 USD left, not the 10 USD the case started with, and counts as a call.
+  const two = runWith(2);
+  assert.deepEqual(two.caps, ['10.0000', '6.0000']);
+  assert.match(two.text, /Calls: 2 of at most 2\./);
+  assert.match(two.text, /Stopped: call limit reached/);
+  assert.match(two.text, /\| high-\w+ \| HIGH \| [^|]+ \| found at planted level \|/);
+  // With one call allowed, the retry is refused instead of making a second call.
+  const one = runWith(1);
+  assert.deepEqual(one.caps, ['10.0000']);
+  assert.match(one.text, /Reason: call limit reached/);
+});
+
 test('a reviewer out of quota exits 0 and the record says the run did not happen and why', (t) => {
   const { root, record } = launchFolder(t, { '*': 'quota' });
   const result = calibrate(['--role', 'functional', '--max-calls', '7', '--max-usd', '10', '--record', record], { cwd: root });

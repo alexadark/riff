@@ -16,6 +16,7 @@ Severity bar for a dossier:
 - HIGH: a contradiction between documents, or a missing decision that forces an implementer to guess on the main path; a plan that would lose data or expose private data.
 - MEDIUM at most: a rare case (a narrow race, a multi-step failure sequence, an operator mistake) that the dossier can handle with an operating instruction for the team. Recommend the instruction instead of more machinery.
 - When the context says this is a scoped review of an evolution, judge the change and the existing behavior it touches. Unrelated pre-existing gaps are LOW, not blockers of this change.
+- A scoped review may list kept findings of the last recorded review. Confirm or drop each one, even in a part the change doesn't touch: report a confirmed one again with its phase marker and real level, and leave out one the dossier now settles. A kept finding left out is cleared.
 
 Phase of each finding:
 

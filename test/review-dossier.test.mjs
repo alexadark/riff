@@ -66,10 +66,22 @@ test('one command snapshots and reviews the dossier; a gap in the ninth phase is
   ok(root, 'discovery', 'check');
   assert.equal(kept(root, 'P-009')[0].original_severity, 'HIGH');
 
-  // A later review that no longer reports it clears it from the context.
+  // A scoped review of an edit to the second step lists the kept gap of the untouched ninth step;
+  // the reviewer confirms it, so it stays kept.
+  write(root, 'PROJECT.md', 'Fixture contract with a data model and a revised second step\n');
+  answer(root, [{ severity: 'HIGH', title: '[P-009] Ninth step contradicts the roadmap' }]);
+  const confirmed = review(root, '--type', 'discovery');
+  assert.match(lastPrompt(root), /Scoped review of an evolution/);
+  assert.match(lastPrompt(root), /Kept findings[^\n]*\n- HIGH: \[P-009\] Ninth step contradicts the roadmap/);
+  assert.equal(confirmed.status, 'pass');
+  assert.equal(record(root, confirmed.record).status, 0);
+  assert.deepEqual(kept(root, 'P-009').map((finding) => [finding.title, finding.original_severity]), [['[P-009] Ninth step contradicts the roadmap', 'HIGH']]);
+
+  // A scoped review that drops it clears it from the context.
   write(root, 'PROJECT.md', 'Fixture contract with a data model and the ninth step settled\n');
   answer(root, []);
   assert.equal(record(root, review(root, '--type', 'discovery').record).status, 0);
+  assert.match(lastPrompt(root), /Kept findings[^\n]*\n- HIGH: \[P-009\] /);
   assert.deepEqual(kept(root, 'P-009'), []);
 });
 

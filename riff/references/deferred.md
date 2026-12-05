@@ -17,6 +17,7 @@ A phase lists its deferred checks under `verify_later` in `ROADMAP.yaml`:
 - `check` is the check to run later, as a sentence or a command.
 - `needs` is `production`, `third-party` or `human`.
 - `blocks` is optional: the phases that must not start until the check passes. Name a phase here only when it really depends on the result. Every other phase goes on.
+- A phase named in `blocks` must depend on the declaring phase, directly or through other phases. The entry opens only when the declaring phase completes, so a phase without that dependency could start first. Such a `blocks` id is refused with the phase and the field at fault; add the declaring phase to its `depends_on`.
 
 A malformed item is refused with the phase and the field at fault, before the completion changes anything.
 
@@ -32,7 +33,7 @@ An entry is stored under the state key `deferred` as `{ id, phase, check, needs,
 
 A phase named in `blocks` of an open or failed entry isn't selectable. Every other ready phase is. Selection reads the field `deferredBlockedBy` that the queue writes on the blocked phase; the field disappears when no unresolved entry names the phase.
 
-Naming a blocked phase explicitly in `riff wave activate` isn't refused yet. Let selection choose.
+Naming a blocked phase explicitly in `riff wave activate` is refused too, with the entry that holds it back.
 
 ## Resolve an entry
 

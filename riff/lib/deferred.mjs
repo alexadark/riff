@@ -21,8 +21,11 @@ export const BLOCKED_FIELD = 'deferredBlockedBy';
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Validates the `verify_later` value of one phase. `knownIds` is a Set of the roadmap's phase ids, or null to
-// skip that check. Returns `{ check, needs, blocks }` items; throws naming the phase and the field at fault.
-export function validateVerifyLater(phaseId, value, knownIds = null) {
+// skip that check. `dependsOn` maps each phase id to its `depends_on` list, or is null to skip the dependency
+// check: the entry opens only when the source completes, so a blocked phase must depend on the source, directly or
+// through other phases, or it could start first. Returns `{ check, needs, blocks }` items; throws naming the
+// phase and the field at fault.
+export function validateVerifyLater(phaseId, value, knownIds = null, dependsOn = null) {
   if (value === undefined || value === null) return [];
   const refuse = (field, problem) => { throw new Error(`ROADMAP.yaml phase ${phaseId}: ${field} ${problem}`); };
   if (!Array.isArray(value)) refuse('verify_later', 'must be a list of { check, needs, blocks } items');
@@ -37,9 +40,24 @@ export function validateVerifyLater(phaseId, value, knownIds = null) {
     for (const id of blocks) {
       if (knownIds && !knownIds.has(id)) refuse(`${field}.blocks`, `names ${id}, which isn't a phase of ROADMAP.yaml`);
       if (id === phaseId) refuse(`${field}.blocks`, 'names the phase itself');
+      if (dependsOn && !dependsOnPhase(dependsOn, id, phaseId)) refuse(`${field}.blocks`, `names ${id}, which doesn't depend on ${phaseId} directly or through other phases; add ${phaseId} to the depends_on of ${id}`);
     }
     return { check: item.check.trim(), needs: item.needs, blocks: [...new Set(blocks)] };
   });
+}
+
+// Whether phase `id` reaches `source` through its `depends_on` lists.
+function dependsOnPhase(dependsOn, id, source) {
+  const seen = new Set();
+  const pending = [...(dependsOn.get(id) ?? [])];
+  while (pending.length) {
+    const next = pending.pop();
+    if (next === source) return true;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    pending.push(...(dependsOn.get(next) ?? []));
+  }
+  return false;
 }
 
 // The validated `verify_later` items of a phase, read from the raw phases of ROADMAP.yaml. A project without
@@ -54,7 +72,8 @@ export function verifyLaterItems(root, phaseId) {
     throw error;
   }
   const raw = roadmap.rawPhases.find((phase) => phase.id === phaseId);
-  return validateVerifyLater(phaseId, raw?.verify_later, new Set(roadmap.rawPhases.map((phase) => phase.id)));
+  const dependsOn = new Map(roadmap.rawPhases.map((phase) => [phase.id, Array.isArray(phase.depends_on) ? phase.depends_on : []]));
+  return validateVerifyLater(phaseId, raw?.verify_later, new Set(dependsOn.keys()), dependsOn);
 }
 
 export const deferredEntries = (state) => (Array.isArray(state.deferred) ? state.deferred : []);

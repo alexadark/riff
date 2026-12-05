@@ -27,7 +27,7 @@ const USAGE = `Usage: node test/calibration/run.mjs --dry
        node test/calibration/run.mjs --role functional --max-calls N --max-usd USD [--record FILE]
   --dry          plays every case with a stand-in reviewer, without a model call; writes nothing
   --role TYPE    the review type whose reviewer list the project configuration gives (functional)
-  --max-calls N  at most N reviewer calls, one per case
+  --max-calls N  at most N reviewer calls, one per case and one more for each malformed answer
   --max-usd USD  spending limit of the run, checked before each call
   --record FILE  file the dated record is appended to (default docs/calibration.md)
 A real run reads the reviewer list of the project it is launched in and calls only its first profile.`;
@@ -144,10 +144,14 @@ function readCost(file) {
   return amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null;
 }
 
+const countCalls = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);
+
 export function calibrate(options, { cwd = process.cwd(), log = console.log } = {}) {
   const cases = loadCases();
   const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-calibration-')));
   const ledger = path.join(scratch, 'cost.txt');
+  const callLedger = path.join(scratch, 'calls.txt');
+  let probed = false;
   try {
     const home = makeHome(scratch);
     const gitEnv = commandEnv(scratch, home.home);
@@ -168,7 +172,9 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
         const shim = path.join(scratch, 'reviewer-cost-probe');
         writeFileSync(shim, `#!/bin/sh\nexec '${process.execPath}' '${path.join(HERE, 'cost-probe.mjs')}' "$@"\n`);
         chmodSync(shim, 0o755);
-        Object.assign(env, { CALIBRATION_REVIEWER_BIN: process.env.RIFF_REVIEW_CLAUDE_BIN || 'claude', RIFF_REVIEW_CLAUDE_BIN: shim, CALIBRATION_COST_FILE: ledger });
+        Object.assign(env, { CALIBRATION_REVIEWER_BIN: process.env.RIFF_REVIEW_CLAUDE_BIN || 'claude', RIFF_REVIEW_CLAUDE_BIN: shim, CALIBRATION_COST_FILE: ledger,
+          CALIBRATION_CALL_FILE: callLedger, CALIBRATION_MAX_USD: String(options.maxUsd), CALIBRATION_MAX_CALLS: String(options.maxCalls) });
+        probed = true;
       }
     }
     log(`Reviewer profile: ${chosen.label}, from ${chosen.source}${options.dry ? '' : `; at most ${options.maxCalls} calls and ${options.maxUsd} USD`}`);
@@ -184,7 +190,6 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
       if (result.stopped) { row.result = `not reviewed: ${result.stopped.replace(/^the reviewer could not run: /, '')}`; continue; }
       const { project, base } = prepareCase(entry, scratch, gitEnv);
       const prompt = casePrompt(entry, project, base);
-      if (!options.dry) env.CALIBRATION_CALL_CAP_USD = (options.maxUsd - (result.costUsd ?? 0)).toFixed(4);
       result.calls += 1;
       try {
         const { verdict, reviewer } = runReviewChain({ type: options.role, prompt, root: project, config, env });
@@ -199,6 +204,8 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
         if (STOPPING.test(reason)) result.stopped = `the reviewer could not run: ${reason}`;
       } finally {
         expectCriteria(null);
+        // The probe counts every invocation, the retry of a malformed answer included.
+        if (probed) result.calls = countCalls(callLedger);
       }
     }
     result.costUsd = readCost(ledger);

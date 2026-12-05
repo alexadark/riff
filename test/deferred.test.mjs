@@ -42,6 +42,12 @@ test('verify_later items are validated with the phase and field at fault, and bl
     [[{ check: 'x', needs: 'human', owner: 'me' }], /phase a: verify_later\[0\]\.owner isn't a field of a verify_later item/],
   ]) assert.throws(() => validateVerifyLater('a', value, known), message);
 
+  // A blocked phase must depend on the source, directly or through other phases, or it could start before the entry opens.
+  const dependsOn = new Map([['a', []], ['b', ['a']], ['c', ['b']], ['d', []]]);
+  assert.deepEqual(validateVerifyLater('a', [{ check: 'x', needs: 'human', blocks: ['b', 'c'] }], new Set(dependsOn.keys()), dependsOn)[0].blocks, ['b', 'c']);
+  assert.throws(() => validateVerifyLater('a', [{ check: 'x', needs: 'human', blocks: ['c', 'd'] }], new Set(dependsOn.keys()), dependsOn),
+    /phase a: verify_later\[0\]\.blocks names d, which doesn't depend on a directly or through other phases; add a to the depends_on of d/);
+
   // This repository's own roadmap carries one item for P-026; a build instruction relies on it.
   assert.deepEqual(verifyLaterItems(REPOSITORY, 'P-026').map((item) => item.needs), ['third-party']);
 

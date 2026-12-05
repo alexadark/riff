@@ -95,6 +95,10 @@ export function adjustDossierVerdict(verdict, ids, ready) {
 // The findings of the most recent recorded dossier review that concern one phase. A later recorded review that
 // no longer reports them replaces them. Read from the `discovery_review` events, which outlive a new snapshot.
 export function keptDossierFindings(root, phaseId) {
+  return lastRecordedFindings(root).filter((finding) => finding.phase === phaseId);
+}
+
+function lastRecordedFindings(root) {
   let evidence = null;
   try {
     const lines = readFileSync(pathsFor(root).events, 'utf8').split('\n').filter(Boolean).reverse();
@@ -104,7 +108,16 @@ export function keptDossierFindings(root, phaseId) {
   } catch { /* no events yet */ }
   if (!evidenceValid(root, evidence)) return [];
   const artifact = readJson(localPath(root, evidence.path), false);
-  return (artifact?.findings ?? []).filter((finding) => finding.phase === phaseId);
+  return artifact?.findings ?? [];
+}
+
+// A scoped review doesn't re-read untouched phases, so it would silently drop their kept findings: list them,
+// at their original level, for the reviewer to confirm or drop. A full review re-reads everything.
+function keptFindingsContext(root) {
+  const kept = lastRecordedFindings(root).filter((finding) => finding.phase);
+  if (!kept.length) return '';
+  const list = kept.map((finding) => `- ${finding.original_severity ?? finding.severity}: ${finding.title}`).join('\n');
+  return `\n\nKept findings of the last recorded dossier review (confirm or drop each one, even in parts the change doesn't touch: report a confirmed one again with its phase marker and real level, leave out one the dossier now settles):\n${list}`;
 }
 
 // The dossier as a whole, or the change since the last accepted dossier for an evolution.
@@ -114,8 +127,9 @@ export function discoveryTarget(root, state, options) {
   if ((state.discovery.failedRounds ?? 0) >= DISCOVERY_ROUND_LIMIT) throw new Error(`${DISCOVERY_ROUND_LIMIT} dossier review rounds failed; record the unresolved findings as a blocker instead of another round`);
   // An evolution is judged as a change: the diff since the last accepted dossier, not the whole dossier again.
   const since = options.since ?? state.discovery.lastPassCommit ?? null;
+  const kept = since ? keptFindingsContext(root) : '';
   const scope = since
-    ? `Scoped review of an evolution. Judge the change below and its effect on the existing behavior it touches. Read unchanged dossier files only to check consistency with this change; don't re-review parts the change doesn't touch.\n\nDossier change since ${since}:\n\n${reviewDiff(root, ['diff', since, '--', ...snapshot.files])}${untrackedDossier(root, snapshot.files)}\n\nOther dossier files (for consistency checks):\n${snapshot.files.map((file) => `- ${file}`).join('\n')}`
+    ? `Scoped review of an evolution. Judge the change below and its effect on the existing behavior it touches. Read unchanged dossier files only to check consistency with this change; don't re-review parts the change doesn't touch${kept ? ', except the kept findings listed below' : ''}.\n\nDossier change since ${since}:\n\n${reviewDiff(root, ['diff', since, '--', ...snapshot.files])}${untrackedDossier(root, snapshot.files)}\n\nOther dossier files (for consistency checks):\n${snapshot.files.map((file) => `- ${file}`).join('\n')}${kept}`
     : `Dossier files (read all of them):\n${snapshot.files.map((file) => `- ${file}`).join('\n')}`;
   const readiness = phasesReadyNext(root, state);
   const ready = readiness ? new Set(readiness.ready.map((phase) => phase.id)) : null;
