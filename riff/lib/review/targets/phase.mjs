@@ -6,12 +6,12 @@ import { baseline } from '../../core/git.mjs';
 import { stateDirFor } from '../../core/paths.mjs';
 import { activePhase, phaseById } from '../../core/state.mjs';
 import { observationList } from '../../dashboard.mjs';
-import { requireValidation } from '../../gates.mjs';
+import { requireValidation, storedReviewValid } from '../../gates.mjs';
 import { describeResult } from '../../guardrails.mjs';
 import { localPath } from '../../safety.mjs';
 import { expectCriteria } from '../output.mjs';
 import { reviewDiff, reviewPhaseContext } from '../prompt.mjs';
-import { convergenceContext, failedRounds, reviewLimits, roundCapMessage } from '../rounds.mjs';
+import { changedLines, convergenceContext, deltaBase, failedRounds, reviewLimits, roundCapMessage } from '../rounds.mjs';
 
 function decisionsContext(phase) {
   if (!phase.decisions?.length) return '';
@@ -79,6 +79,16 @@ function validationContext(root, phase, validation) {
   return lines.filter(Boolean).join('\n');
 }
 
+// After a recorded passing review of this phase and type, a change of at most `deltaMaxLines` lines (within
+// the phase's paths in a batch) is reviewed as a delta: the contract plus the diff from the passing tree.
+function deltaFor(root, phase, type, candidate, previous, limits, pathspec) {
+  if (!storedReviewValid(root, previous, type, previous?.candidate)) return null;
+  const base = deltaBase(phase, type, candidate, previous, readJsonQuietly(root, previous.evidence.path));
+  if (!base) return null;
+  const lines = changedLines(root, base, candidate, pathspec);
+  return lines !== null && lines <= limits.deltaMaxLines ? { base_tree: base, tree: candidate, changed_lines: lines } : null;
+}
+
 // An active phase: its frozen contract, decisions, validation receipt and the staged diff since its start.
 export function phaseTarget(root, state, type, requested, candidate) {
   const phase = phaseById(state, requested);
@@ -99,5 +109,9 @@ export function phaseTarget(root, state, type, requested, candidate) {
   // A functional answer must judge each line frozen in the state at activation, not the current roadmap text.
   const functional = type === 'functional';
   expectCriteria(functional ? phase.done_when ?? [] : null);
-  return { candidate, phase: phase.id, context: `${reviewPhaseContext(phase, { numbered: functional })}\nThese done_when and verify items are the contract frozen when the phase was activated. Judge against them; if ROADMAP.yaml words a criterion differently, only a recorded decision below justifies the change.${decisionsContext(phase)}${deferredText}${validationContext(root, phase, validation)}${convergenceContext(root, phase, type, candidate, limits)}${batchText}\n\nStaged candidate against the phase start (${phase.baseCommit ?? 'baseline'}).\n\n${reviewDiff(root, ['diff', '--cached', phase.baseCommit ?? baseline(root)], pathspec)}` };
+  const delta = deltaFor(root, phase, type, candidate, previous, limits, pathspec);
+  const changeText = delta
+    ? `\n\nThis is a delta review. The tree ${delta.base_tree} already passed a ${type} review of this phase against the same contract; the diff below (${delta.changed_lines} changed lines${scoped ? ' in this phase\'s owned paths' : ''}) is everything that changed since. Judge whether this change keeps every criterion met and introduces no defect. Read any file of the repository when the change depends on code outside the diff, and answer every criterion, not only those the diff touches.\n\nChange since the passing tree:\n\n${reviewDiff(root, ['diff', delta.base_tree, candidate], pathspec)}`
+    : `\n\nStaged candidate against the phase start (${phase.baseCommit ?? 'baseline'}).\n\n${reviewDiff(root, ['diff', '--cached', phase.baseCommit ?? baseline(root)], pathspec)}`;
+  return { candidate, phase: phase.id, ...(delta ? { artifact: { delta } } : {}), context: `${reviewPhaseContext(phase, { numbered: functional })}\nThese done_when and verify items are the contract frozen when the phase was activated. Judge against them; if ROADMAP.yaml words a criterion differently, only a recorded decision below justifies the change.${decisionsContext(phase)}${deferredText}${validationContext(root, phase, validation)}${convergenceContext(root, phase, type, candidate, limits)}${batchText}${changeText}` };
 }

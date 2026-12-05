@@ -1,6 +1,7 @@
 import { deliveryPolicy, deliverySummary } from '../commands/delivery.mjs';
 import { event } from '../core/events.mjs';
 import { frameworkDirFor, pathsFor, readJson, stateDirFor } from '../core/paths.mjs';
+import { permissionSummary, runContractContext } from '../run-contract.mjs';
 
 export function main(root, payload) {
   const config = readJson(pathsFor(root).config, false);
@@ -10,6 +11,8 @@ export function main(root, payload) {
   const context = [`RIFF conversation language: ${config?.language ?? 'en'}; artifact language: ${config?.artifactLanguage ?? 'en'}.`, `Project scope: ${config?.project?.scope ?? 'production'}. Preferences: explanation=${config?.preferences?.explanation ?? 'simple'}, autonomy=${config?.preferences?.autonomy ?? 'loop'}.`, `Use PROJECT.md and ROADMAP.yaml as shared product sources; use ${stateDirFor(root)}/state.json through the RIFF CLI only.`];
   context.push(`For implementation or review, read project taste.md when present and ${frameworkDirFor(root)}/references/taste.md; load only relevant topic and stack rules. For frontend work, read ${frameworkDirFor(root)}/references/taste/frontend.md, apply the relevant design skills and verify the rendered result in the browser. Use the learn-stack skill for reusable stack-convention gaps.`);
   if (config) context.push(`Delivery policy (riff delivery): ${deliverySummary(deliveryPolicy(root, config))}. The owner's instructions and explicit limits for a change override it.`);
+  const contract = runContractContext(root);
+  if (contract) context.push(contract.error ? `Run contract: ${contract.error}; nothing is granted until it is fixed.` : `Run contract permissions (${contract.file}): ${permissionSummary(contract.permissions)}; a destructive operation is never granted in advance.`);
   if ((config?.preferences?.autonomy ?? 'loop') === 'loop') context.push('Loop autonomy governs waves: make conservative product and technical decisions, follow ready dependencies automatically, and do not request human decisions. Stop only for missing credentials or external access, impossible third-party verification, an unidentifiable destructive target, or failed RIFF validation. Product definition still asks the user: the start and evolve skills interview them, and add-phase asks when its outcome is unclear.');
   else context.push('Guided autonomy: preserve confirmation at product decision boundaries and between phases.');
   if (active) {

@@ -1,0 +1,129 @@
+Period: the whole log
+
+Project old-log
+  Whole period (no run events in the selected period: it counts as one run)
+    Stops that needed a human: 2
+      human gesture or permission: 0
+      missing credentials or access: 1
+      production or third-party check: 0
+      failed validation or review: 0
+      destructive target not identified: 0
+      other: 1
+    Waiting time after stops: 2h 30m 0s
+    Reviews: unknown
+    Reviews repeated after a pass: unknown
+    Dossier reviews: unknown for unknown dossier versions
+    Phases completed: 2, without a failed validation or review: 1
+    Final report: unknown
+
+Project two-runs
+  Run R-0001 (bounded by run events)
+    Stops that needed a human: 2
+      human gesture or permission: 1
+      missing credentials or access: 0
+      production or third-party check: 0
+      failed validation or review: 1
+      destructive target not identified: 0
+      other: 0
+    Waiting time after stops: 40m 0s
+    Reviews (reviewer, type: count, median, longest, failed):
+      stand-in:model-a, functional: 2, median 3m 0s, longest 4m 0s, failed 0
+      stand-in:model-b, security: 2, median 8m 0s, longest 10m 0s, failed 1
+    Reviews repeated after a pass: 1
+    Dossier reviews: 0 for 0 dossier versions
+    Phases completed: 2, without a failed validation or review: 1
+    Final report: yes
+  Run R-0002 (bounded by run events)
+    Stops that needed a human: 2
+      human gesture or permission: 0
+      missing credentials or access: 0
+      production or third-party check: 1
+      failed validation or review: 0
+      destructive target not identified: 1
+      other: 0
+    Waiting time after stops: 1h 0m 0s
+    Reviews (reviewer, type: count, median, longest, failed):
+      stand-in:model-a, functional: 1, median unknown, longest unknown, failed 0
+      unknown reviewer, functional: 1, median unknown, longest unknown, failed 1
+      unknown reviewer, security: 1, median 20m 0s, longest 20m 0s, failed 1
+    Reviews repeated after a pass: 0
+    Dossier reviews: 0 for 0 dossier versions
+    Phases completed: 1, without a failed validation or review: 1
+    Final report: no
+  Outside any run (events between runs, counted as one period)
+    Stops that needed a human: 0
+      human gesture or permission: 0
+      missing credentials or access: 0
+      production or third-party check: 0
+      failed validation or review: 0
+      destructive target not identified: 0
+      other: 0
+    Waiting time after stops: 0s
+    Reviews (reviewer, type: count, median, longest, failed):
+      stand-in:model-a, discovery: 2, median 4m 0s, longest 5m 0s, failed 1
+    Reviews repeated after a pass: 0
+    Dossier reviews: 2 for 2 dossier versions
+    Phases completed: 0, without a failed validation or review: 0
+    Final report: unknown
+
+Project open-run
+  Run R-0001 (bounded by run events, still open)
+    Stops that needed a human: 1
+      human gesture or permission: 1
+      missing credentials or access: 0
+      production or third-party check: 0
+      failed validation or review: 0
+      destructive target not identified: 0
+      other: 0
+    Waiting time after stops: unknown
+    Reviews: none
+    Reviews repeated after a pass: 0
+    Dossier reviews: 0 for 0 dossier versions
+    Phases completed: 0, without a failed validation or review: 0
+    Final report: unknown
+
+Project mixed-log
+  Run R-0001 (bounded by run events)
+    Stops that needed a human: 0
+      human gesture or permission: 0
+      missing credentials or access: 0
+      production or third-party check: 0
+      failed validation or review: 0
+      destructive target not identified: 0
+      other: 0
+    Waiting time after stops: 0s
+    Reviews (reviewer, type: count, median, longest, failed):
+      stand-in:model-a, functional: 1, median unknown, longest unknown, failed 0
+    Reviews repeated after a pass: 0
+    Dossier reviews: 0 for 0 dossier versions
+    Phases completed: 1, without a failed validation or review: 1
+    Final report: yes
+  Outside any run (events between runs, counted as one period)
+    Stops that needed a human: 0
+      human gesture or permission: 0
+      missing credentials or access: 0
+      production or third-party check: 0
+      failed validation or review: 0
+      destructive target not identified: 0
+      other: 0
+    Waiting time after stops: 0s
+    Reviews: unknown
+    Reviews repeated after a pass: unknown
+    Dossier reviews: unknown for unknown dossier versions
+    Phases completed: 1, without a failed validation or review: 1
+    Final report: unknown
+
+Total (4 projects, 7 runs)
+  Stops that needed a human: 7
+    human gesture or permission: 2
+    missing credentials or access: 1
+    production or third-party check: 1
+    failed validation or review: 1
+    destructive target not identified: 1
+    other: 1
+  Waiting time after stops: unknown
+  Reviews: unknown
+  Reviews repeated after a pass: unknown
+  Dossier reviews: unknown for unknown dossier versions
+  Phases completed: 7, without a failed validation or review: 5
+  Runs without a final report: unknown

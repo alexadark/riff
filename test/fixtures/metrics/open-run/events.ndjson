@@ -1,0 +1,4 @@
+{"at":"2026-11-20T09:00:00.000Z","type":"run_started","id":"R-0001","driver":null}
+{"at":"2026-11-20T09:00:05.000Z","type":"phase_active","phase":"P-001","kind":null,"reason":null}
+{"at":"2026-11-20T09:30:00.000Z","type":"phase_awaiting_human","phase":"P-001","kind":"human-gesture","reason":"Sign in to the hosting dashboard"}
+{"at":"2026-11-20T09:31:00.000Z","type":"hook_stop","action_required":true}

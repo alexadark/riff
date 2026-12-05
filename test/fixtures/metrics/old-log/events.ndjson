@@ -1,0 +1,14 @@
+{"at":"2026-11-02T09:00:00.000Z","type":"init","version":"0.4.0"}
+{"at":"2026-11-02T09:05:00.000Z","type":"phase_active","phase":"P-001","kind":null,"reason":null}
+{"at":"2026-11-02T09:30:00.000Z","type":"validation","phase":"P-001","status":"pass"}
+{"at":"2026-11-02T09:40:00.000Z","type":"functional_review","phase":"P-001","status":"pass","severity":"LOW"}
+{"at":"2026-11-02T09:45:00.000Z","type":"phase_completed","phase":"P-001","commit":"aaaa111"}
+{"at":"2026-11-02T10:00:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":null}
+{"at":"2026-11-02T10:20:00.000Z","type":"phase_awaiting_human","phase":"P-002","kind":"credentials-or-access","reason":"A service key is missing"}
+{"at":"2026-11-02T10:21:00.000Z","type":"hook_stop","action_required":true}
+{"at":"2026-11-02T12:20:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":"Key provided"}
+{"at":"2026-11-02T12:40:00.000Z","type":"validation","phase":"P-002","status":"fail"}
+{"at":"2026-11-02T12:45:00.000Z","type":"phase_parked","phase":"P-002","kind":null,"reason":"Waiting for an answer"}
+{"at":"2026-11-02T13:15:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":"Answer given"}
+{"at":"2026-11-02T13:30:00.000Z","type":"validation","phase":"P-002","status":"pass"}
+{"at":"2026-11-02T13:50:00.000Z","type":"phase_completed","phase":"P-002","commit":"bbbb222"}

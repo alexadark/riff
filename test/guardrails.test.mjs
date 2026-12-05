@@ -182,6 +182,58 @@ test('a guardrail already red when recorded fails only on a new finding and keep
   assert.equal(replay(`${many}\nsrc/z.js:1:1 error brand-new`, baseline(many)).status, 'fail');
 });
 
+test('a phase command equal to a guardrail already red keeps that guardrail\'s known findings', () => {
+  const root = fixture({ src: { 'src/old.mjs': 'var legacy = 1;\nexport { legacy };\n', 'src/app.mjs': 'export const app = 1;\n' } });
+  ok(root, 'guardrails', 'record');
+  git(root, 'add', 'guardrails.json');
+  git(root, 'commit', '-qm', 'Record guardrails', '--no-verify');
+  ok(root, 'wave', 'activate', 'a');
+  const LINT_RUN = [...VALIDATE.slice(0, 4), '--command', '["npm","run","lint"]', '--paths', '["src"]'];
+  write(root, 'src/app.mjs', 'export const app = 2;\n');
+  git(root, 'add', 'src');
+  ok(root, ...LINT_RUN);
+  const known = state(root).phases[0].validation;
+  assert.equal(known.status, 'pass');
+  assert.equal(byName(known).lint.status, 'known');
+  assert.match(byName(known).lint.knownFindings.join('\n'), /old\.mjs/);
+  write(root, 'src/app.mjs', 'var app = 2;\nexport { app };\n');
+  git(root, 'add', 'src');
+  riff(root, ...LINT_RUN);
+  const fresh = state(root).phases[0].validation;
+  assert.equal(fresh.status, 'fail');
+  assert.match(byName(fresh).lint.newFindings.join('\n'), /app\.mjs/);
+  // A guardrail entry added by the candidate gives no tolerance: the phase command still fails on the old finding.
+  write(root, 'src/app.mjs', 'export const app = 3;\n');
+  const list = recorded(root);
+  const lint = list.guardrails.find((entry) => entry.name === 'lint');
+  write(root, 'guardrails.json', { ...list, guardrails: [...list.guardrails, { ...lint, name: 'lint-direct', command: ['node', 'tools/lint.mjs'] }] });
+  git(root, 'add', 'src', 'guardrails.json');
+  riff(root, ...VALIDATE.slice(0, 4), '--command', '["node","tools/lint.mjs"]', '--paths', '["src","guardrails.json"]');
+  const added = state(root).phases[0].validation;
+  assert.equal(added.status, 'fail');
+});
+
+test('a guardrail red when recorded without a readable finding is recorded as unreadable and never passes red', () => {
+  const root = fixture({ scripts: {} });
+  write(root, 'tools/quiet.mjs', 'process.exit(1);\n');
+  write(root, 'list.json', { guardrails: [{ name: 'quiet', command: ['node', 'tools/quiet.mjs'] }] });
+  assert.match(ok(root, 'guardrails', 'record', '--file', 'list.json'), /quiet.*unreadable/);
+  assert.equal(recorded(root).guardrails[0].baseline.status, 'unreadable');
+  assert.match(riff(root, 'doctor').text, /unreadable.*quiet/);
+  git(root, 'add', '-A');
+  git(root, 'commit', '-qm', 'Guardrails', '--no-verify');
+  ok(root, 'wave', 'activate', 'a');
+  write(root, 'src/app.mjs', 'export const app = 2;\n');
+  git(root, 'add', 'src');
+  riff(root, ...VALIDATE);
+  const quiet = byName(state(root).phases[0].validation).quiet;
+  assert.equal(quiet.status, 'fail');
+  assert.match(quiet.summary, /unreadable|no readable finding/);
+  // An entry recorded before this rule, red with no finding, is read the same way.
+  const legacy = runGuardrail(root, { name: 'quiet', command: ['node', 'tools/quiet.mjs'], baseline: { status: 'red', exitCode: 1, findings: [] } }, 20);
+  assert.equal(legacy.status, 'fail');
+});
+
 test('a missing tool, a time limit and an interactive command each have their own result', () => {
   const root = fixture({ scripts: {} });
   write(root, 'tools/ask.mjs', "process.stdout.write('Overwrite the snapshot? (y/n) ');\nsetInterval(() => {}, 1000);\n");

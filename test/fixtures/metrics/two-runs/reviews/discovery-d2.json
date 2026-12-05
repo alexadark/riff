@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "candidate": "d2",
+  "type": "discovery",
+  "status": "pass",
+  "reviewer": { "id": "stand-in:model-a@high" },
+  "reviewedBy": "riff review run",
+  "runAt": "2026-11-10T08:10:00.000Z"
+}

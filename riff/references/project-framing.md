@@ -43,6 +43,10 @@ Include the applicable security, privacy, accessibility, performance, observabil
 
 `ROADMAP.yaml` remains the canonical phase list. Each vertical phase keeps its existing stable identifier or receives a stable ID such as `P-###` when it is new, plus a demonstrable user outcome, a justified `P0` to `P3` priority, dependencies, blocking edges, risks, and mappings to the stories and criteria it advances. Keep phase descriptions at outcome and contract level. Do not invent exact files, exhaustive future tests, or implementation detail unsupported by current evidence. The roadmap must cover the committed version; future versions remain indicative and clearly separated.
 
+Write each `verify` line as a command the project can run from its root, such as `node --test test/export.test.mjs` or `npm run test:export`, that fails today and passes once the phase is done. Name the proving test the phase will add rather than the whole suite, so the line can be seen failing before the work. Keep a pipeline or anything else that needs a shell in a script of the project and name the script. Write a check that no command can make, such as a review by another agent or a look at a screen, as a plain sentence; it stays with the agent. See [verify lines](verify.md).
+
+When a phase is built, its proving test is written first and run to see it fail, before the code that makes it pass.
+
 ## Before implementation
 
 Complete the whole committed-version dossier before any implementation wave. A UI product needs its actual design reference and tokens; a recorded but unresolved external-design dependency keeps the dossier incomplete. Bounded isolated risk probes may inform a decision, but are not product implementation. An independent reviewer reviews the full dossier, not a subset. Apply corrections automatically, refresh the candidate manifest, and obtain a review tied to the new digest. Evidence records what was attested or observed; it does not prove the underlying product claims.

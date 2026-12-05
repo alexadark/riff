@@ -1,0 +1,12 @@
+{"at":"2026-11-20T09:00:00.000Z","type":"phase_active","phase":"P-001","kind":null,"reason":null}
+{"at":"2026-11-20T09:30:00.000Z","type":"validation","phase":"P-001","status":"pass"}
+{"at":"2026-11-20T09:40:00.000Z","type":"functional_review","phase":"P-001","status":"pass","severity":"LOW","candidate":"o1"}
+{"at":"2026-11-20T09:45:00.000Z","type":"phase_completed","phase":"P-001","commit":"dddd444"}
+{"at":"2026-11-21T09:00:00.000Z","type":"run_started","id":"R-0001","driver":null}
+{"at":"2026-11-21T09:00:01.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":null}
+{"at":"2026-11-21T09:20:00.000Z","type":"validation","phase":"P-002","status":"pass"}
+{"at":"2026-11-21T09:30:00.000Z","type":"review_run","reviewType":"functional","phase":"P-002","candidate":"c5","status":"pass","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/functional-p002-missing.json"}
+{"at":"2026-11-21T09:30:01.000Z","type":"functional_review","phase":"P-002","status":"pass","severity":"LOW","candidate":"c5"}
+{"at":"2026-11-21T09:40:00.000Z","type":"phase_completed","phase":"P-002","commit":"eeee555"}
+{"at":"2026-11-21T09:50:00.000Z","type":"final_report","id":"R-0001"}
+{"at":"2026-11-21T09:51:00.000Z","type":"run_finished","id":"R-0001"}

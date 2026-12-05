@@ -3,6 +3,7 @@ import { event } from '../core/events.mjs';
 import { gitRoot, localGitConfig } from '../core/git.mjs';
 import { withLock } from '../core/lock.mjs';
 import { pathsFor, readJson, STATE_DIR, writeJson } from '../core/paths.mjs';
+import { contractPermissions, RUN_CONTRACT_FILE } from '../run-contract.mjs';
 import { localPath } from '../safety.mjs';
 
 export const usage = [
@@ -12,7 +13,9 @@ export const usage = [
 export const DELIVERY_LEVELS = ['standing', 'ask', 'none'];
 export const DELIVERY_DEFAULTS = { merge: 'standing', deploy: 'ask' };
 
-// The project's merge and deployment policy. Push follows the same Git settings as worktree-finish.
+// The project's merge and deployment policy. Push follows the same Git settings as worktree-finish. When the
+// project has a run contract, it is the only source for deployment permissions: the deploy level follows its
+// production_deploy key and the stored delivery.deploy setting is ignored. An invalid contract grants nothing.
 export function deliveryPolicy(root, config = readJson(pathsFor(root).config, false) ?? {}) {
   const stored = config?.delivery ?? {};
   const level = (key) => DELIVERY_LEVELS.includes(stored[key])
@@ -24,7 +27,12 @@ export function deliveryPolicy(root, config = readJson(pathsFor(root).config, fa
   const push = pushOff
     ? { value: false, source: 'git config finish.push' }
     : { value: true, ...(pushTo ? { to: pushTo } : {}), source: pushSetting !== null || pushTo ? 'git config finish.push/finish.pushTo' : 'default' };
-  return { merge: level('merge'), deploy: level('deploy'), push };
+  const contract = contractPermissions(root);
+  if (!contract) return { merge: level('merge'), deploy: level('deploy'), push };
+  const from = (key) => contract.error ? `${RUN_CONTRACT_FILE} is invalid: ${contract.error}` : `${RUN_CONTRACT_FILE} permissions.${key}`;
+  const deploy = { value: contract.permissions.production_deploy ? 'standing' : 'none', source: from('production_deploy'), ...(stored.deploy !== undefined ? { ignored: `${STATE_DIR}/config.json delivery.deploy` } : {}) };
+  const permissions = Object.fromEntries(Object.entries(contract.permissions).map(([key, value]) => [key, { value, source: from(key) }]));
+  return { merge: level('merge'), deploy, push, permissions };
 }
 
 export function deliverySummary(policy) {
@@ -39,6 +47,7 @@ function cmdDelivery(tokens) {
     if (options[key] !== undefined && !DELIVERY_LEVELS.includes(options[key])) throw new Error(`--${key} must be standing, ask or none`);
   }
   if (options.merge === undefined && options.deploy === undefined) { print(deliveryPolicy(root)); return; }
+  if (options.deploy !== undefined && contractPermissions(root)) throw new Error(`deployment permissions come from the run contract ${RUN_CONTRACT_FILE}; change them there, not with --deploy`);
   withLock(root, () => {
     const file = pathsFor(root).config;
     const config = readJson(file, false);

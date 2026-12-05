@@ -7,7 +7,7 @@ import { event } from '../core/events.mjs';
 import { baseline, candidateTree } from '../core/git.mjs';
 import { pathsFor } from '../core/paths.mjs';
 import { activePhases, readState } from '../core/state.mjs';
-import { requireValidation } from '../gates.mjs';
+import { evidenceTreeFor, requireValidation } from '../gates.mjs';
 import { requireLessons } from '../lessons.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
 
@@ -52,22 +52,26 @@ function preCommit(root) {
   const actives = activePhases(state);
   if (!actives.length) return 0;
   const candidate = candidateTree(root);
+  const planning = {};
   for (const active of actives) {
     const label = actives.length > 1 ? ` (phase ${active.id})` : '';
-    try { requireValidation(root, active, candidate); }
+    // A staged tree that differs from the validated and reviewed tree only in planning documents keeps that evidence.
+    const { tree, files } = evidenceTreeFor(root, state, active, candidate);
+    if (files.length) planning[active.id] = files;
+    try { requireValidation(root, active, tree); }
     catch (error) { process.stderr.write(`RIFF pre-commit blocked${label}: ${error.message}\n`); return 1; }
     const functional = receiptFor(root, active, 'functional');
     const security = receiptFor(root, active, 'security');
-    if (!functional || functional.status !== 'pass' || functional.candidate !== candidate || !evidenceValid(root, functional.evidence)) {
+    if (!functional || functional.status !== 'pass' || functional.candidate !== tree || !evidenceValid(root, functional.evidence)) {
       process.stderr.write(`RIFF pre-commit blocked${label}: the active wave needs a fresh passing functional review receipt for this exact staged tree.\n`);
       return 1;
     }
-    if (active.sensitive && (!security || security.status !== 'pass' || security.candidate !== candidate || !evidenceValid(root, security.evidence))) {
+    if (active.sensitive && (!security || security.status !== 'pass' || security.candidate !== tree || !evidenceValid(root, security.evidence))) {
       process.stderr.write(`RIFF pre-commit blocked${label}: this sensitive wave needs a fresh passing security receipt for this exact staged tree.\n`);
       return 1;
     }
   }
-  event(root, 'git_pre_commit', { phase: actives.map((phase) => phase.id).join(','), candidate });
+  event(root, 'git_pre_commit', { phase: actives.map((phase) => phase.id).join(','), candidate, ...(Object.keys(planning).length ? { planningOnly: planning } : {}) });
   return 0;
 }
 

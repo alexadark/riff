@@ -1,0 +1,33 @@
+{"at":"2026-11-10T08:00:00.000Z","type":"discovery_snapshot","digest":"d1"}
+{"at":"2026-11-10T08:04:00.000Z","type":"review_run","reviewType":"discovery","phase":null,"candidate":"d1","status":"fail","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/discovery-d1.json"}
+{"at":"2026-11-10T08:08:00.000Z","type":"discovery_snapshot","digest":"d2"}
+{"at":"2026-11-10T08:15:00.000Z","type":"review_run","reviewType":"discovery","phase":null,"candidate":"d2","status":"pass","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/discovery-d2.json"}
+{"at":"2026-11-10T09:00:00.000Z","type":"run_started","id":"R-0001","driver":null}
+{"at":"2026-11-10T09:00:01.000Z","type":"phase_active","phase":"P-001","kind":null,"reason":null}
+{"at":"2026-11-10T09:20:00.000Z","type":"validation","phase":"P-001","status":"pass"}
+{"at":"2026-11-10T09:23:00.000Z","type":"review_run","reviewType":"functional","phase":"P-001","candidate":"c1","status":"pass","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/functional-p001-first.json"}
+{"at":"2026-11-10T09:30:00.000Z","type":"hook_post_tool","tool":"Edit","files":1}
+{"at":"2026-11-10T09:35:00.000Z","type":"review_run","reviewType":"functional","phase":"P-001","candidate":"c2","status":"pass","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/functional-p001-second.json"}
+{"at":"2026-11-10T09:40:00.000Z","type":"phase_completed","phase":"P-001","commit":"cccc333"}
+{"at":"2026-11-10T09:45:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":null}
+{"at":"2026-11-10T10:00:00.000Z","type":"phase_awaiting_human","phase":"P-002","kind":"permission","reason":"A preview deployment needs approval"}
+{"at":"2026-11-10T10:30:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":"Approved"}
+{"at":"2026-11-10T10:50:00.000Z","type":"review_run","reviewType":"security","phase":"P-002","candidate":"c3","status":"fail","reviewer":"stand-in:model-b","artifact":".riff-data/reviews/security-p002-first.json"}
+{"at":"2026-11-10T10:55:00.000Z","type":"phase_blocked","phase":"P-002","kind":"validation-failure","reason":"The security review failed"}
+{"at":"2026-11-10T11:05:00.000Z","type":"phase_active","phase":"P-002","kind":null,"reason":"Fix applied"}
+{"at":"2026-11-10T11:16:00.000Z","type":"review_run","reviewType":"security","phase":"P-002","candidate":"c4","status":"pass","reviewer":"stand-in:model-b","artifact":".riff-data/reviews/security-p002-second.json"}
+{"at":"2026-11-10T11:20:00.000Z","type":"phase_completed","phase":"P-002","commit":"dddd444"}
+{"at":"2026-11-10T11:30:00.000Z","type":"final_report","path":"reports/final.md"}
+{"at":"2026-11-10T11:31:00.000Z","type":"run_finished","id":"R-0001","counts":{},"skipped":{}}
+{"at":"2026-11-12T09:00:00.000Z","type":"run_started","id":"R-0002","driver":null}
+{"at":"2026-11-12T09:01:00.000Z","type":"phase_active","phase":"P-003","kind":null,"reason":null}
+{"at":"2026-11-12T09:30:00.000Z","type":"phase_blocked","phase":"P-003","kind":"third-party-verification","reason":"The payment provider must confirm the webhook"}
+{"at":"2026-11-12T09:40:00.000Z","type":"phase_awaiting_human","phase":"P-003","kind":"destructive-target","reason":"Which database table should be dropped"}
+{"at":"2026-11-12T09:50:00.000Z","type":"future_event","detail":"an event name this version doesn't know"}
+{"at":"2026-11-12T10:30:00.000Z","type":"phase_active","phase":"P-003","kind":null,"reason":"Answered"}
+this line is not JSON
+{"at":"2026-11-12T10:45:00.000Z","type":"review_run","reviewType":"functional","phase":"P-003","candidate":"c5","status":"pass","reviewer":"stand-in:model-a@high","artifact":".riff-data/reviews/functional-p003-missing.json"}
+{"at":"2026-11-12T11:00:00.000Z","type":"review_unavailable","reviewType":"functional","phase":"P-003","candidate":"c5","skipped":[]}
+{"at":"2026-11-12T11:05:00.000Z","type":"review_timeout","reviewType":"security","phase":"P-003","minutes":20}
+{"at":"2026-11-12T11:10:00.000Z","type":"phase_completed","phase":"P-003","commit":"eeee555"}
+{"at":"2026-11-12T11:20:00.000Z","type":"run_finished","id":"R-0002","counts":{},"skipped":{}}

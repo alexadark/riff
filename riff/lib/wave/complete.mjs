@@ -2,7 +2,7 @@ import { clip, now, optionRequired, run } from '../core/cli.mjs';
 import { evidenceValid, receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
-import { requireEnrolledCompletionGates, requireImprovementPass, requireValidation, reviewTypesFor } from '../gates.mjs';
+import { evidenceTreeFor, requireEnrolledCompletionGates, requireImprovementPass, requireValidation, reviewTypesFor } from '../gates.mjs';
 import { failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { sweepAfterCompletion } from '../worktrees.mjs';
 
@@ -19,14 +19,18 @@ export function completePhase(root, state, phase, commit) {
   activePhase(state, phase);
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
-  requireValidation(root, phase, commitTree);
+  // A commit that differs from the validated and reviewed tree only in planning documents keeps that evidence.
+  const { tree, files } = evidenceTreeFor(root, state, phase, commitTree);
+  requireValidation(root, phase, tree);
   const functional = receiptFor(root, phase, 'functional');
   const security = receiptFor(root, phase, 'security');
-  if (!functional || functional.status !== 'pass' || functional.candidate !== commitTree || !evidenceValid(root, functional.evidence)) throw new Error('a passing functional receipt with intact evidence for the exact commit tree is required');
-  if (phase.sensitive && (!security || security.status !== 'pass' || security.candidate !== commitTree || !evidenceValid(root, security.evidence))) throw new Error('a passing security receipt with intact evidence for the exact sensitive commit tree is required');
+  if (!functional || functional.status !== 'pass' || functional.candidate !== tree || !evidenceValid(root, functional.evidence)) throw new Error('a passing functional receipt with intact evidence for the exact commit tree is required');
+  if (phase.sensitive && (!security || security.status !== 'pass' || security.candidate !== tree || !evidenceValid(root, security.evidence))) throw new Error('a passing security receipt with intact evidence for the exact sensitive commit tree is required');
   requireEnrolledCompletionGates(root, state, phase);
   requireImprovementPass(state, phase);
-  markCompleted(root, state, phase, commit);
+  if (files.length) phase.planningDifference = { tree, commit_tree: commitTree, files };
+  else delete phase.planningDifference;
+  markCompleted(root, state, phase, commit, files.length ? ` with the evidence of ${tree.slice(0, 12)} (only planning documents changed: ${files.join(', ')})` : '');
 }
 
 export function markCompleted(root, state, phase, commit, note = '') {

@@ -35,8 +35,18 @@ export function normalizeRoadmapStatus(value, id) {
   return status;
 }
 
+// An unquoted list item such as `- waits for: the provider` is parsed by YAML as a one-key mapping;
+// it is read back as the sentence that was written, never stored as an object.
+export function listItemText(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const entries = Object.entries(item);
+  if (entries.length !== 1 || (entries[0][1] !== null && typeof entries[0][1] === 'object')) return item;
+  const [key, value] = entries[0];
+  return value === null ? `${key}:` : `${key}: ${value}`;
+}
+
 export function normalizeStringArray(value) {
-  return Array.isArray(value) ? value.map(String).map((item) => item.trim()).filter(Boolean) : [];
+  return Array.isArray(value) ? value.map(listItemText).map(String).map((item) => item.trim()).filter(Boolean) : [];
 }
 
 export function normalizePhase(id, phase, canonical) {
@@ -98,6 +108,12 @@ export function normalizeStoredPlanField(field, normalized) {
 export function changedPlanFields(prior, incoming, knownIds) {
   const priorPlan = normalizedPlan(prior, knownIds);
   const incomingPlan = normalizedPlan(incoming, knownIds);
+  // A record synced before list items kept their sentence holds '[object Object]' where the sentence now is.
+  for (const field of ['blocking_edges', 'risks']) {
+    const before = priorPlan[field];
+    const after = incomingPlan[field];
+    if (before.length === after.length) priorPlan[field] = before.map((item, index) => (item === '[object Object]' ? after[index] : item));
+  }
   return NORMALIZED_PLAN_FIELDS.filter((field) => {
     const priorValue = normalizeStoredPlanField(field, priorPlan);
     const incomingValue = normalizeStoredPlanField(field, incomingPlan);
@@ -140,6 +156,6 @@ export function readRoadmap(root) {
   // The phases as written, unknown fields included, under their normalized ids: a feature reads its own
   // field here instead of adding it to the normalization.
   const written = canonical || claudeArray ? roadmap.phases : legacyEntries.map(([, phase]) => phase);
-  const rawPhases = written.map((phase, index) => ({ ...phase, id: phases[index].id }));
+  const rawPhases = written.map((phase, index) => ({ ...phase, id: phases[index].id, ...(Array.isArray(phase.blocking_edges) ? { blocking_edges: phase.blocking_edges.map(listItemText) } : {}) }));
   return { ...roadmap, format: canonical ? 'codex' : 'claude', project, phases, rawPhases, out_of_scope: normalizeStringArray(roadmap.out_of_scope) };
 }

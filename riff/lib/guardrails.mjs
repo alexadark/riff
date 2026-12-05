@@ -65,7 +65,8 @@ function validateEntry(entry, where = GUARDRAILS_FILE) {
   if (typeof entry.name !== 'string' || !NAME.test(entry.name)) throw new Error(`${where}: guardrail name must be short lowercase text, such as lint, types or test`);
   if (!isArgv(entry.command)) throw new Error(`${where}: guardrail ${entry.name} command must be an argv array, run without a shell`);
   if (entry.timeoutSeconds !== undefined && !(Number(entry.timeoutSeconds) > 0)) throw new Error(`${where}: guardrail ${entry.name} timeoutSeconds must be a positive number`);
-  if (entry.baseline !== undefined && (entry.baseline?.status !== 'red' || !Array.isArray(entry.baseline.findings))) throw new Error(`${where}: guardrail ${entry.name} baseline must be { status: "red", findings: [...] }`);
+  const baseline = entry.baseline;
+  if (baseline !== undefined && !(baseline?.status === 'red' && Array.isArray(baseline.findings)) && baseline?.status !== 'unreadable') throw new Error(`${where}: guardrail ${entry.name} baseline must be { status: "red", findings: [...] } or { status: "unreadable" }`);
   return entry;
 }
 
@@ -96,6 +97,12 @@ function guardrailsAt(root, spec) {
 }
 
 // The base commit's entries win, so a phase can't weaken or drop one; a guardrail the phase adds runs too.
+// The list the base commit holds, which a phase can't change: a verify line equal to one of them needs no red run.
+export const baseGuardrails = (root, base) => (base ? guardrailsAt(root, `${base}:`) ?? [] : []);
+
+// A check red when recorded without one readable finding can't tell a new failure from the old one.
+export const unreadableBaseline = (entry) => entry.baseline?.status === 'unreadable' || (entry.baseline?.status === 'red' && !entry.baseline.findings?.length);
+
 export function effectiveGuardrails(root, base) {
   const before = base ? guardrailsAt(root, `${base}:`) : null;
   const after = guardrailsAt(root, ':');
@@ -183,16 +190,18 @@ export function runGuardrail(root, entry, defaultTimeoutSeconds) {
   if (observed.error) return { ...base, status: 'fail', summary: observed.error.message };
   const findings = findingsOf(output, root);
   if (observed.status === 0) {
-    const cleared = entry.baseline?.findings?.length ? `; its ${entry.baseline.findings.length} recorded finding(s) are no longer there: record it again to clear them` : '';
+    const cleared = entry.baseline?.findings?.length ? `; its ${entry.baseline.findings.length} recorded finding(s) are no longer there: record it again to clear them` : unreadableBaseline(entry) ? '; it was red when recorded: record it again to clear that' : '';
     return { ...base, status: 'pass', summary: `passed${cleared}` };
+  }
+  if (unreadableBaseline(entry)) {
+    return { ...base, status: 'fail', findings, newFindings: findings, summary: `exited ${observed.status ?? observed.signal}; it was red when recorded with no readable finding (unreadable), so no failure of it is a known one: fix it or record a command whose output names its findings` };
   }
   if (entry.baseline?.status === 'red') {
     const fresh = unaccounted(entry.baseline.findings, findings);
     const known = new Set(entry.baseline.findings);
     const still = findings.filter((line) => known.has(line));
-    // Without findings to compare, only the same exit code as the baseline's, with none recorded either, is the known state.
-    const unreadable = !findings.length && (entry.baseline.findings.length > 0 || (entry.baseline.exitCode !== undefined && entry.baseline.exitCode !== observed.status));
-    if (unreadable) return { ...base, status: 'fail', findings, summary: `exited ${observed.status ?? observed.signal} without the findings recorded when it was already red; it failed another way` };
+    // A red run that shows none of the recorded findings failed another way.
+    if (!findings.length) return { ...base, status: 'fail', findings, summary: `exited ${observed.status ?? observed.signal} without the findings recorded when it was already red; it failed another way` };
     if (!fresh.length) return { ...base, status: 'known', findings, knownFindings: still, summary: `already red when recorded; ${still.length || 'its'} known finding(s) remain and no new one` };
     return { ...base, status: 'fail', findings, newFindings: fresh, knownFindings: still, summary: `${fresh.length} new finding(s) beside the ${still.length} known` };
   }
@@ -217,8 +226,13 @@ export function recordGuardrails(root, list, defaultTimeoutSeconds, at) {
       notes.push(`${entry.name}: passes`);
     } else {
       const findings = result.findings ?? [];
-      kept.push({ ...clean, baseline: { status: 'red', exitCode: result.exitCode, findings, at } });
-      notes.push(`${entry.name}: already red when recorded, ${findings.length} finding(s) kept as its baseline; only a new one fails`);
+      if (!findings.length) {
+        kept.push({ ...clean, baseline: { status: 'unreadable', exitCode: result.exitCode, at } });
+        notes.push(`${entry.name}: red when recorded with no readable finding; recorded as unreadable, it fails every validation until it passes`);
+      } else {
+        kept.push({ ...clean, baseline: { status: 'red', exitCode: result.exitCode, findings, at } });
+        notes.push(`${entry.name}: already red when recorded, ${findings.length} finding(s) kept as its baseline; only a new one fails`);
+      }
     }
   }
   return { kept, notes };

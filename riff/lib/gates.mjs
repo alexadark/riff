@@ -65,6 +65,29 @@ export function requireValidation(root, phase, candidate) {
   return validation;
 }
 
+// Planning documents: the files of the recorded dossier snapshot in a project with a manifest, else
+// PROJECT.md and ROADMAP.yaml. Never a pattern: a file that changes behavior must not pass as planning.
+export function planningDocuments(root, state) {
+  if (!discoveryEnrolled(root, state)) return ['PROJECT.md', 'ROADMAP.yaml'];
+  return Array.isArray(state.discovery?.files) ? state.discovery.files.filter((file) => typeof file === 'string') : [];
+}
+
+// Paths that differ between two trees, both sides of a rename included; null when Git can't compare them.
+function changedFiles(root, from, to) {
+  try { return run('git', ['diff', '--name-only', '--no-renames', '-z', from, to], { cwd: root }).split('\0').filter(Boolean); }
+  catch { return null; }
+}
+
+// The tree whose recorded validation and reviews hold for `tree`: the validated tree when the two differ
+// only in planning documents (`files` lists them), else `tree` itself, which then needs its own evidence.
+export function evidenceTreeFor(root, state, phase, tree) {
+  const validated = phase.validation?.candidate;
+  if (!validated || validated === tree) return { tree, files: [] };
+  const files = changedFiles(root, validated, tree);
+  const planning = new Set(planningDocuments(root, state));
+  return files?.length && files.every((file) => planning.has(file)) ? { tree: validated, files } : { tree, files: [] };
+}
+
 export function pendingObservationError(state) {
   const observations = observationList(state).filter((finding) => finding.status === 'pending');
   // Only HIGH and CRITICAL observations block completion; lower ones stay listed in the dashboard.
@@ -92,7 +115,7 @@ export const reviewTypesFor = (phase) => (phase.sensitive ? ['functional', 'secu
 export function checkTerminalPhaseEvidence(root, state) {
   if (state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status))) throw new Error('unfinished phases remain');
   for (const phase of state.phases.filter((phase) => phase.status === 'completed')) {
-    const tree = run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root });
+    const { tree } = evidenceTreeFor(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
     requireValidation(root, phase, tree);
     for (const type of reviewTypesFor(phase)) {
       const receipt = receiptFor(root, phase, type);

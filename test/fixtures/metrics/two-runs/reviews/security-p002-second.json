@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "candidate": "c4",
+  "type": "security",
+  "status": "pass",
+  "reviewer": { "id": "stand-in:model-b" },
+  "reviewedBy": "riff review run",
+  "runAt": "2026-11-10T11:10:00.000Z"
+}

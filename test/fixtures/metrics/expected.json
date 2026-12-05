@@ -1,0 +1,253 @@
+{
+  "period": {
+    "since": null,
+    "until": null
+  },
+  "projects": [
+    {
+      "root": "old-log",
+      "log_found": true,
+      "runs": [
+        {
+          "id": null,
+          "bounded_by": "period",
+          "stops": {
+            "human_gesture_or_permission": 0,
+            "credentials_or_access": 1,
+            "production_or_third_party": 0,
+            "validation_or_review": 0,
+            "destructive_target": 0,
+            "other": 1
+          },
+          "waiting_seconds": 9000,
+          "reviews": null,
+          "reviews_repeated_after_pass": null,
+          "dossier_reviews": null,
+          "dossier_versions": null,
+          "phases_first_time": 1,
+          "phases_completed": 2,
+          "final_report": null
+        }
+      ]
+    },
+    {
+      "root": "two-runs",
+      "log_found": true,
+      "runs": [
+        {
+          "id": "R-0001",
+          "bounded_by": "events",
+          "stops": {
+            "human_gesture_or_permission": 1,
+            "credentials_or_access": 0,
+            "production_or_third_party": 0,
+            "validation_or_review": 1,
+            "destructive_target": 0,
+            "other": 0
+          },
+          "waiting_seconds": 2400,
+          "reviews": [
+            {
+              "reviewer": "stand-in:model-a",
+              "type": "functional",
+              "count": 2,
+              "median_seconds": 180,
+              "max_seconds": 240,
+              "failed": 0
+            },
+            {
+              "reviewer": "stand-in:model-b",
+              "type": "security",
+              "count": 2,
+              "median_seconds": 480,
+              "max_seconds": 600,
+              "failed": 1
+            }
+          ],
+          "reviews_repeated_after_pass": 1,
+          "dossier_reviews": 0,
+          "dossier_versions": 0,
+          "phases_first_time": 1,
+          "phases_completed": 2,
+          "final_report": true
+        },
+        {
+          "id": "R-0002",
+          "bounded_by": "events",
+          "stops": {
+            "human_gesture_or_permission": 0,
+            "credentials_or_access": 0,
+            "production_or_third_party": 1,
+            "validation_or_review": 0,
+            "destructive_target": 1,
+            "other": 0
+          },
+          "waiting_seconds": 3600,
+          "reviews": [
+            {
+              "reviewer": "stand-in:model-a",
+              "type": "functional",
+              "count": 1,
+              "median_seconds": null,
+              "max_seconds": null,
+              "failed": 0
+            },
+            {
+              "reviewer": null,
+              "type": "functional",
+              "count": 1,
+              "median_seconds": null,
+              "max_seconds": null,
+              "failed": 1
+            },
+            {
+              "reviewer": null,
+              "type": "security",
+              "count": 1,
+              "median_seconds": 1200,
+              "max_seconds": 1200,
+              "failed": 1
+            }
+          ],
+          "reviews_repeated_after_pass": 0,
+          "dossier_reviews": 0,
+          "dossier_versions": 0,
+          "phases_first_time": 1,
+          "phases_completed": 1,
+          "final_report": false
+        },
+        {
+          "id": null,
+          "bounded_by": "period",
+          "stops": {
+            "human_gesture_or_permission": 0,
+            "credentials_or_access": 0,
+            "production_or_third_party": 0,
+            "validation_or_review": 0,
+            "destructive_target": 0,
+            "other": 0
+          },
+          "waiting_seconds": 0,
+          "reviews": [
+            {
+              "reviewer": "stand-in:model-a",
+              "type": "discovery",
+              "count": 2,
+              "median_seconds": 240,
+              "max_seconds": 300,
+              "failed": 1
+            }
+          ],
+          "reviews_repeated_after_pass": 0,
+          "dossier_reviews": 2,
+          "dossier_versions": 2,
+          "phases_first_time": 0,
+          "phases_completed": 0,
+          "final_report": null
+        }
+      ]
+    },
+    {
+      "root": "open-run",
+      "log_found": true,
+      "runs": [
+        {
+          "id": "R-0001",
+          "bounded_by": "events",
+          "stops": {
+            "human_gesture_or_permission": 1,
+            "credentials_or_access": 0,
+            "production_or_third_party": 0,
+            "validation_or_review": 0,
+            "destructive_target": 0,
+            "other": 0
+          },
+          "waiting_seconds": null,
+          "reviews": [],
+          "reviews_repeated_after_pass": 0,
+          "dossier_reviews": 0,
+          "dossier_versions": 0,
+          "phases_first_time": 0,
+          "phases_completed": 0,
+          "final_report": null
+        }
+      ]
+    },
+    {
+      "root": "mixed-log",
+      "log_found": true,
+      "runs": [
+        {
+          "id": "R-0001",
+          "bounded_by": "events",
+          "stops": {
+            "human_gesture_or_permission": 0,
+            "credentials_or_access": 0,
+            "production_or_third_party": 0,
+            "validation_or_review": 0,
+            "destructive_target": 0,
+            "other": 0
+          },
+          "waiting_seconds": 0,
+          "reviews": [
+            {
+              "reviewer": "stand-in:model-a",
+              "type": "functional",
+              "count": 1,
+              "median_seconds": null,
+              "max_seconds": null,
+              "failed": 0
+            }
+          ],
+          "reviews_repeated_after_pass": 0,
+          "dossier_reviews": 0,
+          "dossier_versions": 0,
+          "phases_first_time": 1,
+          "phases_completed": 1,
+          "final_report": true
+        },
+        {
+          "id": null,
+          "bounded_by": "period",
+          "stops": {
+            "human_gesture_or_permission": 0,
+            "credentials_or_access": 0,
+            "production_or_third_party": 0,
+            "validation_or_review": 0,
+            "destructive_target": 0,
+            "other": 0
+          },
+          "waiting_seconds": 0,
+          "reviews": null,
+          "reviews_repeated_after_pass": null,
+          "dossier_reviews": null,
+          "dossier_versions": null,
+          "phases_first_time": 1,
+          "phases_completed": 1,
+          "final_report": null
+        }
+      ]
+    }
+  ],
+  "total": {
+    "projects": 4,
+    "runs": 7,
+    "stops": {
+      "human_gesture_or_permission": 2,
+      "credentials_or_access": 1,
+      "production_or_third_party": 1,
+      "validation_or_review": 1,
+      "destructive_target": 1,
+      "other": 1
+    },
+    "questions": 7,
+    "waiting_seconds": null,
+    "reviews": null,
+    "reviews_repeated_after_pass": null,
+    "dossier_reviews": null,
+    "dossier_versions": null,
+    "phases_first_time": 5,
+    "phases_completed": 7,
+    "runs_without_final_report": null
+  }
+}

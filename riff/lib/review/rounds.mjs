@@ -8,8 +8,36 @@ export const DISCOVERY_ROUND_LIMIT = 2;
 
 export const ROUND_LOG_LIMIT = 12;
 
+const DEFAULT_DELTA_MAX_LINES = 400;
+
+// Reviewer settings plus `reviewers.deltaMaxLines`: the largest diff, in changed lines, that a delta review covers.
 export function reviewLimits(root) {
-  return reviewerConfig(readJson(pathsFor(root).config, false) ?? {});
+  const config = readJson(pathsFor(root).config, false) ?? {};
+  const deltaMaxLines = config.reviewers?.deltaMaxLines;
+  return { ...reviewerConfig(config), deltaMaxLines: Number.isInteger(deltaMaxLines) && deltaMaxLines >= 0 ? deltaMaxLines : DEFAULT_DELTA_MAX_LINES };
+}
+
+// The tree a delta review compares against: the last recorded passing review of this phase and type, when
+// it is intact, bound to another tree, and no failed round ran after it. A failed round keeps the full
+// re-review with its recheck rules and counts.
+export function deltaBase(phase, type, candidate, receipt, artifact) {
+  if (receipt?.status !== 'pass' || !receipt.candidate || receipt.candidate === candidate || artifact?.candidate !== receipt.candidate) return null;
+  const passedAt = String(artifact.runAt ?? receipt.reviewedAt ?? '');
+  const failedSince = (phase.reviewRounds?.[type]?.log ?? []).some((entry) => String(entry.at) >= passedAt);
+  return failedSince ? null : receipt.candidate;
+}
+
+// Lines added plus lines removed between two trees, limited to `pathspec`; null for a binary change or a Git error.
+export function changedLines(root, from, to, pathspec = []) {
+  try {
+    const rows = run('git', ['diff', '--numstat', '--no-renames', from, to, ...(pathspec.length ? ['--', ...pathspec] : [])], { cwd: root }).split('\n').filter(Boolean);
+    let total = 0;
+    for (const [added, removed] of rows.map((row) => row.split('\t'))) {
+      if (added === '-' || removed === '-') return null;
+      total += Number(added) + Number(removed);
+    }
+    return total;
+  } catch { return null; }
 }
 
 export function failedRounds(phase, type) {
