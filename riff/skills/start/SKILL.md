@@ -23,6 +23,7 @@ A risk probe may use a small isolated prototype; it never becomes product code o
 - `riff wave sync` passed and each phase has its `EXPLAIN.simple.md`.
 - Complete path: the whole committed version is planned, each area of `docs/specs/readiness.json` lists useful files or a concrete `not_applicable` reason, a passing independent review covers the current dossier, and `riff discovery check` passes.
 - Promotion: `riff promote --apply` succeeded and the scope reads production.
+- When the repository already has lint, type or test commands, `riff guardrails record` wrote `guardrails.json` (the user's list wins over detection; nothing is invented for a project that has none yet).
 - No phase is active. Building starts only when the user invokes the `wave` skill.
 
 ## Verify

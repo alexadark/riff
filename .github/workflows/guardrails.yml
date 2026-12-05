@@ -1,0 +1,22 @@
+name: guardrails
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The test fixtures commit in throwaway repositories.
+      - run: git config --global user.name ci
+      - run: git config --global user.email ci@example.invalid
+      - run: git config --global init.defaultBranch main
+      # Runs every command recorded in guardrails.json, the same ones wave validate runs.
+      - run: node riff/bin/riff.mjs guardrails run

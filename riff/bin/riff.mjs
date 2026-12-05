@@ -37,6 +37,7 @@ import { loadCatalog, MODES, recommend } from '../lib/model-advice.mjs';
 import { recommendPlan } from '../lib/model-advice-plan.mjs';
 import { decideImprovement, ideasFile, improvementPassError, parseProposals, readIdeas, recordImprovements } from '../lib/improvements.mjs';
 import { lessonSummary, planLesson, projectLessons, proveCheck, requireLessons, writeLesson } from '../lib/lessons.mjs';
+import { GUARDRAILS_FILE, describeResult, detectGuardrails, effectiveGuardrails, guardrailPassed, parseGuardrails, readGuardrails, recordGuardrails, runGuardrail } from '../lib/guardrails.mjs';
 
 const VERSION = '0.5.0';
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -1310,6 +1311,23 @@ function validationTimeoutSeconds(root, options) {
   return configured > 0 ? configured : DEFAULT_VALIDATION_TIMEOUT_SECONDS;
 }
 
+// `npm test` and `npm run test` run the same script, so a guardrail equal to the phase's command runs once.
+function commandKey(argv) {
+  const [runner, verb, ...rest] = argv;
+  return JSON.stringify(['npm', 'pnpm', 'yarn', 'bun'].includes(runner) && verb === 'test' ? [runner, 'run', 'test', ...rest] : argv);
+}
+
+function packageScriptChange(root, base, command) {
+  const [runner, verb, name] = command;
+  if (!['npm', 'pnpm', 'yarn', 'bun'].includes(runner) || verb !== 'run' || !name) return null;
+  const scriptAt = (spec) => {
+    try { return JSON.parse(execFileSync('git', ['show', `${spec}package.json`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).scripts?.[name] ?? null; } catch { return null; }
+  };
+  const before = scriptAt(`${base}:`);
+  const after = scriptAt(':');
+  return before === after ? null : { name, before, after };
+}
+
 function validateCandidate(root, state, phase, options) {
   // --rerun repeats the last executed validation of the phase: same command, paths and manifest, restaged.
   if (options.rerun === true) {
@@ -1359,12 +1377,22 @@ function validateCandidate(root, state, phase, options) {
   saveState(root, state);
   const observed = spawnSync(argv[0], argv.slice(1), { cwd: root, encoding: 'utf8', timeout: timeoutSeconds * 1000, maxBuffer: 8 * 1024 * 1024 });
   const output = `${observed.stdout ?? ''}${observed.stderr ?? ''}`.replace(/\b(?:sk-proj-|(?:sk|rk)_live_|gh[pousr]_)[A-Za-z0-9_-]+\b/g, '[REDACTED]');
+  // The project's own guardrails run whatever command the phase chose; the base commit's list wins.
+  const guardrails = (effectiveGuardrails(root, base) ?? []).filter((entry) => commandKey(entry.command) !== commandKey(argv));
+  const guarded = guardrails.map((entry) => runGuardrail(root, entry, timeoutSeconds)).map(({ findings, ...result }) => {
+    // The argv is pinned by the base commit, but a package script is read from the candidate: show when the phase changed it.
+    const script = packageScriptChange(root, base, result.command);
+    return script ? { ...result, scriptChanged: script, summary: `${result.summary}; its package script changed in this phase (${clip(script.before ?? '(none)', 120)} -> ${clip(script.after ?? '(none)', 120)})` } : result;
+  });
+  const blocking = guarded.filter((result) => !guardrailPassed(result));
   let unchanged = candidateTree(root) === candidate;
   try { run('git', ['diff', '--exit-code'], { cwd: root }); } catch { unchanged = false; }
-  const status = observed.status === 0 && !observed.error && unchanged ? 'pass' : 'fail';
+  const status = observed.status === 0 && !observed.error && unchanged && !blocking.length ? 'pass' : 'fail';
   const timedOut = observed.error?.code === 'ETIMEDOUT';
-  const summary = !unchanged ? 'Validation changed the candidate; stage and validate the corrected tree.' : timedOut ? `Command exceeded ${timeoutSeconds} s and was stopped; raise --timeout-seconds or validation.runTimeoutSeconds in ${STATE_DIR}/config.json` : observed.error?.message ?? `Command exited ${observed.status ?? observed.signal}`;
+  const commandSummary = !unchanged ? 'Validation changed the candidate; stage and validate the corrected tree.' : timedOut ? `Command exceeded ${timeoutSeconds} s and was stopped; raise --timeout-seconds or validation.runTimeoutSeconds in ${STATE_DIR}/config.json` : observed.error?.message ?? `Command exited ${observed.status ?? observed.signal}`;
+  const summary = blocking.length ? `${commandSummary}; guardrail ${blocking.map((result) => `${result.name} ${result.status}: ${result.summary}`).join('; guardrail ')}` : commandSummary;
   const validation = { phase: phase.id, status, command: argv, summary, candidate, executed: true, output, at: now(), allowedPaths: paths, changedPaths: changed, exitCode: observed.status };
+  if (guarded.length) validation.guardrails = guarded;
   if (lessons.length) validation.lessons = lessons;
   if (visual) validation.verificationManifest = { path: String(options.verification), hash: visual.hash };
   if (phase.verificationRequired && (!visual || visual.manifest.steps.some((step) => step.status !== 'pass'))) validation.status = 'fail';
@@ -1772,6 +1800,7 @@ function validationContext(root, phase, validation) {
     validation.verification?.path ? `- Report: ${validation.verification.path} (verdict ${validation.verification.verdict ?? 'unknown'})` : null,
     excerpt ? `- Output excerpt:\n\`\`\`\n${excerpt}\n\`\`\`` : '- Output: (empty)',
   ];
+  for (const result of validation.guardrails ?? []) lines.push(`- Guardrail ${describeResult(result).replace(/\n/g, '\n  ')}`);
   for (const lesson of validation.lessons ?? []) {
     const enforced = lesson.enforced_by;
     const how = lesson.proof ? `check ${lesson.proof.check.join(' ')} run by RIFF: fails on ${lesson.proof.before.slice(0, 12)} showing "${clip(lesson.proof.shows, 160)}", passes on this candidate` : enforced?.check ? `check not shown to fail before the fix: ${clip(enforced.evidence.cannot, 300)}` : enforced?.none ? `no check: ${clip(enforced.none, 300)}` : 'plain lesson, seen once';
@@ -2040,6 +2069,7 @@ function cmdContext(tokens) {
     checkpointStale: Boolean(checkpoint && (checkpoint.candidate !== candidate || dirty)),
     discovery: discovery ? { digest: discovery.snapshot.digest, stale: discovery.stale, files: discovery.snapshot.files } : null,
     references: checkpoint?.references ?? discovery?.snapshot.files ?? [],
+    guardrails: (phase?.validation?.guardrails ?? []).map((result) => `Guardrail ${describeResult(result)}`),
   }, null, 2)}\n`);
 }
 
@@ -2155,7 +2185,7 @@ function cmdWave(tokens) {
     } else if (action === 'validate') {
       activePhase(state, phase);
       const validation = validateCandidate(root, state, phase, options);
-      process.stdout.write(`Validation ${validation.status} recorded for ${id}.\n${validation.status === 'fail' && validation.summary ? `${validation.summary}\n` : ''}${validation.verification ? `Report: ${path.join(root, validation.verification.path)}\n` : 'Declaration only; use --run for completion evidence.\n'}`);
+      process.stdout.write(`Validation ${validation.status} recorded for ${id}.\n${validation.status === 'fail' && validation.summary ? `${validation.summary}\n` : ''}${(validation.guardrails ?? []).map((result) => `Guardrail ${describeResult(result)}\n`).join('')}${validation.verification ? `Report: ${path.join(root, validation.verification.path)}\n` : 'Declaration only; use --run for completion evidence.\n'}`);
       if (validation.status === 'fail') process.exitCode = 1;
     } else if (action === 'review') {
       activePhase(state, phase);
@@ -2300,6 +2330,11 @@ function doctor(root, recordApproval = false) {
   try { dashboardData(root); add('ok', 'dashboard state', 'readable'); }
   catch (error) { add('error', 'dashboard state', error.message); }
   for (const reviewer of reviewerAvailability(config)) add(reviewer.ok ? 'ok' : 'warn', `reviewer ${reviewer.via}`, reviewer.ok ? reviewer.detail : `${reviewer.detail}; riff review run will skip it`);
+  try {
+    const guardrails = readGuardrails(root);
+    if (!guardrails?.length) add('warn', 'guardrails', `none recorded; wave validate runs only the phase's command. Run riff guardrails record to keep the project's lint, type and test commands in ${GUARDRAILS_FILE}`);
+    else add('ok', 'guardrails', `${guardrails.map((entry) => `${entry.name}${entry.baseline ? ' (already red when recorded)' : ''}`).join(', ')} run on every wave validate --run`);
+  } catch (error) { add('error', 'guardrails', error.message); }
   const interrupted = state?.phases.find((phase) => phase.status === 'active');
   if (interrupted) add('warn', 'resumable wave', `${interrupted.id} is active and can be resumed`);
   else add('ok', 'resumable wave', 'none');
@@ -2963,6 +2998,58 @@ function cmdLesson(tokens) {
   } else throw new Error('use lesson list, lesson record --file FILE, lesson check [--since REF], or lesson prove --file FILE --check ARGV --shows TEXT [--before REF] | --cannot REASON');
 }
 
+function cmdGuardrails(tokens) {
+  const root = gitRoot();
+  const action = tokens[0] ?? 'list';
+  const options = parseOptions(tokens.slice(1));
+  const timeoutSeconds = validationTimeoutSeconds(root, options);
+  if (action === 'list') {
+    process.stdout.write(`${JSON.stringify(readGuardrails(root) ?? [], null, 2)}\n`);
+  } else if (action === 'detect') {
+    const detected = detectGuardrails(root);
+    if (options.json) process.stdout.write(`${JSON.stringify(detected, null, 2)}\n`);
+    else process.stdout.write(detected.length ? detected.map((entry) => `${entry.name}: ${entry.command.join(' ')} (from ${entry.source})\n`).join('') : 'No lint, type or test command found in package scripts, Makefile or CI.\n');
+  } else if (action === 'record') {
+    let list;
+    let origin;
+    if (options.file) {
+      list = parseGuardrails(readFileSync(localPath(root, options.file), 'utf8'), options.file).map(({ baseline, ...entry }) => ({ ...entry, source: 'user' }));
+      origin = `the list in ${options.file}`;
+    } else {
+      const existing = readGuardrails(root);
+      if (existing?.some((entry) => entry.source === 'user')) {
+        list = existing;
+        origin = `the user's list already in ${GUARDRAILS_FILE}; detection skipped`;
+      } else {
+        // Detection refreshes what it found before; an entry added by hand stays.
+        const detected = detectGuardrails(root);
+        const kept = (existing ?? []).filter((entry) => !detected.some((found) => found.name === entry.name && found.source === entry.source));
+        const refreshed = (existing ?? []).map((entry) => (kept.includes(entry) ? entry : detected.find((found) => found.name === entry.name)));
+        list = [...refreshed, ...detected.filter((found) => !refreshed.some((entry) => entry.name === found.name))];
+        origin = kept.length ? `the commands found in the project, beside the ${kept.length} entr${kept.length === 1 ? 'y' : 'ies'} added by hand` : 'the commands found in the project';
+      }
+    }
+    if (!list.length) { process.stdout.write(`No lint, type or test command found; nothing recorded. Give your own with riff guardrails record --file FILE.\n`); return; }
+    if (options.timeout_seconds !== undefined) list = list.map((entry) => ({ ...entry, timeoutSeconds: entry.timeoutSeconds ?? timeoutSeconds }));
+    process.stdout.write(`Recording from ${origin}; each runs once now.\n`);
+    const { kept, notes } = recordGuardrails(root, list, timeoutSeconds, now());
+    notes.forEach((note) => process.stdout.write(`- ${note}\n`));
+    if (!kept.length) { process.stdout.write('Nothing recorded.\n'); process.exitCode = 1; return; }
+    writeJson(localPath(root, GUARDRAILS_FILE), { version: 1, guardrails: kept });
+    process.stdout.write(`Wrote ${GUARDRAILS_FILE}; commit it so every validation and CI run it.\n`);
+  } else if (action === 'run') {
+    const list = readGuardrails(root);
+    if (!list?.length) { process.stdout.write(`No guardrails recorded in ${GUARDRAILS_FILE}.\n`); return; }
+    const results = list.map((entry) => runGuardrail(root, entry, timeoutSeconds));
+    results.forEach((result) => process.stdout.write(`${describeResult(result)}\n`));
+    const failed = results.filter((result) => !guardrailPassed(result));
+    if (failed.length) {
+      failed.forEach((result) => process.stderr.write(`${result.output}\n`));
+      throw new Error(`${failed.length} guardrail(s) failed: ${failed.map((result) => result.name).join(', ')}`);
+    }
+  } else throw new Error('use guardrails list, guardrails detect [--json], guardrails record [--file FILE] [--timeout-seconds N], or guardrails run [--timeout-seconds N]');
+}
+
 function gitCommonDir(directory) {
   return realpathSync(run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: directory }));
 }
@@ -3164,7 +3251,7 @@ async function cmdModelAdvice(tokens) {
 function help() {
   process.stdout.write('Model advice (never switches the active model):\n  riff model-advice catalog|show\n  riff model-advice configure --mode off|local|jev [--allow-jev-summary]\n  riff model-advice recommend|plan --input FILE|- [--mode off|local|jev] [--allow-jev-summary] [--reason TEXT]\n\n');
   // Keep the lifecycle gates discoverable from the CLI without adding a second workflow.
-  process.stdout.write(`RIFF ${VERSION}\n\nUsage:\n  riff init [--project-root PATH] [--git-init] [--configure] [--non-interactive] [--autonomy loop|guided]\n  riff init --check [--json]   (prerequisites only; changes nothing)\n  riff resync [--record-hooks-approved]\n  riff doctor [--record-hooks-approved]\n  riff dashboard [--port 4000|--no-open|--snapshot|--check]\n  riff status [--json]\n  riff delivery [--merge standing|ask|none] [--deploy standing|ask|none]\n  riff discovery [snapshot|check|review --evidence FILE]\n  riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]\n  riff wave select --parallel\n  riff observations list\n  riff observations review --id ID --revision REV --status resolved --note "Verified correction"\n  riff wave [select|resume|sync|activate|context|checkpoint|validate|review|decision|risk|retry|park|block|await|complete] ...\n\nWave state examples:\n  riff wave sync [--preserve-legacy-verification]\n  riff wave context [phase-id] [--json]\n  riff wave checkpoint phase-1 --summary "Verified outcome" --next "Next action and references"\n  riff wave activate phase-1\n  riff wave validate phase-1 --run --command '["npm","test"]' --paths '["src","test"]'\n  riff wave validate phase-1 --rerun   (same command, paths and manifest as the last run, restaged)\n  riff wave validate phase-1 --run ... --timeout-seconds 300   (default 60, or validation.runTimeoutSeconds)\n  riff wave park phase-1 --kind validation-failure --reason "Formal retry failed"\n  riff wave review phase-1 --type functional --status pass --summary "Vertical outcome works" --evidence .riff-data/review.json\n  riff wave decision phase-1 --note "Kept the verbatim quote; redaction happens at display" [--type functional|security|contract]\n  riff wave risk phase-1 --kind crash-window|runtime-unverified|edge-case --severity MEDIUM --summary "..." --note "why it stays open" [--finding "review finding title"]\n  riff wave complete phase-1 --commit HEAD\n  riff wave complete phase-1 --commit HEAD --accept-risks --reason "owner decision"   (owner instruction only)\n\nEvidence and lifecycle:\n  riff report --evidence .riff-data/verification.json\n  riff promote [--apply --architecture FILE --roadmap FILE --functional FILE [--security FILE]]\n  riff incident log --evidence FILE\n  riff lesson list\n  riff lesson record --file .riff-data/lesson.json\n  riff lesson check [--since REF]\n  riff lesson prove --file test/x.test.mjs --check '["node","--test","test/x.test.mjs"]' --shows "failure text" [--before REF] [--phase ID]   (or --cannot REASON)\n  riff improve record --phase phase-1 --file .riff-data/improvements.json\n  riff improve list [--target project|riff]\n  riff improve decide --id ID --status taken|dismissed [--note REASON]\n  riff finish --review FILE\n  riff finish --check\n  riff state import --from WORKTREE_PATH --phase phase-1 [--dry-run]\n\nLoop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.\nRIFF never provides a public next command. Selection belongs to wave.\n`);
+  process.stdout.write(`RIFF ${VERSION}\n\nUsage:\n  riff init [--project-root PATH] [--git-init] [--configure] [--non-interactive] [--autonomy loop|guided]\n  riff init --check [--json]   (prerequisites only; changes nothing)\n  riff resync [--record-hooks-approved]\n  riff doctor [--record-hooks-approved]\n  riff dashboard [--port 4000|--no-open|--snapshot|--check]\n  riff status [--json]\n  riff delivery [--merge standing|ask|none] [--deploy standing|ask|none]\n  riff discovery [snapshot|check|review --evidence FILE]\n  riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]\n  riff wave select --parallel\n  riff observations list\n  riff observations review --id ID --revision REV --status resolved --note "Verified correction"\n  riff wave [select|resume|sync|activate|context|checkpoint|validate|review|decision|risk|retry|park|block|await|complete] ...\n\nWave state examples:\n  riff wave sync [--preserve-legacy-verification]\n  riff wave context [phase-id] [--json]\n  riff wave checkpoint phase-1 --summary "Verified outcome" --next "Next action and references"\n  riff wave activate phase-1\n  riff wave validate phase-1 --run --command '["npm","test"]' --paths '["src","test"]'\n  riff wave validate phase-1 --rerun   (same command, paths and manifest as the last run, restaged)\n  riff wave validate phase-1 --run ... --timeout-seconds 300   (default 60, or validation.runTimeoutSeconds)\n  riff wave park phase-1 --kind validation-failure --reason "Formal retry failed"\n  riff wave review phase-1 --type functional --status pass --summary "Vertical outcome works" --evidence .riff-data/review.json\n  riff wave decision phase-1 --note "Kept the verbatim quote; redaction happens at display" [--type functional|security|contract]\n  riff wave risk phase-1 --kind crash-window|runtime-unverified|edge-case --severity MEDIUM --summary "..." --note "why it stays open" [--finding "review finding title"]\n  riff wave complete phase-1 --commit HEAD\n  riff wave complete phase-1 --commit HEAD --accept-risks --reason "owner decision"   (owner instruction only)\n\nEvidence and lifecycle:\n  riff report --evidence .riff-data/verification.json\n  riff promote [--apply --architecture FILE --roadmap FILE --functional FILE [--security FILE]]\n  riff incident log --evidence FILE\n  riff guardrails detect [--json]\n  riff guardrails record [--file FILE] [--timeout-seconds N]   (the user's list wins over detection)\n  riff guardrails run   (CI: every recorded guardrail, baseline findings tolerated)\n  riff lesson list\n  riff lesson record --file .riff-data/lesson.json\n  riff lesson check [--since REF]\n  riff lesson prove --file test/x.test.mjs --check '["node","--test","test/x.test.mjs"]' --shows "failure text" [--before REF] [--phase ID]   (or --cannot REASON)\n  riff improve record --phase phase-1 --file .riff-data/improvements.json\n  riff improve list [--target project|riff]\n  riff improve decide --id ID --status taken|dismissed [--note REASON]\n  riff finish --review FILE\n  riff finish --check\n  riff state import --from WORKTREE_PATH --phase phase-1 [--dry-run]\n\nLoop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.\nRIFF never provides a public next command. Selection belongs to wave.\n`);
 }
 
 const [command, ...tokens] = process.argv.slice(2);
@@ -3202,6 +3289,9 @@ else if (command === 'improve') {
 }
 else if (command === 'lesson') {
   try { cmdLesson(tokens); } catch (error) { fail(error.message); }
+}
+else if (command === 'guardrails') {
+  try { cmdGuardrails(tokens); } catch (error) { fail(error.message); }
 }
 else if (command === 'observations') {
   try {
