@@ -87,7 +87,7 @@ The list of deferred items is in [DEFERRED.md](DEFERRED.md).
 
 Facts (measured or read in the code) are in the change analysis. Preferences of the owner are recorded as decisions in [decisions](docs/specs/decisions.md). Assumptions made during planning, each open to correction:
 
-- A spending limit of 10 USD for each of the two paid checks (calibration run, real run on a second host).
+- The two checks that call real models (calibration run, real run on a second host) carry a limit of 10 USD each and never block a phase when they can't run.
 - The folder of the original framework is renamed `riff-legacy` on the owner's machine.
 - A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted as best attempt.
 - A security review of a sensitive phase always blocks, even when reviews run in the background.
@@ -107,6 +107,6 @@ Not decided, and not needed for this version: distribution as a package, a hoste
 - [Risks and verification](docs/specs/risks-and-verification.md)
 - Diagrams: [architecture](docs/diagrams/architecture.mmd), [run and phase states](docs/diagrams/wave-run.mmd)
 - [Readiness manifest](docs/specs/readiness.json)
-- Source plans (French): [2026-11-28](docs/plans/2026-11-28-run-sans-interruption.md), [2026-12-05](docs/plans/2026-12-05-revue-et-decisions.md)
+- Source plans (French): `docs/plans/2026-11-28-run-sans-interruption.md` and `docs/plans/2026-12-05-revue-et-decisions.md`, kept on the owner's machine and not in the repository. The measurement scripts are in `docs/plans/2026-12-05-mesures-reviews/`.
 
 Wireframes and a design handoff don't apply: RIFF is a command-line framework, and this version changes no screen of the dashboard.

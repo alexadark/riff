@@ -12,7 +12,7 @@
 | R-006 | A permission given in advance covers more than the owner meant. | P-013, DEC-003 | Three named keys only, unknown key refused, nothing destructive; the start skill states them and the session context repeats them. |
 | R-007 | A credential value leaks through preflight. | P-013 | Presence test only, command output discarded; a test plants a value and searches every output and event for it. |
 | R-008 | The stand-in hosts prove the stand-ins. | P-005, P-026 | One real run on a second host, recorded in the support matrix with what stays unverified. |
-| R-009 | Paid checks cost more than announced. | P-011, P-026 | Hard limits in the command (`--max-calls`, `--max-usd`), announced to the owner before the run. |
+| R-009 | A check that calls real models costs too much or can't run for lack of quota, and stops the build. | P-011, P-026 | Hard limits in the command (`--max-calls`, `--max-usd`); a run that can't happen is recorded as not run and never blocks its phase. |
 | R-010 | Moving projects to the numbered copy breaks one. | P-025 | Dry run first, backup, refusal while a phase is active, tests on three layouts; the machine-level renames are run by the owner. |
 | R-011 | This version is built with the old rules, so the build itself stops for the reasons the version removes. | Build instructions | Accepted (DEC-010). The proof of the target is P-026 and the next real project. |
 | R-012 | Shortened skills lose a rule that no code enforces. | P-023 | Each removed rule is named with the test or command that enforces it. |
@@ -28,16 +28,16 @@ No probe was run during planning: every risk above is bounded by a test inside i
 - A phase is validated by `riff wave validate --run` on its staged tree, then reviewed by a model of another family than the builder. Sensitive phases (P-013, P-016, P-022, P-024) also get a security review.
 - The whole version gets one delivery review before `riff finish --check`.
 
-### Paid checks
+### Checks that call real models
 
-Two commands in the roadmap call real models. Both need an explicit spending limit and are announced before they run.
+Two commands in the roadmap call real models. Both carry hard limits, and neither can stop the build (DEC-021).
 
-| Phase | Command | Limit |
-| --- | --- | --- |
-| P-011 | `node test/calibration/run.mjs --role functional --max-calls 7 --max-usd 10` | 7 calls, 10 USD |
-| P-026 | `node test/e2e/real-run.mjs --other-host --max-usd 10` | 10 USD |
+| Phase | Command | Limit | When it can't run |
+| --- | --- | --- | --- |
+| P-011 | `node test/calibration/run.mjs --role functional --max-calls 7 --max-usd 10` | 7 calls, 10 USD | Exits 0; `docs/calibration.md` records that it didn't run and why |
+| P-026 | `node test/e2e/real-run.mjs --other-host --max-usd 10` | 10 USD | It is a `verify_later` item: the entry stays open in the deferred queue and the support matrix says unverified |
 
-Under the rules in force during the build, a `verify` line that can't be run for lack of access or budget stops its phase with the kind `credentials-or-access`. P-011 is depended on only by P-026, and nothing depends on P-026, so such a stop holds no other phase back.
+For this build the reviewers and the second host run on flat plans, so the limits bound quota, not money. The second host has a small quota: the security reviews use it first, and the real run of P-026 comes last.
 
 ### Evidence boundaries
 

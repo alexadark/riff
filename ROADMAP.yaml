@@ -92,7 +92,7 @@ phases:
   - id: P-005
     title: No model or host name gets into the core
     outcome: Model and host names live only in the catalog and in the host integration files. A test counts every other occurrence and fails when the count goes up, and any phase can replay its behavior on each supported host with stand-in binaries.
-    demo: Adding a model name to a wave module makes `npm test` fail with the file and line; removing one lowers the recorded count.
+    demo: Adding a model name to a wave module makes `npm test` fail with the file and line; removing one makes the test list that file as one whose baseline can be lowered.
     priority: P1
     depends_on: [P-004]
     sensitive: false
@@ -230,7 +230,7 @@ phases:
       - "`node test/calibration/run.mjs --dry` plays every case through the review chain with a stand-in reviewer, without a model call, and runs inside `npm test`."
       - "A real run needs `--role`, `--max-calls` and `--max-usd`, stops at the first limit reached, uses isolated settings like the comparison bench, and makes one reviewer call per case."
       - "The report lists each case as found at the planted level, found at another level or missed, plus the findings on the clean control, and says that seven cases aren't enough to state a rate."
-      - "One real run against the functional review role is recorded in docs/calibration.md with its date, the profile, the table and the cost."
+      - "One real run against the functional review role is attempted and recorded in docs/calibration.md with its date, the profile, the table and the cost. When the reviewer can't be reached or its quota is used up, the command exits 0 and the file records that the run didn't happen and why, so the phase never waits for it."
     verify:
       - "node --test test/calibration.test.mjs"
       - "node test/calibration/run.mjs --role functional --max-calls 7 --max-usd 10"
@@ -491,7 +491,7 @@ phases:
       - "Each contradiction in the inventory of docs/specs/evolutions/2026-12-05-uninterrupted-run.md is settled: one statement remains, in one file."
       - "No sentence of twelve words or more appears in two skills. Shared rules live in the operating contract and skills link to them."
       - "The wave skill no longer describes selection, activation, review routing or what to do on a failure: it points to `riff next`. Each removed rule is named in the phase report with the test or command that enforces it."
-      - "Skills and references name roles, never a model or a host, outside the catalog and the per-host installation notes; the neutrality baseline is lowered to the current counts everywhere and is zero for `riff/skills` and `riff/references`."
+      - "Skills and references name roles, never a model or a host, outside the catalog; the neutrality baseline is lowered to the current counts everywhere and is zero for `riff/skills` and `riff/references`."
       - "Every `riff` command a skill mentions exists in `riff --help`."
       - "README, usage, technical reference, installation guide and the HTML manual describe preflight, the run contract, the deferred queue, `riff next`, metrics, calibration and the worktree sweep."
     verify:
@@ -544,8 +544,8 @@ phases:
       - "node --test test/relink.test.mjs"
   - id: P-026
     title: A whole run is proven end to end on two hosts
-    outcome: The version is proven as a whole, with a twelve-phase run that asks no question, the same on every host fixture, and one real run on a second host with its result written down.
-    demo: "`riff metrics` on the fixture run shows zero questions; docs/support-matrix.md shows the real run on the second host with its date, versions, result and cost."
+    outcome: The version is proven as a whole, with a twelve-phase run that asks no question, the same on every host fixture, and one real run attempted on a second host with its result written down.
+    demo: "`riff metrics` on the fixture run shows zero questions; docs/support-matrix.md shows the real run on the second host with its date, versions, result and cost, or says why it couldn't run."
     priority: P1
     depends_on: [P-005, P-010, P-011, P-012, P-022, P-025]
     sensitive: false
@@ -553,12 +553,14 @@ phases:
     owns: ["test/e2e", "docs/support-matrix.md"]
     risks:
       - The fixture proves the stand-ins, not the hosts.
-      - The real run costs more than announced.
+      - The real run uses up the quota of the second host, or can't run for lack of it.
     done_when:
       - "`test/e2e/twelve-phases.test.mjs` drives a twelve-phase fixture with `riff next` only, with stand-in hosts and reviewers. The scenario includes an access missing at preflight and then provided, two phases built side by side, a review that fails twice, a `verify_later` item, a background review that fails, and a kill in the middle. It reaches the final report with no stop that needs a human, and `riff metrics` on its log reports zero questions."
       - "The same scenario passes on every host fixture."
-      - "`node test/e2e/real-run.mjs --other-host --max-usd AMOUNT` builds a two-phase fixture for real on an installed host other than the one that built this version, through `riff next`, with a real functional review. It is run once, after the owner was told the limit."
+      - "`node test/e2e/real-run.mjs --other-host --max-usd AMOUNT` builds a two-phase fixture for real on an installed host other than the one that built this version, through `riff next`, with a real functional review. It is a `verify_later` item of this phase: the phase attempts it once, and when that host isn't installed, can't be reached or is out of quota, the command says which and the entry stays open in the deferred queue. The phase completes on the fixture proof either way."
       - "docs/support-matrix.md records for each host what was verified, what is limited and what is unverified, with host and model versions, date, result and cost of the real run."
     verify:
       - "node --test test/e2e/twelve-phases.test.mjs"
-      - "node test/e2e/real-run.mjs --other-host --max-usd 10"
+    verify_later:
+      - check: "node test/e2e/real-run.mjs --other-host --max-usd 10"
+        needs: third-party
