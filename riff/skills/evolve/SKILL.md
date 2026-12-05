@@ -29,7 +29,7 @@ Turn an authorized change to an existing application into a verifiable plan the 
 
 - Run `riff doctor` and `riff status` before and after the edits.
 - Check the plan against the code and tests around the affected paths, not only the documents.
-- An enrolled dossier is reviewed with `riff review run --type discovery`. After a first passing review the CLI scopes later reviews to the dossier diff since that pass; before one exists, pass `--since <commit before the evolution>`. The reviewer judges the change and the existing behavior it touches, sees the earlier failed rounds, and keeps HIGH for real contradictions and main-path gaps. Turn rare cases it reports into operating instructions in the evolution document instead of more machinery. Two failed rounds at most before recording a blocker.
+- An enrolled dossier is reviewed once, after the last edit of the session, with `riff review run --type discovery`; it takes the snapshot itself, so don't snapshot or review intermediate versions. After a first passing review the CLI scopes later reviews to the dossier diff since that pass; before one exists, pass `--since <commit before the evolution>`. The reviewer judges the change and the existing behavior it touches, sees the earlier failed rounds, and keeps HIGH for real contradictions and main-path gaps. It blocks only on what the phases ready next need: a HIGH finding about a later phase is kept as MEDIUM and shown by `riff wave context` when that phase starts. Turn rare cases it reports into operating instructions in the evolution document instead of more machinery. Two failed rounds at most before recording a blocker.
 
 ## How to work
 
@@ -39,7 +39,7 @@ Turn an authorized change to an existing application into a verifiable plan the 
 4. Present the summary, separating evidence, inference and external dependencies, and let the user confirm or correct it before editing shared files. From there, finish without further questions; only a blocker kind from the operating contract stops the work.
 5. Edit the plan following the evolution reference: keep the YAML layout, unknown fields and stable IDs, never recycle an ID or invent a status, revise or replace only ready phases without execution history. Reuse unchanged specs and don't redo discovery for unaffected behavior. A missing promised design stays an external dependency; never invent a substitute.
 6. If an active phase or another session is building against the affected contract, keep the proposal as a draft outside the live dossier, name the phase it waits for and apply it at that phase's safe boundary. Never interrupt or rewrite another task.
-7. Sync, refresh the explanations, then run the review and check when the dossier is enrolled. A failed sync or check means the plan isn't ready: fix the scoped issue under the operating contract's retry rules and never edit RIFF state files by hand.
+7. Sync, refresh the explanations, then, when the dossier is enrolled, run the review once and the check. A failed sync or check means the plan isn't ready: fix the scoped issue under the operating contract's retry rules and never edit RIFF state files by hand.
 
 A request for model advice alone doesn't authorize an evolution, and an exploration records no advice unless asked; optional advice never switches the primary model or adds a pause in `loop` mode. Never implement, publish issues, deploy or relaunch your own host. Preserve unrelated changes.
 

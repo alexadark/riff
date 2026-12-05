@@ -13,6 +13,8 @@ export const usage = { wave: [
 
 export function main({ root, state, id }) {
   const selected = selectPhase(state, id);
+  // A phase held back by an open or failed deferred check isn't selectable, by name either.
+  if (selected.deferredBlockedBy?.length) throw new Error(`${id} waits for the deferred check ${selected.deferredBlockedBy.join(', ')}; see riff deferred list`);
   discoveryGate(root, state);
   assertAccessesForActivation(root, state, id);
   selected.baseCommit ??= baseline(root);

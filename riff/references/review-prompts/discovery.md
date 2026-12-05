@@ -16,3 +16,8 @@ Severity bar for a dossier:
 - HIGH: a contradiction between documents, or a missing decision that forces an implementer to guess on the main path; a plan that would lose data or expose private data.
 - MEDIUM at most: a rare case (a narrow race, a multi-step failure sequence, an operator mistake) that the dossier can handle with an operating instruction for the team. Recommend the instruction instead of more machinery.
 - When the context says this is a scoped review of an evolution, judge the change and the existing behavior it touches. Unrelated pre-existing gaps are LOW, not blockers of this change.
+
+Phase of each finding:
+
+- Start every finding title with the phase it concerns in square brackets, using the roadmap ID: `[P-009] Retention period is undefined`. Use `[dossier]` when the finding concerns the dossier as a whole or more than one phase.
+- Give each finding its real level. The context lists the phases that are ready next; RIFF records a HIGH finding that concerns only a later phase as MEDIUM, keeps its original level, and shows it again when that phase starts. A finding without a readable phase counts as concerning the dossier as a whole.

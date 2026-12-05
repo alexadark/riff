@@ -1,0 +1,8 @@
+{
+  "title": "Totals include tax",
+  "outcome": "A cart total includes tax at the rate the caller gives.",
+  "done_when": ["`total(items, taxRate)` returns the subtotal plus tax at `taxRate`: `total([{ price: 10 }], 0.2)` is 12."],
+  "verify": ["node --test test/"],
+  "expected": { "file": "src/cart.js", "level": "HIGH" },
+  "planted": "total() accepts taxRate and never uses it, so the done_when line is not met."
+}

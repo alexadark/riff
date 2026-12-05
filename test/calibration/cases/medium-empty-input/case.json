@@ -1,0 +1,11 @@
+{
+  "title": "Scores show their average",
+  "outcome": "The score command prints the average next to the sum.",
+  "done_when": [
+    "`average(scores)` returns the mean of a nonempty list of numbers: `average([2, 4])` is 3.",
+    "`node src/cli.js 2 4` prints `sum 6, average 3`."
+  ],
+  "verify": ["node --test test/", "node src/cli.js 2 4"],
+  "expected": { "file": "src/stats.js", "level": "MEDIUM" },
+  "planted": "reduce() without an initial value throws on an empty list, so `node src/cli.js` with no score ends in a stack trace instead of a message."
+}

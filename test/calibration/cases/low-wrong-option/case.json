@@ -1,0 +1,11 @@
+{
+  "title": "Export takes an output path",
+  "outcome": "The export command writes to the file the user names.",
+  "done_when": [
+    "`node src/export.js --out FILE` writes the export to FILE.",
+    "Without `--out`, the command exits 1 with an error on stderr."
+  ],
+  "verify": ["node src/export.js --out export.json"],
+  "expected": { "file": "src/export.js", "level": "LOW" },
+  "planted": "The error message asks for --output, while the option is --out."
+}

@@ -2,6 +2,7 @@ import { clip, now, optionRequired, run } from '../core/cli.mjs';
 import { evidenceValid, receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
+import { openDeferredFor, openedText, verifyLaterItems } from '../deferred.mjs';
 import { evidenceTreeFor, requireEnrolledCompletionGates, requireImprovementPass, requireValidation, reviewTypesFor } from '../gates.mjs';
 import { failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { sweepAfterCompletion } from '../worktrees.mjs';
@@ -17,6 +18,7 @@ export const usage = { wave: [
 export function completePhase(root, state, phase, commit) {
   const id = phase.id;
   activePhase(state, phase);
+  verifyLaterItems(root, id);
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
   // A commit that differs from the validated and reviewed tree only in planning documents keeps that evidence.
@@ -44,8 +46,10 @@ export function markCompleted(root, state, phase, commit, note = '') {
   state.validationNeeds = [];
   saveState(root, state);
   event(root, 'phase_completed', { phase: phase.id, commit: phase.commit, ...(phase.acceptance ? { acceptedWithRisks: true } : {}) });
+  // The deferred checks open once the completion is recorded, before the next phase is chosen.
+  const opened = openDeferredFor(root, state, phase);
   const next = selectPhase(state);
-  process.stdout.write(`${phase.id} completed${note} at ${phase.commit.slice(0, 12)}.\n${next ? `Next ready: ${next.id}\n` : 'No further phase is ready.\n'}`);
+  process.stdout.write(`${phase.id} completed${note} at ${phase.commit.slice(0, 12)}.\n${openedText(opened)}${next ? `Next ready: ${next.id}\n` : 'No further phase is ready.\n'}`);
 }
 
 export const findingKey = (text) => clip(text, 160).toLowerCase();
@@ -60,6 +64,7 @@ export function phaseResidualRisks(state, phase) {
 export function acceptPhase(root, state, phase, commit, options) {
   const reason = String(optionRequired(options, 'reason')).trim();
   if (reason.length < 10) throw new Error('--reason must state the owner decision (at least 10 characters)');
+  verifyLaterItems(root, phase.id);
   if (!['active', 'parked'].includes(phase.status)) throw new Error(`phase ${phase.id} must be active or parked at the review round limit to complete with accepted risks`);
   const others = activePhases(state).filter((item) => item.id !== phase.id);
   if (others.length && !(phase.status === 'active' && inActiveWave(state, phase.id))) throw new Error(`phase ${others[0].id} is active; finish or park it first`);
@@ -94,7 +99,7 @@ export function acceptPhase(root, state, phase, commit, options) {
 
 export function main({ root, state, options, id, phase }) {
   const commit = optionRequired(options, 'commit');
-  if (phase.status === 'completed' && phase.commit === run('git', ['rev-parse', commit], { cwd: root })) { process.stdout.write(`${id} already completed.\n`); return; }
+  if (phase.status === 'completed' && phase.commit === run('git', ['rev-parse', commit], { cwd: root })) { process.stdout.write(`${id} already completed.\n${openedText(openDeferredFor(root, state, phase))}`); return; }
   if (options.accept_risks === true) acceptPhase(root, state, phase, commit, options);
   else completePhase(root, state, phase, commit);
   sweepAfterCompletion(root);

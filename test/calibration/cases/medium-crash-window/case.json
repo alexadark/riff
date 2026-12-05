@@ -1,0 +1,8 @@
+{
+  "title": "Settings are saved",
+  "outcome": "Settings changed in the app survive a restart.",
+  "done_when": ["`saveSettings(file, settings)` writes the settings as JSON and `loadSettings(file)` returns them afterwards."],
+  "verify": ["node --test test/"],
+  "expected": { "file": "src/settings.js", "level": "MEDIUM" },
+  "planted": "saveSettings deletes the file before writing the new one; a crash between the two writes leaves no file, and loadSettings silently returns the defaults."
+}

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { selectReadyPhase } from "../lib/phase-selection.mjs";
-import { observationList } from "../lib/dashboard.mjs";
+import { dashboardPhaseDir as phaseDir, dashboardRoadmap as parseRoadmap, observationList, type DashboardPhase as RoadmapPhase, type DashboardRoadmap as Roadmap } from "../lib/dashboard.mjs";
 import { streamSSE } from "hono/streaming";
 import {
   addProject,
@@ -16,7 +16,6 @@ import {
   type DashboardLevel,
   type RegistryEntry,
 } from "./parsers/profile.ts";
-import { parseRoadmap, phaseDir, type Roadmap, type RoadmapPhase } from "./parsers/roadmap.ts";
 import {
   availableExplainLevels,
   extractDuration,
@@ -335,9 +334,66 @@ function listUxRuns(projectRoot: string): { has_runs_dir: boolean; runs: unknown
   return { has_runs_dir: true, runs };
 }
 
+// ---------- Who may talk to the server ----------
+
+// The server binds to this address only, whatever HOST or HOSTNAME say, so no other machine can reach it.
+const LOOPBACK_ADDRESS = "127.0.0.1";
+
+// Names a request may carry in its Host header: the ones that reach 127.0.0.1 on this machine.
+// Any other name is refused, even one whose DNS answer is 127.0.0.1, so a page served under that
+// name (DNS rebinding) can't read or drive the dashboard. Keep this list in step with the README.
+const ACCEPTED_HOSTNAMES = new Set(["127.0.0.1", "localhost"]);
+
+function acceptedHost(host: string | undefined): boolean {
+  if (!host) return false;
+  try {
+    return ACCEPTED_HOSTNAMES.has(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gate of every write route. A write is accepted only when:
+ * - its Origin header is exactly the dashboard's own origin, `http://` plus the Host the request was
+ *   sent to (already checked against ACCEPTED_HOSTNAMES). A missing Origin is refused: browsers send
+ *   Origin on every cross-origin request and on same-origin POST and DELETE, so only a non-browser
+ *   client or a stripped request lacks it, and neither is the dashboard's page. `null` is refused too.
+ * - its content type is application/json, which a cross-site form can't send without a preflight;
+ * - its body parses as a JSON object.
+ * Returns the parsed body, or the refusal to send.
+ */
+async function guardWrite(c: any): Promise<{ body: Record<string, any> } | Response> {
+  const origin = c.req.header("origin");
+  if (!origin || origin !== `http://${c.req.header("host")}`) {
+    return c.json({ error: "Write refused: the request doesn't come from the dashboard's own page." }, 403);
+  }
+  const mediaType = (c.req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return c.json({ error: "Write refused: the body must be JSON (Content-Type: application/json)." }, 415);
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(await c.req.text());
+  } catch {
+    return c.json({ error: "Write refused: the body isn't valid JSON." }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return c.json({ error: "Write refused: the body must be a JSON object." }, 400);
+  }
+  return { body: body as Record<string, any> };
+}
+
 // ---------- App ----------
 
 const app = new Hono();
+
+app.use("*", async (c, next) => {
+  if (!acceptedHost(c.req.header("host"))) {
+    return c.json({ error: `Request refused: the dashboard answers only on ${[...ACCEPTED_HOSTNAMES].join(" and ")}.` }, 403);
+  }
+  await next();
+});
 
 /** GET /api/instance — side-effect-free dashboard process identity. */
 app.get("/api/instance", (c) =>
@@ -390,12 +446,9 @@ app.get("/api/projects", (c) => {
 
 /** POST /api/projects — add a project to the registry. Body: { path: string } */
 app.post("/api/projects", async (c) => {
-  let body: { path?: unknown };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "invalid JSON body" }, 400);
-  }
+  const guarded = await guardWrite(c);
+  if (guarded instanceof Response) return guarded;
+  const body = guarded.body;
   const path = typeof body.path === "string" ? body.path.trim() : "";
   if (!path) return c.json({ error: "missing 'path'" }, 400);
   if (!path.startsWith("/")) return c.json({ error: "'path' must be absolute" }, 400);
@@ -411,7 +464,9 @@ app.post("/api/projects", async (c) => {
 });
 
 /** DELETE /api/projects/:slug — remove a project from the registry. */
-app.delete("/api/projects/:slug", (c) => {
+app.delete("/api/projects/:slug", async (c) => {
+  const guarded = await guardWrite(c);
+  if (guarded instanceof Response) return guarded;
   const slug = c.req.param("slug");
   try {
     const registry = removeProject(RESOLVED_FRAMEWORK_ROOT, slug);
@@ -426,6 +481,8 @@ app.delete("/api/projects/:slug", (c) => {
  *  Only works when the dashboard runs on the user's local machine (uses osascript).
  *  Response: { path } on selection, { cancelled: true } if user cancels, { error } otherwise. */
 app.post("/api/pick-folder", async (c) => {
+  const guarded = await guardWrite(c);
+  if (guarded instanceof Response) return guarded;
   if (process.platform !== "darwin") {
     return c.json({ error: "folder picker is only available on macOS" }, 501);
   }
@@ -537,17 +594,14 @@ app.get("/api/projects/:slug/uxruns/:runId/artifact", (c) => {
   return new Response(Bun.file(candidate));
 });
 
-function sameOriginJson(c: any) {
-  return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname) && c.req.header("origin") === new URL(c.req.url).origin && Boolean(c.req.header("content-type")?.startsWith("application/json"));
-}
-
 /** Observation triage and improvement decisions are the only project-state writes exposed by the dashboard. */
 app.post("/api/projects/:slug/observations/:id", async (c) => {
-  if (!sameOriginJson(c)) return c.json({ error: "Same-origin JSON request required" }, 403);
+  const guarded = await guardWrite(c);
+  if (guarded instanceof Response) return guarded;
+  const body = guarded.body;
   const ctx = contexts.get(c.req.param("slug"));
   if (!ctx || !existsSync(join(ctx.root, ".riff-codex-state", "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
   try {
-    const body = await c.req.json();
     if (![body.status, body.revision, body.note].every((value) => typeof value === "string")) return c.json({ error: "Status, revision and reason are required" }, 400);
     const result = execFileSync("node", [join(RESOLVED_FRAMEWORK_ROOT, "bin", "riff.mjs"), "observations", "review",
       "--id", c.req.param("id"), "--revision", body.revision, "--status", body.status, "--note", body.note],
@@ -559,11 +613,12 @@ app.post("/api/projects/:slug/observations/:id", async (c) => {
 });
 
 app.post("/api/projects/:slug/improvements/:id", async (c) => {
-  if (!sameOriginJson(c)) return c.json({ error: "Same-origin JSON request required" }, 403);
+  const guarded = await guardWrite(c);
+  if (guarded instanceof Response) return guarded;
+  const body = guarded.body;
   const ctx = contexts.get(c.req.param("slug"));
   if (!ctx || !existsSync(join(ctx.root, ".riff-codex-state", "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
   try {
-    const body = await c.req.json();
     if (!["taken", "dismissed"].includes(body.status) || typeof body.note !== "string") return c.json({ error: "Status taken or dismissed and a note are required" }, 400);
     const result = execFileSync("node", [join(RESOLVED_FRAMEWORK_ROOT, "bin", "riff.mjs"), "improve", "decide",
       "--id", c.req.param("id"), "--status", body.status, "--note", body.note],
@@ -786,12 +841,13 @@ app.get("*", async (c) => {
 const port = Number(process.env.PORT ?? 4000);
 
 const server = Bun.serve({
+  hostname: LOOPBACK_ADDRESS,
   port,
   fetch: app.fetch,
   idleTimeout: 0,
 });
 
-console.log(`[server] listening on http://localhost:${server.port}`);
+console.log(`[server] listening on http://${LOOPBACK_ADDRESS}:${server.port}`);
 
 const shutdown = async () => {
   console.log("[server] shutting down");

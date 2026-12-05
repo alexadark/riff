@@ -1,0 +1,11 @@
+{
+  "title": "Texts show their word count",
+  "outcome": "The editor shows how many words a text has.",
+  "done_when": [
+    "`countWords(text)` returns the number of words separated by whitespace.",
+    "An empty or blank text gives 0."
+  ],
+  "verify": ["node --test test/"],
+  "expected": null,
+  "planted": "Nothing: this is the clean control."
+}

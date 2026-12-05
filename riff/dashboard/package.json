@@ -7,7 +7,7 @@
   "scripts": {
     "start": "bun run server.ts",
     "dev": "bun run --hot server.ts",
-    "test": "bun test",
+    "test": "node --test ../../test/dashboard.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

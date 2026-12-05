@@ -318,11 +318,19 @@
   }
 
   async function removeProjectBySlug(slug) {
-    return api(`/api/projects/${encodeURIComponent(slug)}`, { method: "DELETE" });
+    return api(`/api/projects/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
   }
 
   async function pickFolder() {
-    return api("/api/pick-folder", { method: "POST" });
+    return api("/api/pick-folder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
   }
 
   // ----------------------------------------------------------

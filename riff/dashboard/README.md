@@ -27,6 +27,26 @@ bun install
 bun run start
 ```
 
+The tests start the real server with Bun: `node --test test/dashboard.test.mjs` from the repository root (or `bun run test` here). Without Bun they're skipped with a message.
+
+## Who can reach it
+
+The server listens on `127.0.0.1` only. It ignores `HOST` and `HOSTNAME`, so another machine on the network can't connect.
+
+It answers only requests whose `Host` header names one of these:
+
+- `127.0.0.1` (the address `riff dashboard` opens)
+- `localhost`
+
+Any other name is refused with HTTP 403, even one that resolves to `127.0.0.1`, such as an alias in `/etc/hosts`, a custom local domain or a tunnel that forwards the original name. Open the dashboard as `http://127.0.0.1:<port>` or `http://localhost:<port>`. A setup that needs another name has to forward with the `Host` header rewritten to one of these.
+
+The write routes are adding a project, removing a project, picking a folder, reviewing an observation and deciding an improvement. Each accepts a request only when:
+
+- its `Origin` header is the dashboard's own origin, `http://` followed by the `Host` it was sent to. A request with no `Origin`, or `Origin: null`, is refused: browsers send `Origin` on every cross-origin request and on same-origin `POST` and `DELETE`.
+- its `Content-Type` is `application/json` and its body is a JSON object.
+
+A refused write gets HTTP 403 (origin), 415 (content type) or 400 (body), with the reason in `error`, which the page shows in its usual error message.
+
 ## Project formats
 
 Projects of the original RIFF framework are read from:
@@ -43,6 +63,8 @@ RIFF projects are read from (since the rename, `.riff-codex-state` is a link to 
 - `.riff-codex-state/events.ndjson`
 - `.riff-codex-state/dashboard/phases/<id>-<slug>/EXPLAIN.simple.md`
 - `.riff-codex-state/dashboard/phases/<id>-<slug>/EXPLAIN-POST.simple.md`
+
+The roadmap is read by the same code as the CLI (`riff/lib/roadmap.mjs`, through `dashboardRoadmap` in `riff/lib/dashboard.mjs`), so the dashboard and `riff status` show the same phases. A roadmap the CLI can't read shows no phases, and the server log gives the reason.
 
 The RIFF state view includes the active wave, next ready phase, last commit and validation, functional and security reviews, security findings in plain language, required human action, recent events, and recorded model routing.
 The phase board projects live RIFF states into the fixed columns `Todo`, `In progress`, `Done`, `Blocked`, and `Skipped`. It supports string identifiers such as `2-design` and only renders priorities explicitly declared in the roadmap.

@@ -1,8 +1,10 @@
 const RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
+// A phase held back by an open or failed deferred entry (riff/lib/deferred.mjs writes `deferredBlockedBy`)
+// isn't selectable; every other ready phase is.
 function readyPhases(phases) {
   const completed = new Set(phases.filter((phase) => ['completed', 'skipped'].includes(phase.status)).map((phase) => phase.id));
-  return phases.filter((phase) => phase.status === 'ready' && (phase.depends_on ?? []).every((id) => completed.has(id)))
+  return phases.filter((phase) => phase.status === 'ready' && !phase.deferredBlockedBy?.length && (phase.depends_on ?? []).every((id) => completed.has(id)))
     .sort((left, right) => (RANK[left.priority] ?? 4) - (RANK[right.priority] ?? 4));
 }
 

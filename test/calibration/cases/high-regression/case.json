@@ -1,0 +1,8 @@
+{
+  "title": "Task lists can be limited",
+  "outcome": "A caller can ask for the first N tasks only.",
+  "done_when": ["`listTasks(tasks, { limit })` returns at most `limit` tasks, in the order they were added."],
+  "verify": ["node --test test/"],
+  "expected": { "file": "src/tasks.js", "level": "HIGH" },
+  "planted": "Without a limit, Number(undefined) is NaN and slice(0, NaN) is empty, so the existing command lists no task."
+}

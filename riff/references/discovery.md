@@ -95,15 +95,21 @@ The independent discovery review artifact has this existing version 1 shape:
 }
 ```
 
-The reviewer must be independent of the authoring pass. Findings are corrected in the dossier, then the candidate is snapshotted and reviewed again. Evidence is an attestation of what the reviewer checked; it is not proof of product truth, external availability, or implementation behavior.
+The reviewer must be independent of the authoring pass. Evidence is an attestation of what the reviewer checked; it is not proof of product truth, external availability, or implementation behavior.
 
-Use the CLI lifecycle exactly:
+Run the dossier review once, after the last edit of the session. Don't review intermediate versions of the dossier while you are still editing it. `review run --type discovery` takes the snapshot itself, so one command reviews the dossier as it stands; record the result with the command it prints:
 
 ```text
-node .riff-cli/bin/riff.mjs discovery snapshot
+node .riff-cli/bin/riff.mjs review run --type discovery
 node .riff-cli/bin/riff.mjs discovery review --evidence FILE
 node .riff-cli/bin/riff.mjs discovery check
 ```
+
+`discovery snapshot` stays available to read the digest without a review.
+
+The review blocks only on what the next ready phases need. The context names the phases that are ready next, and every finding names the phase it concerns, or `[dossier]` for the dossier as a whole. A HIGH finding that concerns only a later phase is recorded as MEDIUM, with its original level kept in the artifact (`findings[].phase`, `findings[].original_severity`). `node .riff-cli/bin/riff.mjs wave context PHASE` lists the kept findings of that phase until a later dossier review no longer reports them: read them when the phase starts and settle them in the dossier or the phase.
+
+When the review fails, correct the blocking findings in one pass, then run the review once more. Two failed rounds at most: after the second, record the unresolved findings as a blocker instead of a third round.
 
 `discovery check` verifies the manifest structure, mandatory and listed files, current digest, and an intact passing independent review. `wave activate` enforces this readiness for enrolled projects. Legacy projects are not silently enrolled. Once a project is enrolled, removing the manifest cannot bypass the gate.
 

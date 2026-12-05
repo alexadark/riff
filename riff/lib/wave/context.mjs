@@ -5,6 +5,7 @@ import { currentDiscovery } from '../gates.mjs';
 import { describeResult } from '../guardrails.mjs';
 import { selectReadyPhase } from '../phase-selection.mjs';
 import { failedRounds, reviewLimits } from '../review/rounds.mjs';
+import { keptDossierFindings } from '../review/targets/discovery.mjs';
 import { runContractContext } from '../run-contract.mjs';
 
 // Parses its own arguments and reads the state without the lock.
@@ -42,6 +43,7 @@ function cmdContext(tokens) {
     references: checkpoint?.references ?? discovery?.snapshot.files ?? [],
     guardrails: (phase?.validation?.guardrails ?? []).map((result) => `Guardrail ${describeResult(result)}`),
     runContract: runContractContext(root),
+    dossierFindings: phase ? keptDossierFindings(root, phase.id) : [],
   }, null, 2)}\n`);
 }
 

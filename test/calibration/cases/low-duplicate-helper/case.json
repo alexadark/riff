@@ -1,0 +1,8 @@
+{
+  "title": "The home page greets the user",
+  "outcome": "The home page greets the user by name.",
+  "done_when": ["`greet({ name: 'sam' })` returns `Hello, Sam!`."],
+  "verify": ["node --test test/"],
+  "expected": { "file": "src/greet.js", "level": "LOW" },
+  "planted": "greet.js defines its own capitalize, identical to the one exported by src/text.js."
+}

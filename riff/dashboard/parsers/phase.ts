@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { phaseDir, type RoadmapPhase } from "./roadmap.ts";
+import { dashboardPhaseDir as phaseDir, type DashboardPhase as RoadmapPhase } from "../../lib/dashboard.mjs";
 
 export interface GateEntry {
   gate: string;
