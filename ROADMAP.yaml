@@ -1,5 +1,7 @@
 version: 1
-project: riff
+project:
+  name: riff
+  objective: A coding agent builds a product phase by phase with proof at each step, and a launched build reaches its final report without asking a question.
 # Phases of the RIFF framework itself.
 phases:
   - id: P-001
