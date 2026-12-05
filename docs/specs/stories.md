@@ -6,12 +6,12 @@ Acceptance criteria are the `done_when` lines of the phases in `ROADMAP.yaml`. A
 
 | ID | Story | Phases | Criteria |
 | --- | --- | --- | --- |
-| S-001 | As the owner, I want a launched wave to reach its final report without asking me anything, so that I can leave while it builds. | P-013, P-014, P-017, P-018, P-019, P-026 | AC-013-4, AC-014-2, AC-014-3, AC-017-2, AC-017-6, AC-018-1, AC-018-2, AC-018-6, AC-019-1, AC-026-1 |
+| S-001 | As the owner, I want a launched wave to reach its final report without asking me anything, so that I can leave while it builds. | P-013, P-014, P-017, P-018, P-019, P-026 | AC-013-4, AC-014-2, AC-014-3, AC-017-2, AC-017-7, AC-018-1, AC-018-2, AC-018-6, AC-019-1, AC-026-1 |
 | S-002 | As the owner, I want to know before launch every access, permission and human gesture the build needs, so that nothing predictable stops it. | P-013, P-014 | AC-013-1, AC-013-2, AC-013-5, AC-013-7, AC-014-5 |
 | S-003 | As the owner, I want a run that was cut (closed laptop, host crash, quota) to pick up at the exact step, so that no finished work is redone and no phase is driven twice. | P-021 | AC-021-1 to AC-021-5 |
 | S-004 | As the owner, I want figures for each run (questions, stops by cause, waiting, review cost), so that I can tell whether a change to RIFF helped. | P-012, P-026 | AC-012-1 to AC-012-6, AC-026-1 |
 | S-005 | As the owner, I want a passing review to mean that each acceptance line was checked by a reviewer RIFF really called, so that I can trust it without reading the code. | P-007, P-011, P-016 | AC-007-1 to AC-007-3, AC-011-4, AC-016-1, AC-016-2, AC-016-6 |
-| S-006 | As the owner, I want reviews to cost time and budget in proportion to what changed, so that the run doesn't wait on them. | P-008, P-009, P-010, P-022 | AC-008-4, AC-008-5, AC-009-1 to AC-009-3, AC-010-1, AC-010-3, AC-022-2, AC-022-7 |
+| S-006 | As the owner, I want reviews to cost time and budget in proportion to what changed, so that the run doesn't wait on them. | P-008, P-009, P-010, P-022 | AC-008-5, AC-008-6, AC-009-1 to AC-009-3, AC-010-1, AC-010-3, AC-022-2, AC-022-7 |
 | S-007 | As the maintainer, I want each concern of RIFF in its own module and each verify line to be a command, so that several phases change RIFF at once and a check that can't fail is noticed. | P-004, P-015 | AC-004-1 to AC-004-6, AC-015-1, AC-015-2 |
 | S-008 | As a user of another host or another model, I want RIFF to work the same, so that it doesn't depend on one vendor. | P-005, P-008, P-020, P-026 | AC-005-1 to AC-005-3, AC-008-2, AC-020-1, AC-020-2, AC-026-2 to AC-026-4 |
 | S-009 | As the owner of projects in progress, I want them to use a numbered copy of RIFF under one name, so that editing the framework doesn't break them and moving them is one command. | P-025 | AC-025-1 to AC-025-8 |
@@ -69,4 +69,4 @@ A project in the middle of a phase is refused; a project of the original framewo
 
 - The value of a credential is never printed, logged or written to an event (AC-013-3).
 - A destructive operation can't be granted in advance (AC-013-5).
-- Every decision RIFF takes alone during a run (set aside, best attempt, skipped reviewer, deferred check) is an event in `events.ndjson` and a line of the final report (AC-018-6, AC-008-4, AC-014-2).
+- Every decision RIFF takes alone during a run (set aside, best attempt, skipped reviewer, deferred check) is an event in `events.ndjson` and a line of the final report (AC-018-6, AC-008-5, AC-014-2).
