@@ -223,7 +223,7 @@ phases:
     stories: [S-005]
     owns: ["test/calibration", "test/calibration.test.mjs", "docs/calibration.md"]
     risks:
-      - A run costs more than announced.
+      - A run uses more quota or money than its limits allow.
       - Seven cases are read as a statistic.
     done_when:
       - "`test/calibration` holds six planted cases, two each at HIGH, MEDIUM and LOW, and one clean control. Each case is a small candidate, its phase contract and the expected finding (file and level)."
@@ -558,7 +558,7 @@ phases:
       - "`test/e2e/twelve-phases.test.mjs` drives a twelve-phase fixture with `riff next` only, with stand-in hosts and reviewers. The scenario includes an access missing at preflight and then provided, two phases built side by side, a review that fails twice, a `verify_later` item, a background review that fails, and a kill in the middle. It reaches the final report with no stop that needs a human, and `riff metrics` on its log reports zero questions."
       - "The same scenario passes on every host fixture."
       - "`node test/e2e/real-run.mjs --other-host --max-usd AMOUNT` builds a two-phase fixture for real on an installed host other than the one that built this version, through `riff next`, with a real functional review. It is a `verify_later` item of this phase: the phase attempts it once, and when that host isn't installed, can't be reached or is out of quota, the command says which and the entry stays open in the deferred queue. The phase completes on the fixture proof either way."
-      - "docs/support-matrix.md records for each host what was verified, what is limited and what is unverified, with host and model versions, date, result and cost of the real run."
+      - "docs/support-matrix.md records for each host what was verified, what is limited and what is unverified, with host and model versions, and either the date, result and cost of the real run or the reason it didn't run, with that host marked unverified."
     verify:
       - "node --test test/e2e/twelve-phases.test.mjs"
     verify_later:

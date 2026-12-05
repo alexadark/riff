@@ -14,7 +14,7 @@
 | R-008 | The stand-in hosts prove the stand-ins. | P-005, P-026 | One real run on a second host, recorded in the support matrix with what stays unverified. |
 | R-009 | A check that calls real models costs too much or can't run for lack of quota, and stops the build. | P-011, P-026 | Hard limits in the command (`--max-calls`, `--max-usd`); a run that can't happen is recorded as not run and never blocks its phase. |
 | R-010 | Moving projects to the numbered copy breaks one. | P-025 | Dry run first, backup, refusal while a phase is active, tests on three layouts; the machine-level renames are run by the owner. |
-| R-011 | This version is built with the old rules, so the build itself stops for the reasons the version removes. | Build instructions | Accepted (DEC-010). The proof of the target is P-026 and the next real project. |
+| R-011 | This version starts its build with the old rules, so the build can stop for reasons the version removes. | Build instructions | Limited by build instruction 4 (DEC-021): the driver never waits for an answer, and the remaining stops are listed there. The proof of the target is P-026 and the next real project. |
 | R-012 | Shortened skills lose a rule that no code enforces. | P-023 | Each removed rule is named with the test or command that enforces it. |
 | R-013 | A delta review misses a defect visible only in the whole. | P-009 | Size limit, full review above it; the delivery review still reads the whole version. |
 | R-014 | Seven planted cases are read as a rate. | P-011 | The report says so in its own text. |
@@ -37,7 +37,7 @@ Two commands in the roadmap call real models. Both carry hard limits, and neithe
 | P-011 | `node test/calibration/run.mjs --role functional --max-calls 7 --max-usd 10` | 7 calls, 10 USD | Exits 0; `docs/calibration.md` records that it didn't run and why |
 | P-026 | `node test/e2e/real-run.mjs --other-host --max-usd 10` | 10 USD | It is a `verify_later` item: the entry stays open in the deferred queue and the support matrix says unverified |
 
-For this build the reviewers and the second host run on flat plans, so the limits bound quota, not money. The second host has a small quota: the security reviews use it first, and the real run of P-026 comes last.
+For this build the reviewers and the second host run on flat plans, so the limits bound quota, not money. The second host has a small quota: the security reviews use it first, and the real run of P-026 comes after them. The delivery review runs after that and falls back to the first reviewer when the quota is gone.
 
 ### Evidence boundaries
 
