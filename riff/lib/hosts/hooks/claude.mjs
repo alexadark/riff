@@ -21,3 +21,18 @@ export function mergeClaudeSettings(existing, script = CLI_SCRIPT) {
   for (const plugin of RETIRED_CLAUDE_PLUGINS) delete settings.enabledPlugins[plugin];
   return settings;
 }
+
+// The turn end as this host sends and reads it. Its Stop input has no `turn_id`; `stop_hook_active` says a Stop
+// hook already held this turn. A subagent's turn end comes as SubagentStop (newer versions also pass `agent_id`).
+// `decision: "block"` with a reason keeps the agent working and hands it the reason.
+export const turnEnd = {
+  recognizes: (payload) => Boolean(payload) && typeof payload === 'object' && payload.turn_id === undefined,
+  read: (payload) => ({ subagent: payload.hook_event_name === 'SubagentStop' || typeof payload.agent_id === 'string', heldBefore: payload.stop_hook_active === true }),
+  hold: (message) => ({ decision: 'block', reason: message }),
+  heldMessage: (output) => (output?.decision === 'block' && typeof output.reason === 'string' ? output.reason : null),
+  input: ({ subagent = false, heldBefore = false } = {}) => ({
+    session_id: 'session-standin', transcript_path: null, cwd: process.cwd(), permission_mode: 'default',
+    hook_event_name: subagent ? 'SubagentStop' : 'Stop', stop_hook_active: heldBefore,
+    ...(subagent ? { agent_id: 'agent-standin', agent_type: 'worker' } : {}),
+  }),
+};

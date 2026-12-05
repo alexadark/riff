@@ -159,6 +159,6 @@ test('a roadmap without verify_later completes, selects and finishes as before',
   assert.ok(!('deferred' in state));
   assert.ok(!('deferredBlockedBy' in state.phases[0]));
   assert.equal(eventsOf(root, 'deferred_opened').length, 0);
-  assert.equal(runCli(root, 'finish', '--check'), `Ready for explicit Git finalization at ${head}.\nNo push, merge or deployment performed.\nClosed run R-0001.\n`);
+  assert.equal(runCli(root, 'finish', '--check'), `Ready for explicit Git finalization at ${head}.\nNo push, merge or deployment performed.\nFinal report: .riff-data/final-reports/R-0001.md\nClosed run R-0001.\n`);
   assert.equal(runCli(root, 'deferred', 'list'), 'The deferred queue is empty.\n');
 });

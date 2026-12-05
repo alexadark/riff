@@ -1,6 +1,8 @@
 import { optionRequired } from '../core/cli.mjs';
 import { receiptFor } from '../core/evidence.mjs';
+import { event } from '../core/events.mjs';
 import { activePhase, markPhase } from '../core/state.mjs';
+import { dependentsOf } from '../phase-selection.mjs';
 import { failedRounds } from '../review/rounds.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
@@ -32,12 +34,17 @@ export function loopStopKind(root, state, phase, options) {
   return kind;
 }
 
-// Park, block and await stop the active phase the same way; only the status differs.
+// Park, block and await stop the active phase the same way; only the status differs. A stop with a recorded
+// blocker kind sets the phase aside for the run with every phase that depends on it (phase-selection.mjs,
+// setAsidePhases): the run goes on with the other ready phases, and the final report lists them.
 export function stopPhase({ root, state, options, autonomy, id, phase }, status) {
   activePhase(state, phase);
   const blockerKind = autonomy === 'loop' ? loopStopKind(root, state, phase, options) : options.kind ?? null;
   markPhase(root, state, phase, status, optionRequired(options, 'reason'), blockerKind);
-  process.stdout.write(`${id} is ${status}.\n`);
+  if (!blockerKind) { process.stdout.write(`${id} is ${status}.\n`); return; }
+  const dependents = dependentsOf(state.phases, id);
+  event(root, 'phases_set_aside', { phase: id, kind: blockerKind, dependents });
+  process.stdout.write(`${id} is ${status} and set aside for this run${dependents.length ? ` with the phases that depend on it: ${dependents.join(', ')}` : ''}. riff next goes on with the other ready phases.\n`);
 }
 
 export function main(context) {

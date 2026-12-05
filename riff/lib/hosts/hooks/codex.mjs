@@ -82,3 +82,18 @@ export function hooksHash(hooks) {
   }
   return sha(JSON.stringify(managed));
 }
+
+// The turn end as this host sends and reads it. Its Stop input carries `turn_id` (a field of its own) and
+// `stop_hook_active` when a Stop hook already continued the turn; a subagent's turn end comes as SubagentStop
+// with `agent_id`. `decision: "block"` with a reason makes it continue, the reason being the next prompt.
+export const turnEnd = {
+  recognizes: (payload) => typeof payload?.turn_id === 'string',
+  read: (payload) => ({ subagent: payload.hook_event_name === 'SubagentStop' || typeof payload.agent_id === 'string', heldBefore: payload.stop_hook_active === true }),
+  hold: (message) => ({ decision: 'block', reason: message }),
+  heldMessage: (output) => (output?.decision === 'block' && typeof output.reason === 'string' ? output.reason : null),
+  input: ({ subagent = false, heldBefore = false } = {}) => ({
+    session_id: 'session-standin', transcript_path: null, cwd: process.cwd(), model: 'standin', turn_id: 'turn-standin',
+    hook_event_name: subagent ? 'SubagentStop' : 'Stop', stop_hook_active: heldBefore, last_assistant_message: null,
+    ...(subagent ? { agent_id: 'agent-standin', agent_type: 'worker', agent_transcript_path: null } : {}),
+  }),
+};

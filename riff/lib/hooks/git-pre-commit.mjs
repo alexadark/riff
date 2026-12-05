@@ -52,11 +52,15 @@ function preCommit(root) {
   if (!actives.length) return 0;
   const candidate = candidateTree(root);
   const planning = {};
+  const bestAttempt = [];
   for (const active of actives) {
     const label = actives.length > 1 ? ` (phase ${active.id})` : '';
     // A staged tree that differs from the validated and reviewed tree only in planning documents keeps that evidence.
-    const { files, failure } = phaseProof(root, state, active, candidate);
+    const { tree, files, failure } = phaseProof(root, state, active, candidate);
     if (files.length) planning[active.id] = files;
+    // A phase accepted as best attempt (P-018) passes on the tree it accepted, through the waiver phaseProof reads;
+    // the event names it, so a commit let through with open findings shows in the log.
+    if (!failure && active.acceptance?.source === 'best-attempt' && active.acceptance.tree === tree) bestAttempt.push(active.id);
     if (failure) {
       const reason = failure.kind === 'validation' ? failure.reason
         : failure.kind === 'security' ? 'this sensitive wave needs a fresh passing security receipt for this exact staged tree.'
@@ -65,7 +69,7 @@ function preCommit(root) {
       return 1;
     }
   }
-  event(root, 'git_pre_commit', { phase: actives.map((phase) => phase.id).join(','), candidate, ...(Object.keys(planning).length ? { planningOnly: planning } : {}) });
+  event(root, 'git_pre_commit', { phase: actives.map((phase) => phase.id).join(','), candidate, ...(Object.keys(planning).length ? { planningOnly: planning } : {}), ...(bestAttempt.length ? { acceptedBestAttempt: bestAttempt } : {}) });
   return 0;
 }
 

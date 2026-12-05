@@ -7,7 +7,8 @@ import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
 import { checkTerminalPhaseEvidence, discoveryGate, pendingObservationError, phaseProof, proofVerdict, requireValidation } from '../gates.mjs';
 import { baseGuardrails } from '../guardrails.mjs';
 import { improvementPassError } from '../improvements.mjs';
-import { failedRounds, reviewLimits } from '../review/rounds.mjs';
+import { setAsidePhases } from '../phase-selection.mjs';
+import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
 import { readRunContract } from '../run-contract.mjs';
 import { classifyVerifyLines, proofsFor } from '../verify-commands.mjs';
@@ -36,7 +37,8 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //   maxFailedRounds,         the review round limit, as the review commands read it
 //   phases: { [id]: ... }    for each active phase, see activePhaseFacts
 //   pendingIntegration: []   phases completed in a batch worktree and not here: { phase, worktree, branch, merged }
-//   end: null | { terminalError, trackedClean, delivery: { valid, failedOnHead } }   when no phase is active
+//   end: null | { terminalError, trackedClean, delivery: { valid, failedOnHead } }   when no phase is active and
+//                            every phase is finished or set aside (phase-selection.mjs, setAsidePhases)
 // }
 
 const git = (root, args, input) => {
@@ -87,6 +89,8 @@ function gatherFacts(root, facts, roadmap) {
   for (const phase of active) {
     const base = { tree: baseTrees[bases.indexOf(phase.baseCommit)] ?? null, changed: changed.get(phase.baseCommit) ?? [] };
     facts.phases[phase.id] = activePhaseFacts(root, state, phase, facts.git, base, retries.get(phase.id) ?? null);
+    // Only a run contract that keeps the best attempt needs the plan; it reads Git and the stored evidence.
+    if (facts.contract?.onReviewLimit === 'best-attempt') facts.phases[phase.id].bestAttempt = bestAttemptFacts(root, state, phase, facts);
   }
   facts.pendingIntegration = pendingIntegration(root, state);
   if (!active.length) facts.end = endFacts(root, state, facts.git);
@@ -161,10 +165,12 @@ function retryTimes(root) {
 //                          (never seen failing, not a guardrail of the base commit)
 //   validation: { exact, valid }     exact: valid for this exact staged tree, as a review requires;
 //                          valid: the gates' verdict for the staged tree
-//   reviews: { [type]: { valid, failedOnStaged, failedRounds, lastFindings } }   for functional and security
+//   reviews: { [type]: { valid, failedOnStaged, failedRounds } }   for functional and security
 //   stagedProof, headProof the first proof kind that fails for the staged tree and for HEAD's tree, or null
 //   retryAt,               when the targeted correction was last recorded, or null
 //   improvementNeeded,     the last open phase without its improvement pass
+//   bestAttempt,           with a run contract that keeps the best attempt: null, or what accepting it would do
+//                          (see bestAttemptFacts)
 // }
 function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: baseTree, changed }, retryAt) {
   const commands = classifyVerifyLines(root, phase.verify).filter((entry) => entry.argv);
@@ -183,7 +189,6 @@ function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: base
       valid: proofVerdict(root, state, { kind: type, phase, tree: staged }).valid,
       failedOnStaged: receipt?.status === 'fail' && receipt.candidate === staged,
       failedRounds: failedRounds(phase, type),
-      lastFindings: ((phase.reviewRounds?.[type]?.log ?? []).at(-1)?.findings ?? []).map((finding) => String(finding.severity ?? 'INFO').toUpperCase()),
     };
   }
   const stagedProof = phaseProof(root, state, phase, staged).failure?.kind ?? null;
@@ -197,6 +202,21 @@ function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: base
     headProof: !headTree ? 'validation' : headTree === staged ? stagedProof : phaseProof(root, state, phase, headTree).failure?.kind ?? null,
     retryAt,
     improvementNeeded: improvementPassError(state, phase) !== null,
+  };
+}
+
+// The best attempt of an active phase at its review round limit, from review/rounds.mjs (bestAttemptPlan), the
+// function `wave complete --best-attempt` follows: { types, candidate, rounds, findings: [{ type, severity }],
+// problem: null | { kind, reason } }, or null when no review type is at its limit.
+function bestAttemptFacts(root, state, phase, facts) {
+  const plan = bestAttemptPlan(root, state, phase, { staged: facts.git.staged, unstaged: facts.git.unstaged, maxFailedRounds: facts.maxFailedRounds });
+  if (!plan) return null;
+  return {
+    types: plan.types,
+    candidate: plan.best?.candidate ?? null,
+    rounds: plan.best?.rounds ?? [],
+    findings: (plan.best?.findings ?? []).map((finding) => ({ type: finding.type, severity: finding.severity })),
+    problem: plan.problem,
   };
 }
 
@@ -228,8 +248,10 @@ function pendingIntegration(root, state) {
 }
 
 // After the last phase: whether every finished phase keeps its proof, HEAD is clean, and the delivery review holds.
+// Phases set aside for the run (a stop with a recorded blocker kind and its dependents) don't hold the end back.
 function endFacts(root, state, { headTree, staged, unstaged }) {
-  if (!state.runs?.current || state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status))) return null;
+  const aside = setAsidePhases(state.phases);
+  if (!state.runs?.current || state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status) && !aside.has(phase.id))) return null;
   let terminalError = null;
   try { checkTerminalPhaseEvidence(root, state); } catch (error) { terminalError = error.message; }
   const delivery = state.deliveryReview;

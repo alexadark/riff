@@ -70,6 +70,7 @@ const CASES = [
   ['T-12', 'a staged candidate is validated', activeFacts(), { action: 'validate', phase: 'a', command: ['wave', 'validate', 'a', '--run', '--paths', '["src/a.txt"]'] }],
   ['T-13', 'a validated candidate is reviewed', activeFacts({ stage: 'validated' }), { action: 'review', phase: 'a', command: ['review', 'run', '--type', 'functional', '--phase', 'a'] }],
   ['T-13', 'a sensitive phase gets a functional and a security review', activeFacts({ stage: 'validated', phaseExtra: { sensitive: true } }), { action: 'review', phase: 'a', command: ['review', 'run', '--type', 'functional,security', '--phase', 'a'] }],
+  ['T-14', 'a review at its round limit keeps the best attempt when the run contract says so', activeFacts({ stage: 'validated', contract: { onReviewLimit: 'best-attempt', accessesForUnfinished: 0 }, factsExtra: { reviews: { functional: review({ failedOnStaged: true, failedRounds: 2, lastFindings: ['HIGH'] }), security: review() }, bestAttempt: { types: ['functional'], candidate: STAGED, rounds: [{ type: 'functional', round: 2 }], findings: [{ type: 'functional', severity: 'HIGH' }], problem: null } } }), { action: 'accept-best-attempt', phase: 'a', command: ['wave', 'complete', 'a', '--best-attempt'] }],
   ['T-15', 'a review at its round limit sets the phase aside', activeFacts({ stage: 'validated', factsExtra: { reviews: { functional: review({ failedOnStaged: true, failedRounds: 2 }), security: review() } } }), { action: 'set-aside', phase: 'a', command: ['wave', 'park', 'a', '--kind', 'validation-failure', '--reason', 'functional review reached its round limit (2 of 2)'] }],
   ['T-15', 'a validation that fails after the targeted correction sets the phase aside', activeFacts({ phaseExtra: { attempts: 1, validation: failedValidation() }, factsExtra: { retryAt: '2026-12-05T09:00:00.000Z' } }), { action: 'set-aside', phase: 'a', command: ['wave', 'park', 'a', '--kind', 'validation-failure', '--reason', 'validation failed again after the targeted correction'] }],
   ['T-16', 'a proven candidate is committed', activeFacts({ stage: 'reviewed' }), { action: 'commit', phase: 'a', command: null }],
@@ -87,7 +88,6 @@ const LATER = [
   ['T-02', activeFacts({ state: { runs: { current: { id: 'R-0001', driver: { session: 'other' } }, last_id: 1 } } }), /driver/],
   ['T-03', facts({ jobs: [{ kind: 'review', phase: 'a', status: 'running' }] }), /detached/],
   ['T-04', facts({ jobs: [{ kind: 'review', phase: 'a', status: 'finished', recorded: false }] }), /detached/],
-  ['T-14', activeFacts({ stage: 'validated', contract: { onReviewLimit: 'best-attempt', accessesForUnfinished: 0 }, factsExtra: { reviews: { functional: review({ failedOnStaged: true, failedRounds: 2, lastFindings: ['HIGH'] }), security: review() } } }), /best attempt/],
 ];
 
 test('the table lists every row of the contract once, in order', () => {
@@ -116,7 +116,8 @@ for (const [row, input, reason] of LATER) {
 }
 
 test('T-23: a state the table does not cover stops with the facts read', () => {
-  const input = facts({ phases: [phase('a', { status: 'parked', blockerKind: 'validation-failure' }), phase('b', { depends_on: ['a'] })] });
+  // A stop with a recorded kind sets the phase aside (test/set-aside.test.mjs); one without a kind is the owner's.
+  const input = facts({ phases: [phase('a', { status: 'parked', blockerKind: null }), phase('b', { depends_on: ['a'] })] });
   const result = decide(input);
   assert.deepEqual([result.row, result.action, result.command], ['T-23', 'stop', null]);
   assert.match(result.reason, /a parked/);

@@ -1,10 +1,13 @@
 import { clip, now, optionRequired, run } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
+import { candidateTree } from '../core/git.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
 import { openDeferredFor, openedText, verifyLaterItems } from '../deferred.mjs';
 import { phaseProof, proofVerdict, requireEnrolledCompletionGates, requireImprovementPass, reviewTypesFor } from '../gates.mjs';
-import { failedRounds, reviewLimits } from '../review/rounds.mjs';
+import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
+import { readRunContract } from '../run-contract.mjs';
 import { sweepAfterCompletion } from '../worktrees.mjs';
+import { recordResidualRisk } from './risk.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
 export const takesPhase = true;
@@ -27,7 +30,10 @@ export function completePhase(root, state, phase, commit) {
   requireImprovementPass(state, phase);
   if (files.length) phase.planningDifference = { tree, commit_tree: commitTree, files };
   else delete phase.planningDifference;
-  markCompleted(root, state, phase, commit, files.length ? ` with the evidence of ${tree.slice(0, 12)} (only planning documents changed: ${files.join(', ')})` : '');
+  const bestAttempt = phase.acceptance?.source === 'best-attempt';
+  if (bestAttempt) phase.acceptance.commit = run('git', ['rev-parse', commit], { cwd: root });
+  const note = [files.length ? ` with the evidence of ${tree.slice(0, 12)} (only planning documents changed: ${files.join(', ')})` : '', bestAttempt ? ` as best attempt with ${phase.acceptance.risks.length} open finding(s)` : ''].join('');
+  markCompleted(root, state, phase, commit, note);
 }
 
 export function markCompleted(root, state, phase, commit, note = '') {
@@ -92,7 +98,51 @@ export function acceptPhase(root, state, phase, commit, options) {
   markCompleted(root, state, phase, commit, ` with ${risks.length} accepted residual risk(s) by owner decision`);
 }
 
+// Best attempt (P-018, DEC-004): at the review round limit, when the run contract keeps the best attempt, the
+// pilot names `wave complete PHASE --best-attempt`. It restores the candidate with the fewest blocking findings
+// (the latest on a tie) in the index and working tree of the phase's paths only, checks its validation, records
+// each remaining blocking finding as a residual risk and the acceptance with its one question for the final
+// report. The phase stays active: the staged candidate is then committed, the pre-commit gate lets it through
+// (gates.mjs holds the accepted tree), and `wave complete --commit HEAD` completes it. A CRITICAL finding or a
+// HIGH finding of a security review is refused (DEC-018): the phase is set aside instead.
+export function acceptBestAttempt(root, state, phase) {
+  activePhase(state, phase);
+  // The contract accepts only best-attempt and park; a project without one parks as before.
+  if ((readRunContract(root)?.on_review_limit ?? 'park') !== 'best-attempt') throw new Error(`the run contract sets on_review_limit to park, or the project has none: set the phase aside with riff wave park ${phase.id} --kind validation-failure`);
+  const unstaged = run('git', ['diff', '--name-only', '-z'], { cwd: root }).split('\0').filter(Boolean);
+  const { maxFailedRounds } = reviewLimits(root);
+  const plan = bestAttemptPlan(root, state, phase, { staged: candidateTree(root), unstaged, maxFailedRounds });
+  if (!plan) throw new Error(`no required review of ${phase.id} is at its round limit without a proof for the staged tree; best attempt applies only at the limit`);
+  if (plan.problem) throw new Error(plan.problem.kind === 'refused' ? `best attempt refused for ${phase.id}: ${plan.problem.reason}. Set it aside: riff wave park ${phase.id} --kind validation-failure --reason "..."` : plan.problem.reason);
+  const { best, types } = plan;
+  // Only the phase's own files move; every other file of the index and working tree stays as it is.
+  if (plan.restore.length) run('git', ['restore', `--source=${best.candidate}`, '--staged', '--worktree', '--', ...plan.restore], { cwd: root });
+  if (candidateTree(root) !== best.candidate) throw new Error(`the staged tree differs from the best attempt ${best.candidate.slice(0, 12)} after the restore; check git status before going on`);
+  phase.validation = plan.validation;
+  const at = now();
+  const recorded = new Set(phaseResidualRisks(state, phase).flatMap((risk) => [risk.finding, risk.summary].filter(Boolean).map(findingKey)));
+  const rounds = best.rounds.map((entry) => `${entry.type} round ${entry.round}`).join(', ');
+  for (const finding of best.findings) {
+    if (recorded.has(findingKey(finding.title))) continue;
+    recorded.add(findingKey(finding.title));
+    recordResidualRisk(root, state, phase, { kind: 'edge-case', severity: finding.severity, summary: finding.title, finding: finding.title, note: `Accepted as best attempt (${rounds}) when the ${finding.type} review reached its round limit; the final report asks whether to keep it or add a correction phase.` });
+  }
+  const risks = phaseResidualRisks(state, phase);
+  const question = `${phase.id} was accepted as best attempt with ${best.blocking} open blocking finding(s) after ${types.map((type) => `${failedRounds(phase, type)} failed ${type} rounds`).join(' and ')}: keep it as is, or add a correction phase for ${best.findings.length ? best.findings.map((finding) => `"${finding.title}"`).join(', ') : 'its findings'}?`;
+  const reason = `Review round limit reached; the run contract keeps the best attempt (${rounds}, ${best.blocking} blocking finding(s)).`;
+  addDecision(phase, { note: `RIFF kept the best attempt: ${reason}`, type: 'contract', source: 'run-contract', at });
+  phase.acceptance = {
+    source: 'best-attempt', reason, at, tree: best.candidate, commit: null, question,
+    waived: types.map((type) => ({ type, round: best.rounds.find((entry) => entry.type === type)?.round ?? null, failedRounds: failedRounds(phase, type) })),
+    risks: risks.map((risk) => ({ kind: risk.residual, severity: risk.severity, summary: clip(risk.summary, 200) })),
+  };
+  saveState(root, state);
+  event(root, 'phase_accepted', { phase: phase.id, source: 'best-attempt', tree: best.candidate, waived: types, rounds: best.rounds, risks: risks.length, restored: plan.restore.length });
+  process.stdout.write(`${phase.id} accepted as best attempt: ${plan.restore.length ? `restored the candidate of ${rounds} (${plan.restore.join(', ')})` : `kept the staged candidate of ${rounds}`}, ${best.blocking} blocking finding(s) recorded as residual risks.\nQuestion for the final report: ${question}\nCommit the staged candidate, then complete it: riff wave complete ${phase.id} --commit HEAD\n`);
+}
+
 export function main({ root, state, options, id, phase }) {
+  if (options.best_attempt === true) { acceptBestAttempt(root, state, phase); return; }
   const commit = optionRequired(options, 'commit');
   if (phase.status === 'completed' && phase.commit === run('git', ['rev-parse', commit], { cwd: root })) { process.stdout.write(`${id} already completed.\n${openedText(openDeferredFor(root, state, phase))}`); return; }
   if (options.accept_risks === true) acceptPhase(root, state, phase, commit, options);

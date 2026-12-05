@@ -106,7 +106,8 @@ test('loop mode follows dependencies by priority and permits only hard blocker k
     /requires a recorded failed validation or review/,
   );
 
-  runCli(root, 'wave', 'await', 'high-ready', '--kind', 'credentials-or-access', '--reason', 'Production token is missing');
+  // A stop with a kind sets the phase aside for the run; nothing depends on this one.
+  assert.equal(runCli(root, 'wave', 'await', 'high-ready', '--kind', 'credentials-or-access', '--reason', 'Production token is missing'), 'high-ready is awaiting_human and set aside for this run. riff next goes on with the other ready phases.\n');
   let state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
   assert.deepEqual(state.humanAction, {
     phase: 'high-ready',
@@ -153,7 +154,7 @@ test('guided mode preserves product decision handoffs without blocker kinds', ()
     activeWave: { phase: active.id, startedAt: '2026-01-01T00:00:00.000Z', checkpointAt: '2026-01-01T00:00:00.000Z' },
   });
 
-  runCli(root, 'wave', 'await', active.id, '--reason', 'Choose the product direction');
+  assert.equal(runCli(root, 'wave', 'await', active.id, '--reason', 'Choose the product direction'), 'guided-phase is awaiting_human.\n');
   const state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
   assert.equal(state.phases[0].status, 'awaiting_human');
   assert.equal(state.humanAction.kind, null);

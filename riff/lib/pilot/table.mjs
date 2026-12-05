@@ -1,4 +1,4 @@
-import { selectParallelBatch, selectReadyPhase } from '../phase-selection.mjs';
+import { dependentsOf, selectParallelBatch, selectReadyPhase, setAsidePhases } from '../phase-selection.mjs';
 import { reviewsFor, workerFor } from '../routing.mjs';
 
 // The transition table of a run (docs/specs/data-contracts.md, D-007): one entry per row, in the contract's
@@ -256,12 +256,18 @@ export const ROWS = [
   {
     id: 'T-14',
     action: 'accept-best-attempt',
+    // DEC-004: at the round limit, a run contract that keeps the best attempt (its default) accepts the candidate
+    // with the fewest blocking findings. The plan (review/rounds.mjs) refuses a CRITICAL or a security HIGH
+    // finding (DEC-018) and a candidate it can't restore; T-15 then sets the phase aside. No run contract: park.
     when: (facts) => eachActive(facts, (phase, observed) => {
-      const limited = typesAtLimit(facts, phase);
-      if (!limited.length || validationFailure(facts, phase) || facts.contract?.onReviewLimit !== 'best-attempt') return null;
-      const findings = limited.flatMap((type) => observed.reviews[type].lastFindings.map((severity) => ({ type, severity })));
-      if (findings.some((finding) => finding.severity === 'CRITICAL' || (finding.type === 'security' && finding.severity === 'HIGH'))) return null;
-      return stop(`The ${limited.join(' and ')} review of ${phase.id} reached its round limit and the run contract keeps the best attempt, but accepting the best attempt isn't available in this version: park the phase or ask the owner.`);
+      const plan = observed.bestAttempt;
+      if (facts.contract?.onReviewLimit !== 'best-attempt' || !plan || validationFailure(facts, phase)) return null;
+      if (plan.problem?.kind === 'unstaged') return stop(`${phase.id} is at its review round limit and its best attempt can't be restored yet: ${plan.problem.reason}.`);
+      if (plan.problem) return null;
+      const open = plan.findings.length;
+      const rounds = plan.rounds.map((entry) => `${entry.type} round ${entry.round}`).join(', ');
+      return { phase: phase.id, command: ['wave', 'complete', phase.id, '--best-attempt'],
+        reason: `The ${plan.types.join(' and ')} review of ${phase.id} reached its round limit and the run contract keeps the best attempt: restore the candidate of ${rounds}${plan.candidate === facts.git.staged ? ' (the staged one)' : ''}, record its ${open} blocking finding(s) as residual risks and one question for the final report. Then commit and complete it.` };
     }),
   },
   {
@@ -269,11 +275,13 @@ export const ROWS = [
     action: 'set-aside',
     when: (facts) => eachActive(facts, (phase, observed) => {
       const limited = typesAtLimit(facts, phase);
-      const reason = validationFailure(facts, phase) === 'spent' ? 'validation failed again after the targeted correction'
+      let reason = validationFailure(facts, phase) === 'spent' ? 'validation failed again after the targeted correction'
         : limited.length ? `${limited.join(' and ')} review reached its round limit (${Math.max(...limited.map((type) => observed.reviews[type].failedRounds))} of ${facts.maxFailedRounds})` : null;
       if (!reason) return null;
+      if (limited.length && observed.bestAttempt?.problem) reason += `; best attempt refused: ${observed.bestAttempt.problem.reason}`;
+      const dependents = dependentsOf(facts.state.phases, phase.id);
       return { phase: phase.id, command: ['wave', 'park', phase.id, '--kind', 'validation-failure', '--reason', reason],
-        reason: `${phase.id}: ${reason}. Park it for the owner; the run goes on with the phases that don't depend on it, and ends when nothing else is ready.` };
+        reason: `${phase.id}: ${reason}. Set it aside${dependents.length ? ` with the phases that depend on it (${dependents.join(', ')})` : ''}: the run goes on with the other ready phases, and the final report lists it for the owner.` };
     }),
   },
   {
@@ -328,7 +336,7 @@ export const ROWS = [
       const end = finishedRun(facts);
       if (!end || end.delivery.valid) return null;
       if (end.delivery.failedOnHead) return stop('The delivery review failed on this tree: add a correction phase for its findings (add-phase skill), then build it.');
-      return { phase: null, command: ['review', 'run', '--type', 'delivery'], reason: 'Every phase is finished: review the whole delivery, then record the artifact with the command it prints.' };
+      return { phase: null, command: ['review', 'run', '--type', 'delivery'], reason: `Every phase is finished${asideText(facts)}: review the whole delivery, then record the artifact with the command it prints.` };
     },
   },
   {
@@ -338,7 +346,7 @@ export const ROWS = [
       const end = finishedRun(facts);
       if (!end?.delivery.valid) return null;
       const open = (facts.state.deferred ?? []).filter((entry) => entry.status === 'open' || entry.status === 'fail').length;
-      return { phase: null, command: ['finish', '--check'], reason: `Every phase is finished and the delivery review holds: run riff finish --check, which closes the run, then write the final report.${open ? ` ${open} deferred check(s) are still open: finish --check lists them and passes once each is resolved.` : ''}` };
+      return { phase: null, command: ['finish', '--check'], reason: `Every phase is finished${asideText(facts)} and the delivery review holds: run riff finish --check, which writes the final report and closes the run.${open ? ` ${open} deferred check(s) are still open: finish --check lists them and passes once each is resolved.` : ''}` };
     },
   },
   {
@@ -361,11 +369,24 @@ export const ROWS = [
   },
 ];
 
-// The end of a run: open, nothing active, nothing ready, every phase finished with intact proof and HEAD clean.
+// The end of a run: open, nothing active, nothing ready, every phase finished or set aside, the finished ones
+// with intact proof, and HEAD clean.
 function finishedRun(facts) {
   if (!runOpen(facts) || activePhases(facts).length || readyPhase(facts) || !facts.end) return null;
-  if (facts.state.phases.some((phase) => !TERMINAL.has(phase.status))) return null;
+  const aside = setAsidePhases(facts.state.phases);
+  if (facts.state.phases.some((phase) => !TERMINAL.has(phase.status) && !aside.has(phase.id))) return null;
   return facts.end.terminalError || !facts.end.trackedClean ? null : facts.end;
+}
+
+// The phases set aside for the run, for the reasons of the last rows.
+function asideText(facts) {
+  const aside = setAsidePhases(facts.state.phases);
+  if (!aside.size) return '';
+  const stopped = facts.state.phases.filter((phase) => aside.get(phase.id) === phase.id).map((phase) => {
+    const dependents = [...aside].filter(([id, cause]) => cause === phase.id && id !== phase.id).map(([id]) => id);
+    return `${phase.id} ${phase.status} (${phase.blockerKind})${dependents.length ? ` with ${dependents.join(', ')}` : ''}`;
+  });
+  return ` or set aside (${stopped.join('; ')})`;
 }
 
 function describe(phases) {

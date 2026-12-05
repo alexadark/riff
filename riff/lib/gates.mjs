@@ -7,6 +7,7 @@ import { readState, TERMINAL_PHASE_STATES } from './core/state.mjs';
 import { observationList } from './dashboard.mjs';
 import { DISCOVERY_MANIFEST, discoverySnapshot } from './delivery-contract.mjs';
 import { improvementPassError } from './improvements.mjs';
+import { setAsidePhases } from './phase-selection.mjs';
 import { writtenArtifact } from './review/artifact.mjs';
 import { REVIEW_TYPES } from './review/prompt.mjs';
 import { inside, localPath } from './safety.mjs';
@@ -25,7 +26,8 @@ const blocking = (findings) => findings.some((finding) => BLOCKING.includes(Stri
  *   review receipt (`receipts/<phase>-<type>.json`). `tree` is the commit or staged tree to deliver. When it
  *   differs from the validated tree only in planning documents (`planningDocuments`), the proof recorded for
  *   the validated tree holds. A review type the owner waived when accepting residual risks
- *   (`phase.acceptance`) holds for the completed commit.
+ *   (`phase.acceptance`, source 'owner') holds for the completed commit; one the pilot waived when keeping the
+ *   best attempt (source 'best-attempt') holds for the accepted tree, before and after its commit.
  * - `kind` 'discovery': the stored dossier review, `tree` being the snapshot digest.
  * - `kind` 'delivery': the stored final delivery review, `tree` being the HEAD tree.
  *
@@ -59,7 +61,7 @@ export function phaseProof(root, state, phase, tree) {
 function phaseVerdict(root, phase, kind, { tree, files }) {
   const result = (reason, waived = false) => ({ valid: !reason, reason, tree, files, waived });
   if (kind === 'validation') return result(validationError(root, phase, tree));
-  if (waivedByOwner(phase, kind)) return result(null, true);
+  if (waivedByAcceptance(phase, kind, tree)) return result(null, true);
   return result(receiptError(root, receiptFor(root, phase, kind), kind, tree));
 }
 
@@ -71,8 +73,12 @@ function validationError(root, phase, tree) {
   return null;
 }
 
-const waivedByOwner = (phase, type) => phase.status === 'completed' && phase.acceptance?.source === 'owner'
-  && phase.acceptance.commit === phase.commit && (phase.acceptance.waived ?? []).some((entry) => entry.type === type);
+function waivedByAcceptance(phase, type, tree) {
+  const acceptance = phase.acceptance;
+  if (!(acceptance?.waived ?? []).some((entry) => entry.type === type)) return false;
+  if (acceptance.source === 'owner') return phase.status === 'completed' && acceptance.commit === phase.commit;
+  return acceptance.source === 'best-attempt' && acceptance.tree === tree && ['active', 'completed'].includes(phase.status);
+}
 
 function receiptError(root, receipt, type, tree) {
   if (!receipt || receipt.status !== 'pass' || receipt.candidate !== tree || !evidenceValid(root, receipt.evidence)) return `a passing ${type} receipt with intact evidence for this exact tree is required`;
@@ -205,8 +211,11 @@ export function requireImprovementPass(state, phase) {
 
 export const reviewTypesFor = (phase) => (phase.sensitive ? ['functional', 'security'] : ['functional']);
 
+// Every finished phase keeps its proof. Phases set aside for the run (a stop with a recorded blocker kind and its
+// dependents) may remain; any other unfinished phase refuses.
 export function checkTerminalPhaseEvidence(root, state) {
-  if (state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status))) throw new Error('unfinished phases remain');
+  const aside = setAsidePhases(state.phases);
+  if (state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status) && !aside.has(phase.id))) throw new Error('unfinished phases remain');
   for (const phase of state.phases.filter((phase) => phase.status === 'completed')) {
     const { failure } = phaseProof(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
     if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `phase ${phase.id} lacks intact ${failure.kind} evidence`);

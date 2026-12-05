@@ -12,6 +12,37 @@ export function selectReadyPhase(phases) {
   return readyPhases(phases)[0] ?? null;
 }
 
+// The statuses of a phase a stop command (park, block, await) left for the owner.
+export const STOPPED_STATUSES = new Set(['parked', 'blocked', 'awaiting_human']);
+
+// Every unfinished phase that depends on `id`, directly or not, in roadmap order.
+export function dependentsOf(phases, id) {
+  const out = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const phase of phases) {
+      if (out.has(phase.id) || ['completed', 'skipped'].includes(phase.status)) continue;
+      if ((phase.depends_on ?? []).some((dependency) => out.has(dependency))) { out.add(phase.id); grew = true; }
+    }
+  }
+  return phases.filter((phase) => phase.id !== id && out.has(phase.id)).map((phase) => phase.id);
+}
+
+// The phases set aside for this run: each phase stopped with a recorded blocker kind, and every unfinished
+// phase that depends on one. Maps each id to the id of the stopped phase that set it aside (its own id for the
+// stopped phase). A stop without a kind (guided mode) sets nothing aside: the owner is there to answer it.
+// Selection already leaves dependents out, since their dependencies aren't completed; this names them.
+export function setAsidePhases(phases) {
+  const aside = new Map();
+  for (const phase of phases) {
+    if (!STOPPED_STATUSES.has(phase.status) || !phase.blockerKind) continue;
+    if (!aside.has(phase.id)) aside.set(phase.id, phase.id);
+    for (const id of dependentsOf(phases, phase.id)) if (!aside.has(id)) aside.set(id, phase.id);
+  }
+  return aside;
+}
+
 const ownedPath = (entry) => {
   const value = String(entry).replace(/\\/g, '/').replace(/^(\.\/+)+/, '').replace(/\/+$/, '');
   return value === '.' ? '' : value;
