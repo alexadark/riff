@@ -296,20 +296,44 @@ export const insideOwned = (file, entry) => {
   return owned === '' || owned === '.' || file === owned || file.startsWith(`${owned}/`);
 };
 
+// The entry of each of `files` in a tree or commit: path to object id. Null when Git can't read it.
+export function entriesIn(root, revision, files) {
+  try {
+    return new Map(run('git', ['--literal-pathspecs', 'ls-tree', '-r', '-z', revision, '--', ...files], { cwd: root }).split('\0').filter(Boolean)
+      .map((line) => [line.slice(line.indexOf('\t') + 1), line.split('\t')[0].split(' ')[2]]));
+  } catch { return null; }
+}
+
+// Among `changed`, the files a stop kept (`keptWork.moved`) that `tree` holds as they were kept, staged or in the
+// working tree (park.mjs, separateWork). A file deleted in both counts too.
+function keptWorkIn(root, kept, tree, changed) {
+  const mine = new Set(kept.moved ?? []);
+  const candidates = changed.filter((file) => mine.has(file));
+  if (!candidates.length) return [];
+  const current = entriesIn(root, tree, candidates);
+  const sources = [kept.staged, kept.commit].filter(Boolean).map((revision) => entriesIn(root, revision, candidates)).filter(Boolean);
+  if (!current) return [];
+  return candidates.filter((file) => sources.some((source) => source.get(file) === current.get(file)));
+}
+
 // The work of stopped phases (parked, blocked, awaiting) that a commit of `tree` would carry: for each such phase,
 // the files `tree` changes against HEAD under its owned paths and outside the owned paths of the active phases,
 // and the files the stopping command left in the candidate because another active phase shares them
-// (`keptWork.left`). `[{ phase, files, ref }]`, `ref` naming where the stopping command kept its work, or null.
-// The pre-commit gate refuses such a tree and the pilot names it; a phase without owned paths can't be told apart.
+// (`keptWork.left`). A phase without owned paths is told apart by the work its stop kept: the files `tree` holds
+// as they were kept. `[{ phase, files, ref }]`, `ref` naming where the stopping command kept its work, or null.
+// The pre-commit gate refuses such a tree and the pilot names it.
 export function stoppedWorkInCandidate(root, state, tree) {
-  const stopped = state.phases.filter((phase) => STOPPED_PHASE_STATES.has(phase.status) && phase.owns?.length);
+  const stopped = state.phases.filter((phase) => STOPPED_PHASE_STATES.has(phase.status) && (phase.owns?.length || phase.keptWork?.moved?.length));
   if (!stopped.length || !tree) return [];
   const active = state.phases.filter((phase) => phase.status === 'active').flatMap((phase) => phase.owns ?? []);
   const changed = changedFiles(root, baseline(root), tree);
   if (changed === null) return [];
+  const free = changed.filter((file) => !active.some((entry) => insideOwned(file, entry)));
   return stopped.flatMap((phase) => {
     const left = new Set(phase.keptWork?.left ?? []);
-    const files = changed.filter((file) => left.has(file) || (phase.owns.some((entry) => insideOwned(file, entry)) && !active.some((entry) => insideOwned(file, entry))));
+    const files = phase.owns?.length
+      ? changed.filter((file) => left.has(file) || (phase.owns.some((entry) => insideOwned(file, entry)) && free.includes(file)))
+      : keptWorkIn(root, phase.keptWork, tree, free);
     return files.length ? [{ phase: phase.id, files, ref: phase.keptWork?.ref ?? null }] : [];
   });
 }

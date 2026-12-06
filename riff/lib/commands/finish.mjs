@@ -37,6 +37,12 @@ const NEEDED = {
   'validation-failure': 'an owner decision on the failed validation or review',
 };
 
+// Where the stop of a set-aside phase kept its work (wave/park.mjs), and how it comes back.
+function keptText({ id, keptWork }) {
+  if (!keptWork?.ref) return '';
+  return keptWork.restored ? `. Its work is kept at ${keptWork.ref}, restored in the checkout` : `. Its work is kept at ${keptWork.ref} (riff wave restore ${id})`;
+}
+
 function phaseLine(phase, aside, byId) {
   const title = `${phase.id}${phase.title ? ` ${phase.title}` : ''}`;
   if (phase.status === 'completed') {
@@ -47,7 +53,7 @@ function phaseLine(phase, aside, byId) {
     return `- ${title}: completed${at}`;
   }
   const cause = aside.get(phase.id);
-  if (cause === phase.id) return `- ${title}: set aside, ${phase.status} (${phase.blockerKind}). Needed: ${NEEDED[phase.blockerKind] ?? 'an owner decision'}: ${clip(phase.reason ?? 'no reason recorded', 240)}${phase.keptWork?.ref ? `. Its work is kept at ${phase.keptWork.ref}` : ''}`;
+  if (cause === phase.id) return `- ${title}: set aside, ${phase.status} (${phase.blockerKind}). Needed: ${NEEDED[phase.blockerKind] ?? 'an owner decision'}: ${clip(phase.reason ?? 'no reason recorded', 240)}${keptText(phase)}`;
   if (cause) return `- ${title}: set aside, depends on ${cause} (${byId.get(cause).status}, ${byId.get(cause).blockerKind}). Needed: ${cause} first`;
   return `- ${title}: ${phase.status}`;
 }

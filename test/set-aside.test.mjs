@@ -204,7 +204,7 @@ test('with on_review_limit park the phase is set aside with its work kept, and t
   Object.assign(process.env, baseEnv(root));
   assert.equal(nextAction(root).action, 'delivery-review');
   // The owner's path: the kept candidate restored, residual risk, its commit, completion with accepted risks.
-  git(root, 'restore', '--source=refs/riff/set-aside/p01', '--staged', '--worktree', '--', 'src/p01.txt');
+  riff(root, 'wave', 'restore', 'p01');
   riff(root, 'wave', 'risk', 'p01', '--kind', 'edge-case', '--severity', 'HIGH', '--summary', 'Missing input check', '--note', 'The owner accepts it for the fixture');
   git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Deliver p01 as accepted');
   riff(root, 'wave', 'complete', 'p01', '--commit', 'HEAD', '--accept-risks', '--reason', 'The owner accepts the open finding for this fixture');
@@ -222,7 +222,7 @@ test('a batch member stopped at its review limit leaves the shared candidate, an
   assert.equal(git(root, 'ls-files', '--', 'src/p03.txt', 'src/p04.txt'), 'src/p03.txt\nsrc/p04.txt');
   const output = riff(root, ...aside.command);
   assert.match(output, /The staged work of p03 is kept at refs\/riff\/set-aside\/p03 .*Its files left the shared candidate: src\/p03\.txt\./);
-  assert.match(output, /git restore --source=refs\/riff\/set-aside\/p03 --staged --worktree -- src\/p03\.txt/);
+  assert.match(output, /riff wave restore p03/);
   assert.match(git(root, 'show', 'refs/riff/set-aside/p03:src/p03.txt'), /p03 corrected/);
   assert.equal(git(root, 'ls-files', '--', 'src/p03.txt'), '');
   // Put back by hand, the stopped work is named by the pilot and refused by the commit gate.

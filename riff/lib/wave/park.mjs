@@ -1,12 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { now, optionRequired, run } from '../core/cli.mjs';
 import { receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
-import { candidateTree } from '../core/git.mjs';
+import { baseline } from '../core/git.mjs';
+import { FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { activePhase, activePhases, markPhase } from '../core/state.mjs';
-import { insideOwned } from '../gates.mjs';
+import { entriesIn, insideOwned } from '../gates.mjs';
 import { dependentsOf } from '../phase-selection.mjs';
 import { failedRounds } from '../review/rounds.mjs';
 
@@ -42,50 +43,182 @@ export function loopStopKind(root, state, phase, options) {
 // The ref that keeps the work of a stopped phase once it has left the checkout.
 export const keptWorkRef = (id) => `refs/riff/set-aside/${id}`;
 
-const gitFiles = (root, args) => run('git', [...args, '-z'], { cwd: root }).split('\0').filter(Boolean);
+// Git with literal pathspecs, so a file name is never read as a pattern.
+export const gitIn = (root, args, options = {}) => run('git', ['--literal-pathspecs', ...args], { cwd: root, ...options });
+// The NUL-separated output of a Git command that lists files, as an array; `-z` goes right after the subcommand.
+export const gitFiles = (root, [command, ...args]) => gitIn(root, [command, '-z', ...args]).split('\0').filter(Boolean);
 
-// The staged tree with the working-tree content of `files`: tracked files whose changes aren't staged.
-function treeWithWorktree(root, staged, files) {
-  const folder = mkdtempSync(path.join(tmpdir(), 'riff-kept-work-'));
-  const env = { ...process.env, GIT_INDEX_FILE: path.join(folder, 'index') };
-  try {
-    run('git', ['read-tree', staged], { cwd: root, env });
-    run('git', ['add', '-A', '--', ...files], { cwd: root, env });
-    return run('git', ['write-tree'], { cwd: root, env });
-  } finally { rmSync(folder, { recursive: true, force: true }); }
+// RIFF's own folders are never a phase's work, also in a project that doesn't exclude them from Git.
+function riffOwn(root, file) {
+  return [stateDirFor(root), STATE_DIR, LEGACY_STATE_DIR, FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR].some((folder) => file === folder || file.startsWith(`${folder}/`));
 }
 
-// The work of a stopped phase leaves the checkout when the run goes on without it: in a batch, so the other phases
-// don't commit its rejected work, and alone when the stop sets it aside for the run (`setAside`), so the next phase
-// starts from HEAD and the run can reach its final report. The work is first kept as a commit under keptWorkRef:
-// the staged tree, with the unstaged changes of the phase's owned files. Then the index and working tree of those
-// files go back to HEAD. Files another active phase owns and files a contract decision of another active phase
-// names stay where they are: `keptWork.left` lists them, and the pre-commit gate and the pilot name them
-// (gates.stoppedWorkInCandidate). Null when nothing is separated: stopped alone without being set aside, no owned
-// paths, or no change under them.
+// The staged blob and the working-tree hash of each file, null when it is absent there. A symbolic link is hashed
+// as Git stores it, by the text of the link, never through its target.
+function contentOf(root, files) {
+  if (!files.length) return [];
+  const staged = new Map(gitFiles(root, ['ls-files', '-s', '--', ...files]).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[1]]));
+  const kind = (file) => { try { const stat = lstatSync(path.join(root, file)); return stat.isSymbolicLink() ? 'link' : stat.isDirectory() ? null : 'file'; } catch { return null; } };
+  const kinds = new Map(files.map((file) => [file, kind(file)]));
+  const present = files.filter((file) => kinds.get(file) === 'file');
+  const hashes = present.length ? gitIn(root, ['hash-object', '--stdin-paths'], { input: `${present.join('\n')}\n`, stdio: ['pipe', 'pipe', 'pipe'] }).split('\n') : [];
+  const worktree = new Map(present.map((file, index) => [file, hashes[index]]));
+  for (const file of files.filter((item) => kinds.get(item) === 'link')) {
+    worktree.set(file, gitIn(root, ['hash-object', '--stdin'], { input: readlinkSync(path.join(root, file)), stdio: ['pipe', 'pipe', 'pipe'] }));
+  }
+  return files.map((file) => ({ path: file, staged: staged.get(file) ?? null, worktree: worktree.get(file) ?? null }));
+}
+
+// Tracked files that differ from HEAD (the empty tree before the first commit) in the index or the working tree.
+function trackedChanges(root) {
+  return [...new Set([...gitFiles(root, ['diff', '--cached', '--name-only', '--no-renames', baseline(root)]), ...gitFiles(root, ['diff', '--name-only', '--no-renames'])])].sort();
+}
+
+// Untracked files Git doesn't ignore. A nested repository, listed as a folder, is never a phase's work.
+const untrackedFiles = (root) => gitFiles(root, ['ls-files', '--others', '--exclude-standard']).filter((file) => !file.endsWith('/') && !riffOwn(root, file));
+
+/**
+ * The checkout when a phase becomes active (`riff wave activate`, `riff wave resume`), recorded on the phase as
+ * `checkoutAtStart`: `{ at, untracked, changed }`. `untracked` lists the files Git neither tracks nor ignores;
+ * `changed` the tracked files that already differ from HEAD, each `{ path, staged, worktree }` with its staged blob
+ * and working-tree hash. Neither is the phase's work. `mine` lists files that are the phase's own although they are
+ * there already, the ones `riff wave restore` put back: they are left out. A phase without the record (activated by
+ * an earlier version) has an unknown starting checkout.
+ */
+export function checkoutRecord(root, mine = []) {
+  const own = new Set(mine);
+  const changed = trackedChanges(root).filter((file) => !own.has(file) && !riffOwn(root, file));
+  return { at: now(), untracked: untrackedFiles(root).filter((file) => !own.has(file)), changed: contentOf(root, changed) };
+}
+
+// The files a stopped phase may take out of the checkout: under its owned paths; without them, every file when it
+// runs alone (a phase without owned paths always does), else the paths of its recorded validation. Null when nothing.
+function scopeOf(phase, alone) {
+  if (phase.owns?.length) return (file) => phase.owns.some((entry) => insideOwned(file, entry));
+  if (alone) return () => true;
+  const paths = phase.validation?.allowedPaths ?? phase.allowedPaths ?? [];
+  return paths.length ? (file) => paths.some((entry) => insideOwned(file, entry)) : null;
+}
+
+// A tree built in a temporary index: `prepare(env)` fills it, the result is its tree.
+function treeFrom(root, prepare) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'riff-kept-work-'));
+  const env = { ...process.env, GIT_INDEX_FILE: path.join(folder, 'index') };
+  try { prepare(env); return gitIn(root, ['write-tree'], { env }); }
+  finally { rmSync(folder, { recursive: true, force: true }); }
+}
+
+function commitTree(root, tree, parent, message) {
+  const args = ['commit-tree', tree, '-p', parent, '-m', message];
+  try { return run('git', args, { cwd: root }); }
+  catch { return run('git', ['-c', 'user.name=RIFF', '-c', 'user.email=riff@localhost.invalid', ...args], { cwd: root }); }
+}
+
+// Removes untracked `files` whose content is the one kept in `commit`, then the folders that leaves empty. Returns the
+// files it left because their content changed in the meantime.
+function removeKeptUntracked(root, commit, files) {
+  if (!files.length) return [];
+  const kept = entriesIn(root, commit, files);
+  const changed = [];
+  for (const { path: file, worktree } of contentOf(root, files)) {
+    if (!worktree || kept?.get(file) !== worktree) { changed.push(file); continue; }
+    unlinkSync(path.join(root, file));
+    for (let folder = path.dirname(file); folder !== '.' && folder !== ''; folder = path.dirname(folder)) {
+      try { if (readdirSync(path.join(root, folder)).length) break; rmdirSync(path.join(root, folder)); } catch { break; }
+    }
+  }
+  return changed;
+}
+
+/**
+ * The work of a stopped phase leaves the checkout when the run goes on without it: in a batch, so the other phases
+ * don't commit its rejected work, and alone when the stop sets it aside for the run (`setAside`), so the next phase
+ * starts from HEAD and the run can reach its final report. A phase stopped alone without being set aside keeps it.
+ *
+ * The phase's work is, inside its scope (scopeOf): the tracked files that differ from HEAD, staged or not, except
+ * those that already differed when the phase started and still hold the recorded content; and the untracked files
+ * Git doesn't ignore that weren't there when it started (`checkoutAtStart`). Without that record no untracked file is
+ * the phase's: they stay and are named. Ignored files are never touched.
+ *
+ * It is kept as two commits before anything leaves: `staged`, the HEAD tree with the phase's files as staged, whose
+ * parent is HEAD (the commit of the stop), and `commit`, the HEAD tree with the phase's files as in the working tree,
+ * untracked ones included, whose parent is `staged`. keptWorkRef points to `commit`. riff wave restore puts back the
+ * index from the first and the working tree from the second.
+ *
+ * Then the tracked files go back to HEAD in the index and the working tree, and each untracked file whose content is
+ * the kept one is removed, with the folders that leaves empty. Files another active phase owns and files a contract
+ * decision of another active phase names stay where they are: `left` lists them, and the pre-commit gate and the
+ * pilot name them (gates.stoppedWorkInCandidate).
+ *
+ * Returns `{ kept, untouched, unknown, unrecorded }`: `kept` is the record stored as `phase.keptWork`, or null when
+ * no work was kept; `untouched` the tracked files left because they already differed at the start; `unknown` the
+ * untracked files left because the start of the phase wasn't recorded, and `unrecorded` the tracked files moved
+ * without that record. Null when the work stays in the checkout.
+ */
 function separateWork(root, state, phase, status, setAside) {
   const others = activePhases(state).filter((item) => item.id !== phase.id);
-  if ((!others.length && !setAside) || !phase.owns?.length) return null;
-  const staged = candidateTree(root);
-  const head = run('git', ['rev-parse', 'HEAD'], { cwd: root });
-  const owned = (file) => phase.owns.some((entry) => insideOwned(file, entry));
-  const unstaged = gitFiles(root, ['diff', '--name-only']).filter(owned);
-  const files = [...new Set([...gitFiles(root, ['diff', '--name-only', '--no-renames', `${head}^{tree}`, staged]).filter(owned), ...unstaged])].sort();
-  if (!files.length) return null;
+  const alone = !others.length;
+  if (alone && !setAside) return null;
+  const inScope = scopeOf(phase, alone);
+  if (!inScope) return null;
+  // Before the first commit there is no commit of the stop to keep the work on: it stays.
+  let head;
+  try { head = run('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }); } catch { return null; }
+  const start = phase.checkoutAtStart ?? null;
+  const unstaged = new Set(gitFiles(root, ['diff', '--name-only', '--no-renames']));
+  let tracked = trackedChanges(root).filter((file) => inScope(file) && !riffOwn(root, file));
+  const recorded = new Map((start?.changed ?? []).map((entry) => [entry.path, entry]));
+  const untouched = contentOf(root, tracked.filter((file) => recorded.has(file)))
+    .filter((entry) => entry.staged === recorded.get(entry.path).staged && entry.worktree === recorded.get(entry.path).worktree).map((entry) => entry.path);
+  tracked = tracked.filter((file) => !untouched.includes(file));
+  const untracked = untrackedFiles(root).filter(inScope);
+  const known = Array.isArray(start?.untracked) ? new Set(start.untracked) : null;
+  const created = known ? untracked.filter((file) => !known.has(file)) : [];
+  const unknown = known ? [] : untracked;
+  const files = [...tracked, ...created].sort();
+  if (!files.length) return { kept: null, untouched, unknown, unrecorded: [] };
   const shared = (file) => others.some((item) => (item.owns ?? []).some((entry) => insideOwned(file, entry))
     || (item.decisions ?? []).some((decision) => decision.type === 'contract' && String(decision.note ?? '').includes(file)));
   const left = files.filter(shared);
   const moved = files.filter((file) => !left.includes(file));
-  const tree = unstaged.length ? treeWithWorktree(root, staged, unstaged) : staged;
+  const index = tracked.length ? gitFiles(root, ['ls-files', '-s', '--', ...tracked]) : [];
+  const inIndex = new Set(index.map((line) => line.slice(line.indexOf('\t') + 1)));
+  const zero = '0'.repeat(head.length);
+  const stagedTree = treeFrom(root, (env) => {
+    gitIn(root, ['read-tree', head], { env });
+    const entries = [...index, ...tracked.filter((file) => !inIndex.has(file)).map((file) => `0 ${zero}\t${file}`)];
+    if (entries.length) gitIn(root, ['update-index', '--index-info'], { env, input: `${entries.join('\n')}\n`, stdio: ['pipe', 'pipe', 'pipe'] });
+  });
+  const worktreeFiles = [...tracked.filter((file) => unstaged.has(file)), ...created];
+  const tree = worktreeFiles.length ? treeFrom(root, (env) => {
+    gitIn(root, ['read-tree', stagedTree], { env });
+    gitIn(root, ['add', '-A', '--', ...worktreeFiles], { env });
+  }) : stagedTree;
   const message = `RIFF kept the work of ${phase.id} when it was ${status}`;
-  const args = ['commit-tree', tree, '-p', head, '-m', message];
-  let commit;
-  try { commit = run('git', args, { cwd: root }); }
-  catch { commit = run('git', ['-c', 'user.name=RIFF', '-c', 'user.email=riff@localhost.invalid', ...args], { cwd: root }); }
+  const staged = commitTree(root, stagedTree, head, `${message}: its staged files`);
+  const commit = commitTree(root, tree, staged, `${message}: its working tree, untracked files included`);
   const ref = keptWorkRef(phase.id);
   run('git', ['update-ref', '--create-reflog', '-m', message, ref, commit], { cwd: root });
-  if (moved.length) run('git', ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...moved], { cwd: root });
-  return { ref, commit, tree, files, moved, left, alone: !others.length, at: now() };
+  const movedTracked = moved.filter((file) => !created.includes(file));
+  if (movedTracked.length) gitIn(root, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...movedTracked]);
+  const changed = removeKeptUntracked(root, commit, moved.filter((file) => created.includes(file)));
+  return {
+    kept: { ref, commit, staged, head, tree, stagedTree, files, moved: moved.filter((file) => !changed.includes(file)), left: [...left, ...changed], untracked: created, alone, at: now() },
+    untouched, unknown, unrecorded: start ? [] : movedTracked,
+  };
+}
+
+// What a stop says about the work it kept and the files it left.
+function separationText(id, { kept, untouched, unknown, unrecorded }) {
+  const out = [];
+  if (kept) {
+    out.push(`The staged work of ${id} is kept at ${kept.ref} (commit ${kept.commit.slice(0, 12)}, with its unstaged changes and untracked files; HEAD at the stop ${kept.head.slice(0, 12)}).${kept.moved.length ? ` Its files left the ${kept.alone ? 'checkout, which is back at HEAD for them' : 'shared candidate'}: ${kept.moved.join(', ')}.` : ''}${kept.left.length ? ` Left in the checkout, to take out by hand before the next commit: ${kept.left.join(', ')}.` : ''}`);
+  }
+  if (untouched.length) out.push(`Left as they were when ${id} started: ${untouched.join(', ')}.`);
+  if (unknown.length) out.push(`Left untracked, as RIFF has no record of the checkout when ${id} started: ${unknown.join(', ')}.`);
+  if (unrecorded.length) out.push(`Without that record, a tracked change made before ${id} started can't be told from its work: check ${unrecorded.join(', ')} in the kept commit.`);
+  if (kept) out.push(`To get the work back, when resuming ${id} or before the owner accepts it: riff wave restore ${id}`);
+  return out.length ? `${out.join('\n')}\n` : '';
 }
 
 // Park, block and await stop the active phase the same way; only the status differs. A stop with a recorded
@@ -97,13 +230,12 @@ export function stopPhase({ root, state, options, autonomy, id, phase }, status)
   activePhase(state, phase);
   const blockerKind = autonomy === 'loop' ? loopStopKind(root, state, phase, options) : options.kind ?? null;
   const reason = optionRequired(options, 'reason');
-  const kept = separateWork(root, state, phase, status, Boolean(blockerKind));
+  const separated = separateWork(root, state, phase, status, Boolean(blockerKind));
+  const kept = separated?.kept ?? null;
   if (kept) phase.keptWork = kept;
   markPhase(root, state, phase, status, reason, blockerKind);
-  if (kept) {
-    event(root, 'phase_work_kept', { phase: id, ref: kept.ref, commit: kept.commit, moved: kept.moved, left: kept.left });
-    process.stdout.write(`The staged work of ${id} is kept at ${kept.ref} (commit ${kept.commit.slice(0, 12)}).${kept.moved.length ? ` Its files left the ${kept.alone ? 'checkout, which is back at HEAD for them' : 'shared candidate'}: ${kept.moved.join(', ')}.` : ''}${kept.left.length ? ` Left in the candidate, to take out by hand before the next commit: ${kept.left.join(', ')}.` : ''}\nTo get it back when resuming ${id}: git restore --source=${kept.ref} --staged --worktree -- ${phase.owns.join(' ')}\n`);
-  }
+  if (kept) event(root, 'phase_work_kept', { phase: id, ref: kept.ref, commit: kept.commit, staged: kept.staged, moved: kept.moved, left: kept.left, untracked: kept.untracked });
+  if (separated) process.stdout.write(separationText(id, separated));
   if (!blockerKind) { process.stdout.write(`${id} is ${status}.\n`); return; }
   const dependents = dependentsOf(state.phases, id);
   event(root, 'phases_set_aside', { phase: id, kind: blockerKind, dependents });

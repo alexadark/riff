@@ -7,6 +7,7 @@ import { canRunBeside } from '../phase-selection.mjs';
 import { reviewLimits } from '../review/rounds.mjs';
 import { callerOf, currentRun, driverRefusal, ensureRun } from '../run.mjs';
 import { completePhase } from './complete.mjs';
+import { checkoutRecord } from './park.mjs';
 
 // Resuming drives the run: another session that holds it, alive and recently active, refuses the resume and is
 // named. Otherwise the resumed run is opened when none is open, and a session that can tell who it is becomes its
@@ -33,9 +34,12 @@ export function main({ root, state, options }) {
       }
       if (resumable.reviewRounds) addDecision(resumable, { note: reason, source: `resume from ${resumable.status}` });
       resumable.baseCommit ??= baseline(root);
+      // The checkout at the resume isn't the phase's work, except the files riff wave restore put back.
+      const kept = resumable.keptWork;
+      resumable.checkoutAtStart = checkoutRecord(root, kept?.restored?.files ?? []);
       ensureRun(root, state, caller);
       markPhase(root, state, resumable, 'active', reason);
-      process.stdout.write(`Resumed ${requested}.\n`);
+      process.stdout.write(`Resumed ${requested}.\n${kept?.ref && !kept.restored ? `Its work is kept at ${kept.ref}: put it back with riff wave restore ${requested}\n` : ''}`);
       return;
     }
   }

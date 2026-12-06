@@ -3,6 +3,7 @@ import { markPhase, selectPhase } from '../core/state.mjs';
 import { discoveryGate } from '../gates.mjs';
 import { ensureRun } from '../run.mjs';
 import { assertAccessesForActivation } from '../run-contract.mjs';
+import { checkoutRecord } from './park.mjs';
 
 // Takes a phase id; the wave command reads the state and resolves the phase first.
 export const takesPhase = true;
@@ -18,6 +19,8 @@ export function main({ root, state, id }) {
   discoveryGate(root, state);
   assertAccessesForActivation(root, state, id);
   selected.baseCommit ??= baseline(root);
+  // What is in the checkout already isn't the phase's work: a stop leaves it in place (park.mjs, separateWork).
+  selected.checkoutAtStart = checkoutRecord(root);
   ensureRun(root, state);
   markPhase(root, state, selected, 'active');
   process.stdout.write(`Activated ${id}.\n`);
