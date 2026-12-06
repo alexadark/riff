@@ -319,8 +319,9 @@ function keptWorkIn(root, kept, tree, changed) {
 // The work of stopped phases (parked, blocked, awaiting) that a commit of `tree` would carry: for each such phase,
 // the files `tree` changes against HEAD under its owned paths and outside the owned paths of the active phases,
 // and the files the stopping command left in the candidate because another active phase shares them
-// (`keptWork.left`). A phase without owned paths is told apart by the work its stop kept: the files `tree` holds
-// as they were kept. `[{ phase, files, ref }]`, `ref` naming where the stopping command kept its work, or null.
+// (`keptWork.left`). Outside owned paths (a phase without any, or a file a contract decision of the phase named) its
+// work is told apart by what its stop kept: the files `tree` holds as they were kept.
+// `[{ phase, files, ref }]`, `ref` naming where the stopping command kept its work, or null.
 // The pre-commit gate refuses such a tree and the pilot names it.
 export function stoppedWorkInCandidate(root, state, tree) {
   const stopped = state.phases.filter((phase) => STOPPED_PHASE_STATES.has(phase.status) && (phase.owns?.length || phase.keptWork?.moved?.length));
@@ -331,9 +332,11 @@ export function stoppedWorkInCandidate(root, state, tree) {
   const free = changed.filter((file) => !active.some((entry) => insideOwned(file, entry)));
   return stopped.flatMap((phase) => {
     const left = new Set(phase.keptWork?.left ?? []);
-    const files = phase.owns?.length
-      ? changed.filter((file) => left.has(file) || (phase.owns.some((entry) => insideOwned(file, entry)) && free.includes(file)))
-      : keptWorkIn(root, phase.keptWork, tree, free);
+    // Under its owned paths any change is its work; elsewhere (a file one of its contract decisions named, or any
+    // file of a phase without owned paths) only a file the tree holds as its stop kept it.
+    const owned = phase.owns?.length ? changed.filter((file) => left.has(file) || (phase.owns.some((entry) => insideOwned(file, entry)) && free.includes(file))) : [];
+    const kept = phase.keptWork?.moved?.length ? keptWorkIn(root, phase.keptWork, tree, free.filter((file) => !owned.includes(file))) : [];
+    const files = [...owned, ...kept];
     return files.length ? [{ phase: phase.id, files, ref: phase.keptWork?.ref ?? null }] : [];
   });
 }

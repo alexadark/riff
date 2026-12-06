@@ -126,19 +126,22 @@ const ROWS = [
   },
   {
     row: 'E: awaiting alone, with owns, staged and unstaged in one file, a staged deletion, a staged new file, an untracked file and an untracked link to a folder',
-    phase: 'p01', setup: { owns: { p01: ['src'] }, files: { 'src/base.txt': 'base\n', 'src/legacy.txt': 'legacy\n' } },
+    phase: 'p01', setup: { owns: { p01: ['src'] }, files: { 'src/base.txt': 'base\n', 'src/legacy.txt': 'legacy\n', 'src/renewed.txt': 'first version\n' } },
     until: buildOf('p01'),
     work: (root) => {
       stage(root, 'src/base.txt', 'base staged by p01\n');
       put(root, 'src/base.txt', 'base staged by p01, then edited\n');
       git(root, 'rm', '-q', '--', 'src/legacy.txt');
+      // Deleted in the index, then written again without staging: one path, staged deletion and untracked file.
+      git(root, 'rm', '-q', '--', 'src/renewed.txt');
+      put(root, 'src/renewed.txt', 'second version\n');
       stage(root, 'src/p01.txt', 'p01\n');
       put(root, 'src/scratch.txt', 'p01 scratch\n');
       symlinkSync('..', path.join(root, 'src/up'));
     },
     stop: blockCommand('p01', 'await', 'third-party-verification'),
-    mine: ['src/base.txt', 'src/legacy.txt', 'src/p01.txt', 'src/scratch.txt', 'src/up'], others: [], keep: [], cleanup: [], sameTree: true,
-    after: (root) => assert.equal(readlinkSync(path.join(root, 'src/up')), '..'),
+    mine: ['src/base.txt', 'src/legacy.txt', 'src/p01.txt', 'src/renewed.txt', 'src/scratch.txt', 'src/up'], others: [], keep: [], cleanup: [], sameTree: true,
+    after: (root) => { assert.equal(readlinkSync(path.join(root, 'src/up')), '..'); assert.equal(read(root, 'src/renewed.txt'), 'second version\n'); },
   },
   {
     row: 'F: parked in a batch of two, with owns, staged and unstaged work, beside the other member\'s staged and untracked files',
@@ -150,11 +153,29 @@ const ROWS = [
   },
   {
     row: 'G: blocked in a batch of two, with owns, staged work and an untracked file, beside the other member\'s staged file',
-    phase: 'p03', setup: { owns: { p03: ['src/p03.txt', 'notes/p03'] } },
+    phase: 'p03', setup: { owns: { p03: ['src/p03.txt', 'notes/p03'] }, files: { 'config/shared.txt': 'shared\n' } },
     until: buildOf('p03'),
-    work: (root) => { stage(root, 'src/p03.txt', 'p03\n'); put(root, 'notes/p03/draft.txt', 'p03 draft\n'); stage(root, 'src/p04.txt', 'p04\n'); },
+    work: (root) => {
+      stage(root, 'src/p03.txt', 'p03\n'); put(root, 'notes/p03/draft.txt', 'p03 draft\n'); stage(root, 'src/p04.txt', 'p04\n');
+      // A file outside its owned paths that the phase needs, with the contract decision that says why.
+      riff(root, 'wave', 'decision', 'p03', '--type', 'contract', '--note', 'p03 needs one more line in config/shared.txt');
+      stage(root, 'config/shared.txt', 'shared\nline of p03\n');
+    },
     stop: blockCommand('p03', 'block', 'third-party-verification'),
-    mine: ['src/p03.txt', 'notes/p03/draft.txt'], others: ['A  src/p04.txt'], keep: ['src/p04.txt'], cleanup: [],
+    mine: ['src/p03.txt', 'notes/p03/draft.txt', 'config/shared.txt'], others: ['A  src/p04.txt'], keep: ['src/p04.txt'], cleanup: [],
+  },
+  {
+    row: 'H: blocked alone, with owns, staged work and a file outside its owned paths that its contract decision names',
+    phase: 'p01', setup: { files: { 'config/shared.txt': 'shared\n' } },
+    until: buildOf('p01'),
+    work: (root) => {
+      stage(root, 'src/p01.txt', 'p01\n');
+      riff(root, 'wave', 'decision', 'p01', '--type', 'contract', '--note', 'p01 needs one more line in config/shared.txt');
+      stage(root, 'config/shared.txt', 'shared\nline of p01\n');
+      put(root, 'config/shared.txt', 'shared\nline of p01\nand an unstaged one\n');
+    },
+    stop: blockCommand('p01', 'block', 'third-party-verification'),
+    mine: ['src/p01.txt', 'config/shared.txt'], others: [], keep: [], cleanup: [], sameTree: true,
   },
 ];
 

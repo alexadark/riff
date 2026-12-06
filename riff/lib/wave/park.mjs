@@ -91,10 +91,15 @@ export function checkoutRecord(root, mine = []) {
   return { at: now(), untracked: untrackedFiles(root).filter((file) => !own.has(file)), changed: contentOf(root, changed) };
 }
 
-// The files a stopped phase may take out of the checkout: under its owned paths; without them, every file when it
-// runs alone (a phase without owned paths always does), else the paths of its recorded validation. Null when nothing.
+// The files a stopped phase may take out of the checkout: under its owned paths, and the files outside them that one
+// of its own contract decisions names (the pilot counts those in its candidate too, pilot/table.mjs); without owned
+// paths, every file when it runs alone (a phase without owned paths always does), else the paths of its recorded
+// validation. Null when nothing.
 function scopeOf(phase, alone) {
-  if (phase.owns?.length) return (file) => phase.owns.some((entry) => insideOwned(file, entry));
+  if (phase.owns?.length) {
+    const explained = (phase.decisions ?? []).filter((decision) => decision.type === 'contract').map((decision) => String(decision.note ?? ''));
+    return (file) => phase.owns.some((entry) => insideOwned(file, entry)) || explained.some((note) => note.includes(file));
+  }
   if (alone) return () => true;
   const paths = phase.validation?.allowedPaths ?? phase.allowedPaths ?? [];
   return paths.length ? (file) => paths.some((entry) => insideOwned(file, entry)) : null;
@@ -135,7 +140,8 @@ function removeKeptUntracked(root, commit, files) {
  * don't commit its rejected work, and alone when the stop sets it aside for the run (`setAside`), so the next phase
  * starts from HEAD and the run can reach its final report. A phase stopped alone without being set aside keeps it.
  *
- * The phase's work is, inside its scope (scopeOf): the tracked files that differ from HEAD, staged or not, except
+ * The phase's work is, inside its scope (scopeOf: its owned paths and the files its own contract decisions name, or
+ * everything for a phase without owned paths): the tracked files that differ from HEAD, staged or not, except
  * those that already differed when the phase started and still hold the recorded content; and the untracked files
  * Git doesn't ignore that weren't there when it started (`checkoutAtStart`). Without that record no untracked file is
  * the phase's: they stay and are named. Ignored files are never touched.
@@ -171,7 +177,11 @@ function separateWork(root, state, phase, status, setAside) {
   const untouched = contentOf(root, tracked.filter((file) => recorded.has(file)))
     .filter((entry) => entry.staged === recorded.get(entry.path).staged && entry.worktree === recorded.get(entry.path).worktree).map((entry) => entry.path);
   tracked = tracked.filter((file) => !untouched.includes(file));
-  const untracked = untrackedFiles(root).filter(inScope);
+  // A path deleted in the index and written again is listed as untracked too: it stays one tracked file of the
+  // phase, kept with its staged deletion and its new content.
+  const listed = untrackedFiles(root);
+  const rewritten = new Set(listed.filter((file) => tracked.includes(file)));
+  const untracked = listed.filter((file) => inScope(file) && !rewritten.has(file));
   const known = Array.isArray(start?.untracked) ? new Set(start.untracked) : null;
   const created = known ? untracked.filter((file) => !known.has(file)) : [];
   const unknown = known ? [] : untracked;
@@ -189,7 +199,7 @@ function separateWork(root, state, phase, status, setAside) {
     const entries = [...index, ...tracked.filter((file) => !inIndex.has(file)).map((file) => `0 ${zero}\t${file}`)];
     if (entries.length) gitIn(root, ['update-index', '--index-info'], { env, input: `${entries.join('\n')}\n`, stdio: ['pipe', 'pipe', 'pipe'] });
   });
-  const worktreeFiles = [...tracked.filter((file) => unstaged.has(file)), ...created];
+  const worktreeFiles = [...tracked.filter((file) => unstaged.has(file) || rewritten.has(file)), ...created];
   const tree = worktreeFiles.length ? treeFrom(root, (env) => {
     gitIn(root, ['read-tree', stagedTree], { env });
     gitIn(root, ['add', '-A', '--', ...worktreeFiles], { env });
