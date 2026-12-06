@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import { receiptFor } from '../core/evidence.mjs';
 import { pathsFor, stateDirFor } from '../core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
-import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requiredReviewTypes, requireValidation } from '../gates.mjs';
+import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requiredReviewTypes, requireValidation, stoppedWorkInCandidate } from '../gates.mjs';
 import { baseGuardrails } from '../guardrails.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
 import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
@@ -46,6 +46,8 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //   git: { head, headTree, staged, unstaged }   HEAD, its tree, the staged tree, tracked files with unstaged changes
 //   maxFailedRounds,         the review round limit, as the review commands read it
 //   phases: { [id]: ... }    for each active phase, see activePhaseFacts
+//   stoppedWork: []          with a phase active, the work of stopped phases the staged tree still carries against
+//                            HEAD: { phase, files, ref } (gates.mjs, stoppedWorkInCandidate)
 //   pendingIntegration: []   phases completed in a batch worktree and not here: { phase, worktree, branch, merged }
 //   end: null | { terminalError, trackedClean, delivery: { valid, failedOnHead } }   when no phase is active and
 //                            every phase is finished or set aside (phase-selection.mjs, setAsidePhases)
@@ -66,7 +68,7 @@ function resolve(root, revisions) {
 // `who` says who asks: `{ env }` for a command (the process environment by default), `{ payload }` for a host hook.
 export function readFacts(root, who = {}) {
   const stateDir = stateDirFor(root);
-  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null, generatedStaged: [] }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, driver: null, jobs: [], lostReviews: [], git: null, maxFailedRounds: 2, phases: {}, pendingIntegration: [], end: null };
+  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null, generatedStaged: [] }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, driver: null, jobs: [], lostReviews: [], git: null, maxFailedRounds: 2, phases: {}, stoppedWork: [], pendingIntegration: [], end: null };
   try { facts.state = readState(root); }
   catch (error) { facts.errors.push(`RIFF state can't be read (${error.message}); run riff init`); }
   let roadmap = null;
@@ -108,6 +110,7 @@ function gatherFacts(root, facts, roadmap, who) {
     // Only a run contract that keeps the best attempt needs the plan; it reads Git and the stored evidence.
     if (facts.contract?.onReviewLimit === 'best-attempt') facts.phases[phase.id].bestAttempt = bestAttemptFacts(root, state, phase, facts);
   }
+  if (active.length) facts.stoppedWork = stoppedWorkInCandidate(root, state, facts.git.staged);
   facts.pendingIntegration = pendingIntegration(root, state);
   if (!active.length) {
     facts.roadmap.generatedStaged = generatedStaged(root, facts.git);

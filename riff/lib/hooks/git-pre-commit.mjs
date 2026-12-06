@@ -6,7 +6,7 @@ import { event } from '../core/events.mjs';
 import { baseline, candidateTree } from '../core/git.mjs';
 import { pathsFor } from '../core/paths.mjs';
 import { activePhases, readState } from '../core/state.mjs';
-import { phaseProof } from '../gates.mjs';
+import { phaseProof, stoppedWorkError } from '../gates.mjs';
 import { requireLessons } from '../lessons.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
 
@@ -51,6 +51,12 @@ function preCommit(root) {
   const actives = activePhases(state);
   if (!actives.length) return 0;
   const candidate = candidateTree(root);
+  // Work of a phase set aside never rides along with the commit of the phases still active.
+  const stopped = stoppedWorkError(root, state, candidate);
+  if (stopped) {
+    process.stderr.write(`RIFF pre-commit blocked: ${stopped}\n`);
+    return 1;
+  }
   const planning = {};
   const bestAttempt = [];
   const reviewPending = {};

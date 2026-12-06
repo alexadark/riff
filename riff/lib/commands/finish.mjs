@@ -47,7 +47,7 @@ function phaseLine(phase, aside, byId) {
     return `- ${title}: completed${at}`;
   }
   const cause = aside.get(phase.id);
-  if (cause === phase.id) return `- ${title}: set aside, ${phase.status} (${phase.blockerKind}). Needed: ${NEEDED[phase.blockerKind] ?? 'an owner decision'}: ${clip(phase.reason ?? 'no reason recorded', 240)}`;
+  if (cause === phase.id) return `- ${title}: set aside, ${phase.status} (${phase.blockerKind}). Needed: ${NEEDED[phase.blockerKind] ?? 'an owner decision'}: ${clip(phase.reason ?? 'no reason recorded', 240)}${phase.keptWork?.ref ? `. Its work is kept at ${phase.keptWork.ref}` : ''}`;
   if (cause) return `- ${title}: set aside, depends on ${cause} (${byId.get(cause).status}, ${byId.get(cause).blockerKind}). Needed: ${cause} first`;
   return `- ${title}: ${phase.status}`;
 }

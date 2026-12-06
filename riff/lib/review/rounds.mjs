@@ -3,7 +3,7 @@ import { clip, run } from '../core/cli.mjs';
 import { evidenceValid } from '../core/evidence.mjs';
 import { candidateTree } from '../core/git.mjs';
 import { pathsFor, readJson } from '../core/paths.mjs';
-import { proofVerdict, requiredReviewTypes } from '../gates.mjs';
+import { insideOwned, proofVerdict, requiredReviewTypes } from '../gates.mjs';
 import { localPath } from '../safety.mjs';
 import { reviewerConfig } from './chain.mjs';
 import { reviewDiff } from './prompt.mjs';
@@ -122,11 +122,6 @@ export function roundCapMessage(root, phase, type, limits) {
 }
 
 // ---------- Best attempt (P-018, DEC-004, DEC-018) ----------
-
-const insideOwned = (file, entry) => {
-  const owned = String(entry).replace(/\\/g, '/').replace(/^(\.\/+)+/, '').replace(/\/+$/, '');
-  return owned === '' || owned === '.' || file === owned || file.startsWith(`${owned}/`);
-};
 
 // The candidates of the failed rounds of `types`, best first: the fewest blocking findings, then the latest round.
 // Each is `{ candidate, at, rounds: [{ type, round }], blocking, findings, validation }`, where `findings` are the

@@ -1,7 +1,9 @@
-import { optionRequired } from '../core/cli.mjs';
+import { now, optionRequired, run } from '../core/cli.mjs';
 import { receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
-import { activePhase, markPhase } from '../core/state.mjs';
+import { candidateTree } from '../core/git.mjs';
+import { activePhase, activePhases, markPhase } from '../core/state.mjs';
+import { insideOwned } from '../gates.mjs';
 import { dependentsOf } from '../phase-selection.mjs';
 import { failedRounds } from '../review/rounds.mjs';
 
@@ -34,13 +36,55 @@ export function loopStopKind(root, state, phase, options) {
   return kind;
 }
 
+// The ref that keeps the staged work of a phase stopped while it shared the candidate with other active phases.
+export const keptWorkRef = (id) => `refs/riff/set-aside/${id}`;
+
+const gitFiles = (root, args) => run('git', [...args, '-z'], { cwd: root }).split('\0').filter(Boolean);
+
+// A phase stopped in a batch leaves the shared candidate, so the other phases don't commit its rejected work. Its
+// staged work is first kept as a commit of the staged tree under keptWorkRef; then the index and working tree of
+// its owned paths go back to its starting point. Files another active phase owns, files a contract decision of
+// another active phase names, and files with unstaged changes stay where they are: `keptWork.left` lists them, and
+// the pre-commit gate and the pilot name them (gates.stoppedWorkInCandidate). Null when nothing is separated: no
+// other active phase, no owned paths, or no staged change under them.
+function separateWork(root, state, phase, status) {
+  const others = activePhases(state).filter((item) => item.id !== phase.id);
+  if (!others.length || !phase.owns?.length) return null;
+  const staged = candidateTree(root);
+  const start = phase.baseCommit ?? run('git', ['rev-parse', 'HEAD'], { cwd: root });
+  const files = gitFiles(root, ['diff', '--name-only', '--no-renames', `${start}^{tree}`, staged]).filter((file) => phase.owns.some((entry) => insideOwned(file, entry)));
+  if (!files.length) return null;
+  const unstaged = new Set(gitFiles(root, ['diff', '--name-only']));
+  const shared = (file) => others.some((item) => (item.owns ?? []).some((entry) => insideOwned(file, entry))
+    || (item.decisions ?? []).some((decision) => decision.type === 'contract' && String(decision.note ?? '').includes(file)));
+  const left = files.filter((file) => unstaged.has(file) || shared(file));
+  const moved = files.filter((file) => !left.includes(file));
+  const message = `RIFF kept the staged work of ${phase.id} when it was ${status}`;
+  const args = ['commit-tree', staged, '-p', run('git', ['rev-parse', 'HEAD'], { cwd: root }), '-m', message];
+  let commit;
+  try { commit = run('git', args, { cwd: root }); }
+  catch { commit = run('git', ['-c', 'user.name=RIFF', '-c', 'user.email=riff@localhost.invalid', ...args], { cwd: root }); }
+  const ref = keptWorkRef(phase.id);
+  run('git', ['update-ref', '--create-reflog', '-m', message, ref, commit], { cwd: root });
+  if (moved.length) run('git', ['restore', `--source=${start}`, '--staged', '--worktree', '--', ...moved], { cwd: root });
+  return { ref, commit, tree: staged, files, moved, left, at: now() };
+}
+
 // Park, block and await stop the active phase the same way; only the status differs. A stop with a recorded
 // blocker kind sets the phase aside for the run with every phase that depends on it (phase-selection.mjs,
-// setAsidePhases): the run goes on with the other ready phases, and the final report lists them.
+// setAsidePhases): the run goes on with the other ready phases, and the final report lists them. A phase stopped
+// while other phases are active leaves their shared candidate (separateWork); stopped alone, its work stays staged.
 export function stopPhase({ root, state, options, autonomy, id, phase }, status) {
   activePhase(state, phase);
   const blockerKind = autonomy === 'loop' ? loopStopKind(root, state, phase, options) : options.kind ?? null;
-  markPhase(root, state, phase, status, optionRequired(options, 'reason'), blockerKind);
+  const reason = optionRequired(options, 'reason');
+  const kept = separateWork(root, state, phase, status);
+  if (kept) phase.keptWork = kept;
+  markPhase(root, state, phase, status, reason, blockerKind);
+  if (kept) {
+    event(root, 'phase_work_kept', { phase: id, ref: kept.ref, commit: kept.commit, moved: kept.moved, left: kept.left });
+    process.stdout.write(`The staged work of ${id} is kept at ${kept.ref} (commit ${kept.commit.slice(0, 12)}).${kept.moved.length ? ` Its files left the shared candidate: ${kept.moved.join(', ')}.` : ''}${kept.left.length ? ` Left in the candidate, to take out by hand before the next commit: ${kept.left.join(', ')}.` : ''}\nTo get it back when resuming ${id}: git restore --source=${kept.ref} --staged --worktree -- ${phase.owns.join(' ')}\n`);
+  }
   if (!blockerKind) { process.stdout.write(`${id} is ${status}.\n`); return; }
   const dependents = dependentsOf(state.phases, id);
   event(root, 'phases_set_aside', { phase: id, kind: blockerKind, dependents });

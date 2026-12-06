@@ -1,3 +1,4 @@
+import { stoppedWorkText } from '../gates.mjs';
 import { dependentsOf, selectParallelBatch, selectReadyPhase, setAsidePhases } from '../phase-selection.mjs';
 import { reviewsFor, workerFor } from '../routing.mjs';
 import { DRIVER_SILENCE_MS } from '../run.mjs';
@@ -264,6 +265,9 @@ export const ROWS = [
     id: 'T-11',
     action: 'build',
     when: (facts) => eachActive(facts, (phase, observed) => {
+      // The work of a phase set aside never goes into the commit of the others (gates.mjs, stoppedWorkInCandidate).
+      const [stopped] = facts.stoppedWork ?? [];
+      if (stopped) return workerAction('build', facts, phase, `${phase.id} has no candidate to commit yet: ${stoppedWorkText(stopped)}. The remaining candidate is then validated and reviewed again.`);
       const failure = validationFailure(facts, phase);
       if (failure === 'retry') {
         // `wave retry` records the one targeted correction against the phase's own failed validation.

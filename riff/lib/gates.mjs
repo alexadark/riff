@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { run, sha } from './core/cli.mjs';
 import { evidenceValid, receiptFor } from './core/evidence.mjs';
+import { baseline } from './core/git.mjs';
 import { stateDirFor } from './core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from './core/state.mjs';
 // dashboard.mjs imports proofVerdict from this module; the cycle is safe because neither runs code on import.
@@ -283,6 +284,47 @@ export function requiredReviewTypes(root, phase, tree) {
   const changed = changedFiles(root, `${phase.baseCommit}^{tree}`, tree);
   // Git can't compare the trees: the candidate may touch any path, so security is required.
   return changed === null ? [...reviewTypesFor(phase), 'security'] : reviewTypesForChange(phase, changed, sensitivePaths);
+}
+
+// ---------- Work of a stopped phase ----------
+
+export const STOPPED_PHASE_STATES = new Set(['parked', 'blocked', 'awaiting_human']);
+
+// Whether `file` is under an owned path; a phase may own the whole tree, written `.`.
+export const insideOwned = (file, entry) => {
+  const owned = String(entry).replace(/\\/g, '/').replace(/^(\.\/+)+/, '').replace(/\/+$/, '');
+  return owned === '' || owned === '.' || file === owned || file.startsWith(`${owned}/`);
+};
+
+// The work of stopped phases (parked, blocked, awaiting) that a commit of `tree` would carry: for each such phase,
+// the files `tree` changes against HEAD under its owned paths and outside the owned paths of the active phases,
+// and the files the stopping command left in the candidate because another active phase shares them
+// (`keptWork.left`). `[{ phase, files, ref }]`, `ref` naming where the stopping command kept its work, or null.
+// The pre-commit gate refuses such a tree and the pilot names it; a phase without owned paths can't be told apart.
+export function stoppedWorkInCandidate(root, state, tree) {
+  const stopped = state.phases.filter((phase) => STOPPED_PHASE_STATES.has(phase.status) && phase.owns?.length);
+  if (!stopped.length || !tree) return [];
+  const active = state.phases.filter((phase) => phase.status === 'active').flatMap((phase) => phase.owns ?? []);
+  const changed = changedFiles(root, baseline(root), tree);
+  if (changed === null) return [];
+  return stopped.flatMap((phase) => {
+    const left = new Set(phase.keptWork?.left ?? []);
+    const files = changed.filter((file) => left.has(file) || (phase.owns.some((entry) => insideOwned(file, entry)) && !active.some((entry) => insideOwned(file, entry))));
+    return files.length ? [{ phase: phase.id, files, ref: phase.keptWork?.ref ?? null }] : [];
+  });
+}
+
+// What a stopped phase's work in the candidate is and how to take it out, from one entry of stoppedWorkInCandidate.
+export function stoppedWorkText({ phase, files, ref }) {
+  const list = files.slice(0, 10);
+  const out = ref ? `git restore --source=HEAD --staged --worktree -- ${list.join(' ')} (its work stays kept at ${ref})` : `git stash push -- ${list.join(' ')}, which keeps it for later`;
+  return `the staged candidate still holds the work of ${phase}, which is stopped (${list.join(', ')}): take it out with ${out}`;
+}
+
+// One sentence per stopped phase whose work `tree` still carries, or null when there is none.
+export function stoppedWorkError(root, state, tree) {
+  const found = stoppedWorkInCandidate(root, state, tree);
+  return found.length ? found.map(stoppedWorkText).join('; ') : null;
 }
 
 // Every finished phase keeps its proof. Phases set aside for the run (a stop with a recorded blocker kind and its

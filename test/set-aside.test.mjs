@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -197,6 +198,37 @@ test('with on_review_limit park the phase is set aside as before, and the owner-
   assert.deepEqual([p01.status, p01.acceptance.source, p01.acceptance.waived.map((entry) => entry.type)], ['completed', 'owner', ['functional']]);
   Object.assign(process.env, baseEnv(root));
   assert.deepEqual(nextAction(root).command, ['wave', 'activate', 'p02']);
+});
+
+test('a batch member stopped at its review limit leaves the shared candidate, and the other is validated, reviewed and committed without its work', () => {
+  const root = project({ failing: { 'functional:p03': [[finding('HIGH', 'Wrong note')]] }, contract: { on_review_limit: 'park' } });
+  const actions = [];
+  const aside = driveUntil(root, (item) => item.action === 'set-aside', { actions });
+  assert.equal(aside.phase, 'p03', JSON.stringify(aside));
+  assert.equal(git(root, 'ls-files', '--', 'src/p03.txt', 'src/p04.txt'), 'src/p03.txt\nsrc/p04.txt');
+  const output = riff(root, ...aside.command);
+  assert.match(output, /The staged work of p03 is kept at refs\/riff\/set-aside\/p03 .*Its files left the shared candidate: src\/p03\.txt\./);
+  assert.match(output, /git restore --source=refs\/riff\/set-aside\/p03 --staged --worktree -- src\/p03\.txt/);
+  assert.match(git(root, 'show', 'refs/riff/set-aside/p03:src/p03.txt'), /p03 corrected/);
+  assert.equal(git(root, 'ls-files', '--', 'src/p03.txt'), '');
+  // Put back by hand, the stopped work is named by the pilot and refused by the commit gate.
+  git(root, 'checkout', 'refs/riff/set-aside/p03', '--', 'src/p03.txt');
+  Object.assign(process.env, baseEnv(root));
+  const named = nextAction(root);
+  assert.deepEqual([named.action, named.phase], ['build', 'p04'], JSON.stringify(named));
+  assert.match(named.reason, /still holds the work of p03, which is stopped \(src\/p03\.txt\)/);
+  const refused = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Deliver p04'], { cwd: root, encoding: 'utf8' });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /RIFF pre-commit blocked: the staged candidate still holds the work of p03/);
+  git(root, 'restore', '--source=HEAD', '--staged', '--worktree', '--', 'src/p03.txt');
+  // The remaining tree is validated and reviewed again before its commit.
+  const from = actions.length;
+  const commit = driveUntil(root, (item) => item.action === 'commit', { actions });
+  assert.deepEqual([commit.action, commit.phase], ['commit', 'p04'], JSON.stringify(commit));
+  const between = actions.slice(from).map((item) => item.action);
+  assert.ok(between.includes('validate') && between.includes('review'), between.join(', '));
+  execute(root, commit);
+  assert.equal(git(root, 'ls-tree', '--name-only', 'HEAD', 'src/'), 'src/p01.txt\nsrc/p02.txt\nsrc/p04.txt');
 });
 
 test('demo: one phase waits for a third party, one fails its review twice, and the run still ends with one final report', () => {
