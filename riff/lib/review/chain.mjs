@@ -135,8 +135,10 @@ export function budgetStatus(root, settings, profile, run) {
 const MIN_REVIEWER_MS = 30_000;
 
 // `root` is the project, where budgets and counts are read and written; `workdir` is the folder the reviewer reads,
-// the project itself or the snapshot of a detached review (review/snapshot.mjs).
-export function runReviewChain({ type, prompt, root, workdir = root, config, env = process.env, deadline = null }) {
+// the project itself or the snapshot of a detached review (review/snapshot.mjs). `beforeCall`, optional, is called
+// before each reviewer invocation, the retry of a malformed answer included: a string it returns is the reason the
+// invocation doesn't happen and the reviewer counts as unavailable. Without it, nothing changes.
+export function runReviewChain({ type, prompt, root, workdir = root, config, env = process.env, deadline = null, beforeCall = null }) {
   const settings = reviewerConfig(config);
   const typeEffort = settings.effort[type] ?? settings.effort.default;
   const family = builderFamily(settings, env);
@@ -166,6 +168,8 @@ export function runReviewChain({ type, prompt, root, workdir = root, config, env
     const attempt = () => {
       const remaining = deadline ? deadline - Date.now() : Infinity;
       if (remaining < MIN_REVIEWER_MS) return { unavailable: 'run-timeout' };
+      const refused = beforeCall?.(profile);
+      if (refused) return { unavailable: refused };
       const timeoutMs = Math.min(timeoutSeconds * 1000, remaining);
       const outcome = runner.run(entry, effort, prompt, workdir, { ...settings, timeoutSeconds, timeoutMs }, childEnvironment);
       if (outcome.unavailable) return outcome;

@@ -22,6 +22,8 @@ const LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
 // Reasons the review chain gives for a reviewer that can't run at all: the run stops instead of trying the next case.
 const STOPPING = /^(cli-missing|not-logged-in|quota|model-unavailable|sandbox-unavailable|unsupported-via|invalid-profile|error: command not found)/;
 const BRIDGE_BINS = ['RIFF_REVIEW_CLAUDE_BIN', 'RIFF_REVIEW_CODEX_BIN', 'RIFF_REVIEW_OPENCODE_BIN'];
+// The reason the review chain gets for an invocation refused at the call limit.
+const CALL_LIMIT = 'call-limit';
 
 const USAGE = `Usage: node test/calibration/run.mjs --dry
        node test/calibration/run.mjs --role functional --max-calls N --max-usd USD [--record FILE]
@@ -144,14 +146,11 @@ function readCost(file) {
   return amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null;
 }
 
-const countCalls = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);
-
 export function calibrate(options, { cwd = process.cwd(), log = console.log } = {}) {
   const cases = loadCases();
   const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-calibration-')));
   const ledger = path.join(scratch, 'cost.txt');
   const callLedger = path.join(scratch, 'calls.txt');
-  let probed = false;
   try {
     const home = makeHome(scratch);
     const gitEnv = commandEnv(scratch, home.home);
@@ -174,13 +173,18 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
         chmodSync(shim, 0o755);
         Object.assign(env, { CALIBRATION_REVIEWER_BIN: process.env.RIFF_REVIEW_CLAUDE_BIN || 'claude', RIFF_REVIEW_CLAUDE_BIN: shim, CALIBRATION_COST_FILE: ledger,
           CALIBRATION_CALL_FILE: callLedger, CALIBRATION_MAX_USD: String(options.maxUsd), CALIBRATION_MAX_CALLS: String(options.maxCalls) });
-        probed = true;
       }
     }
     log(`Reviewer profile: ${chosen.label}, from ${chosen.source}${options.dry ? '' : `; at most ${options.maxCalls} calls and ${options.maxUsd} USD`}`);
     // Only the chosen profile: a fallback reviewer must not spend its own quota on calibration.
     const config = { ...chosen.config, reviewers: { ...(chosen.config.reviewers ?? {}), roles: { ...(chosen.config.reviewers?.roles ?? {}), [options.role]: [chosen.profile] }, chain: undefined, budget: {} } };
     const result = { date: new Date().toISOString(), dry: options.dry, profile: chosen.label, source: chosen.source, reviewer: null, maxCalls: options.maxCalls, maxUsd: options.maxUsd, calls: 0, costUsd: null, stopped: null, ran: false, rows: [] };
+    // Counts and limits every reviewer invocation on every route, the retry of a malformed answer included.
+    const beforeCall = () => {
+      if (result.calls >= options.maxCalls) return CALL_LIMIT;
+      result.calls += 1;
+      return null;
+    };
     for (const entry of cases) {
       const row = { id: entry.id, expected: entry.expected };
       result.rows.push(row);
@@ -190,9 +194,8 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
       if (result.stopped) { row.result = `not reviewed: ${result.stopped.replace(/^the reviewer could not run: /, '')}`; continue; }
       const { project, base } = prepareCase(entry, scratch, gitEnv);
       const prompt = casePrompt(entry, project, base);
-      result.calls += 1;
       try {
-        const { verdict, reviewer } = runReviewChain({ type: options.role, prompt, root: project, config, env });
+        const { verdict, reviewer } = runReviewChain({ type: options.role, prompt, root: project, config, env, beforeCall });
         result.reviewer ??= reviewer.id;
         result.ran = true;
         row.findings = verdict.findings;
@@ -201,11 +204,10 @@ export function calibrate(options, { cwd = process.cwd(), log = console.log } = 
         if (!error.skipped) throw error;
         const reason = error.skipped.map((item) => item.reason).join(', ');
         row.result = `no verdict: ${reason}`;
-        if (STOPPING.test(reason)) result.stopped = `the reviewer could not run: ${reason}`;
+        if (reason.includes(CALL_LIMIT)) result.stopped = 'call limit reached';
+        else if (STOPPING.test(reason)) result.stopped = `the reviewer could not run: ${reason}`;
       } finally {
         expectCriteria(null);
-        // The probe counts every invocation, the retry of a malformed answer included.
-        if (probed) result.calls = countCalls(callLedger);
       }
     }
     result.costUsd = readCost(ledger);

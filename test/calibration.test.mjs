@@ -137,6 +137,34 @@ console.log(JSON.stringify({ is_error: false, structured_output: first ? { malfo
   assert.match(one.text, /Reason: call limit reached/);
 });
 
+test('on a declared reviewer command, the retry of a malformed answer counts as a call and stops at the call limit', (t) => {
+  // Declared stand-in: logs each invocation, answers malformed the first time and through the stand-in reviewer after.
+  const runWith = (maxCalls) => {
+    const { root, record } = launchFolder(t);
+    const log = path.join(root, 'calls.log');
+    const script = path.join(root, 'reviewer.cjs');
+    writeFileSync(script, `const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const first = !existsSync(${JSON.stringify(log)});
+appendFileSync(${JSON.stringify(log)}, 'call\\n');
+const answer = spawnSync(process.execPath, [${JSON.stringify(STAND_IN)}], { input: readFileSync(0), encoding: 'utf8' });
+process.stdout.write(first ? 'not a verdict\\n' : answer.stdout);
+`);
+    const profile = { via: 'command', model: 'stand-in-reviewer', family: 'stand-in', argv: [process.execPath, script] };
+    writeFileSync(path.join(root, '.riff-data', 'config.json'), JSON.stringify({ reviewers: { roles: { functional: [profile] } } }));
+    const result = calibrate(['--role', 'functional', '--max-calls', String(maxCalls), '--max-usd', '10', '--record', record], { cwd: root });
+    assert.equal(result.status, 0, result.out);
+    return { invocations: readFileSync(log, 'utf8').trim().split('\n').length, text: readFileSync(record, 'utf8') };
+  };
+  const one = runWith(1);
+  assert.equal(one.invocations, 1, 'the retry past the limit is refused before the reviewer starts');
+  assert.match(one.text, /Reason: call limit reached/);
+  const two = runWith(2);
+  assert.equal(two.invocations, 2);
+  assert.match(two.text, /Calls: 2 of at most 2\./);
+  assert.match(two.text, /Stopped: call limit reached/);
+});
+
 test('a reviewer out of quota exits 0 and the record says the run did not happen and why', (t) => {
   const { root, record } = launchFolder(t, { '*': 'quota' });
   const result = calibrate(['--role', 'functional', '--max-calls', '7', '--max-usd', '10', '--record', record], { cwd: root });
