@@ -209,6 +209,43 @@ test('an explicit --project-root runs the copy the target links to, and a target
   assert.equal(readlinkSync(path.join(fresh, '.riff-cli')), path.join(riffHome, 'versions', '9.0.0'), 'a target without a link is set up by the copy the caller resolves to, as before');
 });
 
+test('a missing framework link is recreated at the recorded version, and at another one never while a phase is active', () => {
+  const source = checkout();
+  const newer = checkout('9.0.0');
+  const { env, riffHome } = machine();
+  ok(riff(env, newer, newer, 'install'));
+  const config = (root) => path.join(root, '.riff-data', 'config.json');
+  const link = (root) => path.join(root, '.riff-cli');
+  const phase = (root, active) => {
+    const state = JSON.parse(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'));
+    writeJson(path.join(root, '.riff-data', 'state.json'), { ...state, phases: active ? [{ id: 'running', title: 'Running', status: 'active', depends_on: [] }] : [], activeWave: active ? { phase: 'running' } : null });
+  };
+
+  // init records the version it links to; resync from a newer checkout recreates the link there, even mid-phase.
+  const recorded = project();
+  ok(riff(env, source, recorded, 'init', '--project-root', recorded, '--non-interactive'));
+  assert.equal(JSON.parse(readFileSync(config(recorded), 'utf8')).riff.version, VERSION, 'init records the version it links to');
+  phase(recorded, true);
+  rmSync(link(recorded));
+  ok(riff(env, newer, recorded, 'resync'));
+  assert.equal(readlinkSync(link(recorded)), path.join(riffHome, 'versions', VERSION));
+
+  // A configuration that records no version: refused at another version while a phase is active, as before otherwise.
+  const unrecorded = project();
+  ok(riff(env, source, unrecorded, 'init', '--project-root', unrecorded, '--non-interactive'));
+  const { riff: _recorded, ...older } = JSON.parse(readFileSync(config(unrecorded), 'utf8'));
+  writeJson(config(unrecorded), older);
+  phase(unrecorded, true);
+  rmSync(link(unrecorded));
+  const refused = riff(env, newer, unrecorded, 'resync');
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stderr, new RegExp(`phase running is active.*RIFF ${VERSION.replaceAll('.', '\\.')}.*RIFF 9\\.0\\.0.*riff use`, 's'));
+  assert.equal(existsSync(link(unrecorded)), false, 'a refused recovery creates no link');
+  phase(unrecorded, false);
+  ok(riff(env, newer, unrecorded, 'resync'));
+  assert.equal(readlinkSync(link(unrecorded)), path.join(riffHome, 'versions', '9.0.0'));
+});
+
 test('relink run from another version plans for the version the project already links to', () => {
   const { env, riffHome } = machine();
   const root = project();

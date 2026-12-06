@@ -43,6 +43,11 @@ export function isInstalledCopy(dir) {
   try { return path.dirname(realpathSync(dir)) === realpathSync(versionsDir()); } catch { return false; }
 }
 
+// The version of the installed copy a link resolves to; null for a working checkout or a missing link.
+export function installedVersionAt(link) {
+  return isInstalledCopy(link) ? versionOf(link) : null;
+}
+
 // Files the dashboard's dependency install writes beside its manifest the first time it starts, untracked by the
 // source: an installed version that holds them is still the same version.
 const GENERATED = new Set(['bun.lock', 'bun.lockb'].map((name) => path.join('dashboard', name)));

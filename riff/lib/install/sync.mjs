@@ -15,6 +15,7 @@ import { ensureFrameworkLink, excludeLocalState } from './links.mjs';
 import { migrateCodexNames, migrateLegacyInstall } from './migrate.mjs';
 import { installationPreflight } from './preflight.mjs';
 import { registerDashboardProject } from './registry.mjs';
+import { installedVersionAt } from './versions.mjs';
 
 export function syncManaged(root, options = {}) {
   installationPreflight(root);
@@ -52,6 +53,10 @@ export function syncManagedUnlocked(root, options) {
     };
   }
   if (config.version !== 1) throw new Error(`unsupported ${stateDirFor(root)}/config.json version`);
+  // `riff.version` is the version the project runs: recorded once from the installed copy its link resolves to,
+  // changed only by `riff use`, read when a missing link is recreated. A link to a working checkout records nothing.
+  const linked = installedVersionAt(path.join(root, FRAMEWORK_DIR));
+  if (!config.riff?.version && linked) config.riff = { ...(config.riff ?? {}), version: linked };
   config.preferences ??= {};
   if (options.autonomy) config.preferences = { ...config.preferences, autonomy: options.autonomy };
   config.preferences.autonomy ??= 'loop';

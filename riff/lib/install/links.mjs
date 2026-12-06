@@ -1,15 +1,39 @@
-import { appendFileSync, existsSync, lstatSync, readFileSync, symlinkSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
-import { run } from '../core/cli.mjs';
+import { riffVersion, run } from '../core/cli.mjs';
 import { ensureDir, FRAMEWORK_DIR, frameworkDirFor, pathExists, pathsFor, readJson, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { CLAUDE_SETTINGS } from '../hosts/hooks/claude.mjs';
 import { AGENTS_LINK, SKILL_PREFIX } from '../hosts/install/codex.mjs';
 import { OLD_FRAMEWORK_DIR, OLD_STATE_DIR } from './migrate.mjs';
-import { ensureVersion } from './versions.mjs';
+import { ensureVersion, versionOf, versionsDir } from './versions.mjs';
 
-// The installed version a project should run: the one its configuration records, else the running one.
+function activePhase(root) {
+  const state = readJson(pathsFor(root).state, false);
+  return state?.phases?.find((phase) => phase.status === 'active')?.id ?? state?.activeWave?.phase ?? null;
+}
+
+// The version a project without `riff.version` runs: the copy behind a framework link of either name, else the
+// version that last wrote its managed files.
+function unrecordedVersion(root, config) {
+  for (const name of [FRAMEWORK_DIR, OLD_FRAMEWORK_DIR]) {
+    try { const version = versionOf(realpathSync(path.join(root, name))); if (version) return version; } catch { /* no link of that name */ }
+  }
+  return config?.managed?.version ?? null;
+}
+
+// The installed version a missing link points at: the one the configuration records as `riff.version`, else the
+// running one. While a phase is active, a project that records none keeps the version it runs: the running one
+// is refused when it differs.
 function projectVersionDir(root) {
-  return ensureVersion(readJson(pathsFor(root).config, false)?.riff?.version);
+  const config = readJson(pathsFor(root).config, false);
+  if (config?.riff?.version) return ensureVersion(config.riff.version);
+  const phase = activePhase(root);
+  const known = phase ? unrecordedVersion(root, config) : null;
+  if (phase && known !== riffVersion()) {
+    throw new Error(`${FRAMEWORK_DIR} is missing and phase ${phase} is active: this project ${known ? `runs RIFF ${known}` : 'records no RIFF version'} and this command is RIFF ${riffVersion()}, so the link is not recreated. `
+      + `${known ? `Run resync with RIFF ${known} (node ${path.join(versionsDir(), known, 'bin', 'riff.mjs')} resync), or ` : ''}finish the phase, then choose the version with riff use VERSION`);
+  }
+  return ensureVersion();
 }
 
 // A missing framework link points at an installed version, never at a working checkout. An existing link is
