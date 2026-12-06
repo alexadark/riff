@@ -32,6 +32,7 @@ Real calls, outside the test suite:
 
 - The reviewer runners of both hosts answered real reviews while this version was built: functional reviews through the claude CLI and security reviews through the codex CLI, recorded as review artifacts in the build's own state folder (not tracked in this repository).
 - The calibration run of 2026-12-05 reviewed seven planted cases through the claude CLI with claude-opus-5-5 at high effort, for 0.4064 USD ([calibration](calibration.md)).
+- A worker agent of the codex host started on 2026-12-06 (codex-cli 0.169.0): in a project installed with `riff init`, a non-interactive turn (`codex exec`) spawned the `luna-low` agent in two runs, one with the default feature settings and one with `multi_agent_v2` switched on, and each time the worker answered with the first sentence of its own agent file, a text the parent turn doesn't hold. In a copy of the project with the earlier layout, one link per agent file, the host refused the same request with "agent type is currently not available". The folder link `.codex/agents/riff` is what the host accepts. The task was one sentence to copy, not a build.
 
 ## Limited
 
@@ -45,7 +46,7 @@ Real calls, outside the test suite:
 
 - A real session of either host driving a whole run of this version with `riff next`. The twelve-phase fixture proves the mechanism; a real run of more than ten phases on a product is measured on the next real project with `riff metrics`.
 - Host versions other than those in the table. A host CLI that changes its hook input or its output format is caught only when a real session or a real review meets it.
-- On the second host, everything the real run below doesn't cover: it passed on 2026-12-06 with real reviews, and its two phases were built by the script's own steps (see "Limited"), so an agent turn of that host building a phase stays unverified.
+- On the second host, everything the real run below doesn't cover: it passed on 2026-12-06 with real reviews, and its two phases were built by the script's own steps (see "Limited"), so an agent turn of that host building a phase stays unverified. A worker of that host starts (see "Real calls" above); what it builds wasn't measured.
 
 ## Real run on a second host
 
