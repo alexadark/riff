@@ -9,6 +9,20 @@ import { AGENT_EXTENSION } from '../agents/codex.mjs';
 export const SKILL_PREFIX = 'riff-';
 export const AGENTS_FOLDER = path.join('.codex', 'agents');
 
+// The generated agent files of this host inside a RIFF folder, and the project link, relative to the project, of one.
+const AGENTS_SOURCE = path.join('agents', 'codex');
+export const agentLink = (file) => path.join(AGENTS_FOLDER, `${SKILL_PREFIX}${file}`);
+
+// A RIFF agent link: a link into the agent folder of a framework link, named after the file it reaches.
+const agentLinkTarget = /(?:^|\/)\.riff-[a-z]+\/agents\/codex\/([^/]+)$/;
+
+function agentOfLink(entry, link) {
+  if (!entry.startsWith(SKILL_PREFIX)) return null;
+  const file = entry.slice(SKILL_PREFIX.length);
+  try { return lstatSync(link).isSymbolicLink() && readlinkSync(link).match(agentLinkTarget)?.[1] === file ? file : null; }
+  catch { return null; }
+}
+
 // The project's .codex/hooks.json: RIFF's entries merged beside foreign ones, or left out when a system policy runs them.
 export function writeCodexHooks(root, files, migration) {
   const existingHooks = readJson(files.hooks, false);
@@ -77,7 +91,7 @@ export function removeRetiredSkillLinks(destination, current) {
 
 // The generated agent files of this host, linked through the framework link like the skills.
 function linkAgents(root, framework) {
-  const source = path.join(framework, 'agents', 'codex');
+  const source = path.join(framework, AGENTS_SOURCE);
   if (!existsSync(source)) return;
   const destination = path.join(root, AGENTS_FOLDER);
   ensureDir(destination);
@@ -85,11 +99,13 @@ function linkAgents(root, framework) {
   for (const file of files) {
     const target = path.join(destination, `${SKILL_PREFIX}${file}`);
     if (pathExists(target)) continue;
-    symlinkSync(path.relative(destination, path.join(root, frameworkDirFor(root), 'agents', 'codex', file)), target);
+    symlinkSync(path.relative(destination, path.join(root, frameworkDirFor(root), AGENTS_SOURCE, file)), target);
   }
 }
 
-// This host's part of a relink plan: its hook file, and its skill links renamed and reached through .riff-cli.
+// This host's part of a relink plan: its hook file, its skill links renamed and reached through .riff-cli, and its
+// agent links: each agent file of the version gets one, a RIFF link to a file the version lacks is removed, and
+// anything else in the agent folder is left alone.
 export function relinkActions(root, { frameworkRoot }) {
   const actions = [];
   const file = path.join(root, '.codex', 'hooks.json');
@@ -110,6 +126,33 @@ export function relinkActions(root, { frameworkRoot }) {
       kind: 'skill link', path: path.relative(root, link), from: `${entry} -> ${readlinkSync(link)}`, to: `${SKILL_PREFIX}${skill.name} -> ${desired}`,
       apply: () => { unlinkSync(link); if (!pathExists(target)) symlinkSync(desired, target); },
     });
+  }
+  actions.push(...agentLinkActions(root, frameworkRoot));
+  return actions;
+}
+
+// The agent files come from the version the project will run; one not installed yet is installed on apply from
+// the copy that runs this command.
+function agentLinkActions(root, frameworkRoot) {
+  const source = path.join(existsSync(frameworkRoot) ? frameworkRoot : PLUGIN_ROOT, AGENTS_SOURCE);
+  const wanted = existsSync(source) ? readdirSync(source).filter((file) => file.endsWith(AGENT_EXTENSION)).sort() : [];
+  const folder = path.join(root, AGENTS_FOLDER);
+  const actions = [];
+  for (const file of wanted) {
+    const link = path.join(root, agentLink(file));
+    const desired = path.relative(folder, path.join(root, FRAMEWORK_DIR, AGENTS_SOURCE, file));
+    let entry = null;
+    try { entry = lstatSync(link); } catch { /* missing */ }
+    if (!entry) {
+      actions.push({ kind: 'agent link', path: agentLink(file), from: '(missing)', to: desired, apply: () => { ensureDir(folder); symlinkSync(desired, link); } });
+    } else if (agentOfLink(path.basename(link), link) && readlinkSync(link) !== desired) {
+      actions.push({ kind: 'agent link', path: agentLink(file), from: readlinkSync(link), to: desired, apply: () => { unlinkSync(link); symlinkSync(desired, link); } });
+    }
+  }
+  for (const entry of existsSync(folder) ? readdirSync(folder).sort() : []) {
+    const link = path.join(folder, entry);
+    const file = agentOfLink(entry, link);
+    if (file && !wanted.includes(file)) actions.push({ kind: 'agent link', path: path.relative(root, link), from: readlinkSync(link), to: '(removed)', apply: () => unlinkSync(link) });
   }
   return actions;
 }

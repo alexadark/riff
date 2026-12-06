@@ -258,7 +258,7 @@ riff relink /path/to/project-one /path/to/project-two --dry-run
 riff relink /path/to/project-one /path/to/project-two --apply
 ```
 
-Without a path it works on the current project. `--dry-run` lists every link, hook identifier, skill link, marketplace path and folder name it would change, and changes nothing. `--apply` makes those changes after a backup under `~/.riff/backups/relink/`. It never edits the content of the project's state, running it twice changes nothing the second time, and it's refused while a phase is active. Projects of the original RIFF framework, with `.riff` and `.riff-state/`, are left untouched.
+Without a path it works on the current project. `--dry-run` lists every link, hook identifier, skill link, worker agent link, marketplace path and folder name it would change, and changes nothing. `--apply` makes those changes after a backup under `~/.riff/backups/relink/`. It never edits the content of the project's state, running it twice changes nothing the second time, and it's refused while a phase is active. Projects of the original RIFF framework, with `.riff` and `.riff-state/`, are left untouched.
 
 Once every project is relinked, print the steps left on your computer:
 

@@ -8,13 +8,30 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { profileFor, WORKER_ROLES } from '../riff/lib/routing.mjs';
 import { baseState, cleanup, CLI, fixture, PLUGIN_ROOT, REPOSITORY, roots, writeJson } from './helpers/cli.mjs';
+import { hostIntegrations } from './helpers/hosts.mjs';
 
 test.after(cleanup);
 
 const VERSION = readFileSync(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs'), 'utf8').match(/^const VERSION = '([^']+)';$/m)[1];
 const SKILLS = readdirSync(path.join(PLUGIN_ROOT, 'skills')).filter((name) => existsSync(path.join(PLUGIN_ROOT, 'skills', name, 'SKILL.md'))).sort();
 const OLD_ID = 'riff-codex-hook:';
+
+// Host integrations that install worker agents into a project: the install module names the link of each
+// generated agent file (`agentLink`), the agents module the generated folder. `files` are the agent files relink
+// must link, `workers` the agent file of every profile the routing can hand a worker on that host.
+const AGENT_HOSTS = (await Promise.all(hostIntegrations().filter((host) => host.files.install && host.files.agents).map(async (host) => {
+  const install = await import(pathToFileURL(host.files.install).href);
+  const agents = await import(pathToFileURL(host.files.agents).href);
+  if (!install.agentLink) return null;
+  const folder = path.relative(PLUGIN_ROOT, agents.AGENTS_DIR);
+  const files = readdirSync(agents.AGENTS_DIR).filter((file) => file.endsWith(agents.AGENT_EXTENSION)).sort();
+  const profiles = new Set(WORKER_ROLES.map((role) => profileFor(role, { routing: { host: host.name, roles: {} } })).filter(Boolean));
+  const workers = [...profiles].map((profile) => `${profile.replaceAll('_', '-')}${agents.AGENT_EXTENSION}`);
+  return { name: host.name, link: install.agentLink, folder, files, workers, extension: agents.AGENT_EXTENSION };
+}))).filter(Boolean);
 
 function environment(root) {
   return { ...process.env, HOME: path.join(root, '.home'), CODEX_HOME: path.join(root, '.home', '.codex'), RIFF_IDEAS_FILE: path.join(root, '.home', 'ideas.ndjson'), RIFF_HOME: path.join(root, '.home', 'riff-home') };
@@ -122,6 +139,16 @@ test('relink --dry-run lists every change on the current and the pre-rename layo
   assert.match(beforePlan, /link +\.riff-codex: [^ ]+ -> \(removed\)/);
   assert.match(beforePlan, /skill link +\.agents\/skills\/riff-codex-wave: riff-codex-wave -> \.\.\/\.\.\/\.riff-codex\/skills\/wave -> riff-wave -> \.\.\/\.\.\/\.riff-cli\/skills\/wave/);
   assert.match(beforePlan, /hook identifier +\.codex\/hooks\.json: 6 hooks riff-codex-hook: through \.riff-codex -> 6 hooks riff-managed-hook: through \.riff-cli/);
+  assert.ok(AGENT_HOSTS.length > 0, 'at least one host integration installs worker agents');
+  for (const host of AGENT_HOSTS) {
+    for (const plan of [currentPlan, beforePlan]) {
+      for (const file of host.files) {
+        const link = host.link(file);
+        const target = path.relative(path.dirname(link), path.join('.riff-cli', host.folder, file));
+        assert.match(plan, new RegExp(`agent link +${escape(link)}: \\(missing\\) -> ${escape(target)}$`, 'm'), `${host.name}: ${link}`);
+      }
+    }
+  }
 
   assert.match(result.stdout, new RegExp(`${original}: no installation of this RIFF; left untouched`));
   assert.match(result.stdout, /Dry run: nothing was changed/);
@@ -136,6 +163,20 @@ test('relink --apply moves both layouts with a backup, never edits state content
   const env = environment(current);
   const states = [stateFiles(path.join(current, '.riff-data')), stateFiles(path.join(before, '.riff-codex-state'))];
   const originalSnapshot = snapshot(original);
+  // A link RIFF doesn't manage and a managed link to an agent file the version no longer has.
+  const planted = AGENT_HOSTS.map((host) => {
+    const retired = path.join(current, host.link(`retired${host.extension}`));
+    const folder = path.dirname(retired);
+    mkdirSync(folder, { recursive: true });
+    symlinkSync(path.relative(folder, path.join(current, '.riff-cli', host.folder, `retired${host.extension}`)), retired);
+    const foreign = path.join(folder, `team-reviewer${host.extension}`);
+    symlinkSync('../../tools/reviewer', foreign);
+    // A managed link of the pre-rename layout, through the old framework name, is retargeted.
+    const renamed = path.join(before, host.link(host.files[0]));
+    mkdirSync(path.dirname(renamed), { recursive: true });
+    symlinkSync(path.relative(path.dirname(renamed), path.join(before, '.riff-codex', host.folder, host.files[0])), renamed);
+    return { foreign, retired };
+  });
 
   const result = riff(current, env, 'relink', current, before, original, '--apply');
   assert.equal(result.status, 0, result.stderr);
@@ -151,6 +192,11 @@ test('relink --apply moves both layouts with a backup, never edits state content
     const skills = readdirSync(path.join(root, '.agents', 'skills')).sort();
     assert.deepEqual(skills, SKILLS.map((name) => `riff-${name}`).sort());
     for (const name of SKILLS) assert.equal(realpathSync(path.join(root, '.agents', 'skills', `riff-${name}`)), path.join(installed, 'skills', name));
+    for (const host of AGENT_HOSTS) {
+      for (const file of host.files) assert.equal(realpathSync(path.join(root, host.link(file))), path.join(installed, host.folder, file), `${host.name}: ${file}`);
+      assert.ok(host.workers.length > 0);
+      for (const file of host.workers) assert.equal(realpathSafe(path.join(root, host.link(file))), path.join(installed, host.folder, file), `${host.name}: the agent of a routed profile, ${file}, is installed`);
+    }
     for (const file of ['.codex/hooks.json', '.claude/settings.local.json']) {
       const commands = managedCommands(path.join(root, file));
       assert.equal(commands.filter((command) => command.includes('riff-managed-hook:')).length, 6, file);
@@ -173,6 +219,11 @@ test('relink --apply moves both layouts with a backup, never edits state content
     assert.equal(riff(root, env, 'status').status, 0);
     assert.doesNotMatch(riff(root, env, 'doctor').stdout, /old name|old hook identifier|working checkout|pre-rename/);
     assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).includes('riff-'), false);
+  }
+
+  for (const { foreign, retired } of planted) {
+    assert.equal(readlinkSync(foreign), '../../tools/reviewer', 'a link RIFF does not manage survives');
+    assert.equal(lstatSafe(retired), false, 'a managed link to a retired agent is removed');
   }
 
   const backups = path.join(env.RIFF_HOME, 'backups', 'relink');
@@ -227,6 +278,14 @@ test('relink --machine --dry-run prints the owner steps from paths read on this 
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /only prints the steps/);
 });
+
+function realpathSafe(file) {
+  try { return realpathSync(file); } catch { return null; }
+}
+
+function escape(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 function lstatSafe(file) {
   try { lstatSync(file); return true; } catch { return false; }
