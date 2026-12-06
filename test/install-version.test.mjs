@@ -185,6 +185,30 @@ test('after a file of the working checkout is edited, the output of a linked pro
   assert.deepEqual(outputs(), before);
 });
 
+test('an explicit --project-root runs the copy the target links to, and a target without a link keeps the caller resolution', () => {
+  const source = checkout();
+  const newer = checkout('9.0.0');
+  const { env, riffHome } = machine();
+  const managedVersion = (root) => JSON.parse(readFileSync(path.join(root, '.riff-data', 'config.json'), 'utf8')).managed.version;
+  const caller = project();
+  const target = project();
+  ok(riff(env, source, caller, 'init', '--project-root', caller, '--non-interactive'));
+  ok(riff(env, source, target, 'init', '--project-root', target, '--non-interactive'));
+  ok(riff(env, newer, newer, 'install'));
+  ok(riff(env, source, caller, 'use', '9.0.0'));
+
+  // Called from a project on another version, then from that version's own checkout.
+  for (const [cli, cwd] of [[source, caller], [newer, newer]]) {
+    ok(riff(env, cli, cwd, 'resync', '--project-root', target));
+    assert.equal(managedVersion(target), VERSION, `resync of the target called from ${cwd === caller ? 'another project' : 'another checkout'} runs the target's copy`);
+  }
+  assert.equal(readlinkSync(path.join(target, '.riff-cli')), path.join(riffHome, 'versions', VERSION));
+
+  const fresh = project();
+  ok(riff(env, source, caller, 'init', '--project-root', fresh, '--non-interactive'));
+  assert.equal(readlinkSync(path.join(fresh, '.riff-cli')), path.join(riffHome, 'versions', '9.0.0'), 'a target without a link is set up by the copy the caller resolves to, as before');
+});
+
 test('relink run from another version plans for the version the project already links to', () => {
   const { env, riffHome } = machine();
   const root = project();
