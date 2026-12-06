@@ -166,7 +166,7 @@ export const ROWS = [
       const job = facts.jobs.find((entry) => entry.status === 'finished' && !entry.recorded && (!entry.background || between));
       if (!job) {
         const [lost] = between ? facts.lostReviews ?? [] : [];
-        return lost ? stop(`The ${lost.types.join(' and ')} review of ${lost.phase}, which ran in the background, ended without a verdict (riff review status --phase ${lost.phase} shows why), and a completed phase can't be reviewed again. The owner decides: add a correction phase with corrects: ${lost.phase} (add-phase skill), whose completion covers it.`) : null;
+        return lost ? stop(`The ${lost.types.join(' and ')} review of ${lost.phase}, which ran in the background, ended without a verdict (riff review status --phase ${lost.phase} shows why), and a completed phase can't be reviewed again. The owner decides: add a correction phase with generated: true and corrects: ${lost.phase} (add-phase skill), whose completion covers it.`) : null;
       }
       const { phase, type, text, argv } = job.record;
       const what = `${type} review${phase ? ` of ${phase}` : ''}`;

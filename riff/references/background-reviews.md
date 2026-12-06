@@ -40,7 +40,7 @@ A failing review keeps its failed receipt and appends a correction phase to `ROA
 
 The phase is appended after the last one, and the existing text keeps its bytes, comments and quoting included. When the file has no block list of phases, RIFF rewrites it with the YAML library and says so in the `correction_phase_added` event (`written: rewritten`): comments may then be lost. RIFF stages the file, the pilot synchronizes the roadmap, answers `commit` for the staged roadmap, and the correction phase is built like any phase.
 
-A review job that ended without a verdict, with no job left to record, stops the pilot: a completed phase can't be reviewed again. `riff review status --phase ID` shows why it ended. The owner decides, and can add a correction phase with `corrects: ID` (add-phase skill), whose completion covers the tree.
+A review job that ended without a verdict, with no job left to record, stops the pilot: a completed phase can't be reviewed again. `riff review status --phase ID` shows why it ended. The owner decides, and can add a correction phase with `generated: true` and `corrects: ID` (add-phase skill), whose completion covers the tree. Both fields are needed: the gates count only a phase that carries them.
 
 ## The dossier review
 
