@@ -70,6 +70,7 @@ Measured problems that version 2 answers are in [the change analysis](docs/specs
 | Dashboard | P-024 | Local only, origin checked |
 | Install and name | P-025 | Numbered copy in a neutral folder, the name riff everywhere |
 | Proof | P-026 | A twelve-phase run with zero questions, on two hosts |
+| Correction | P-027 | A phase set aside leaves a clean checkout, with its work kept under a Git ref |
 
 ## Exclusions
 

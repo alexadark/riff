@@ -6,7 +6,7 @@ Acceptance criteria are the `done_when` lines of the phases in `ROADMAP.yaml`. A
 
 | ID | Story | Phases | Criteria |
 | --- | --- | --- | --- |
-| S-001 | As the owner, I want a launched wave to reach its final report without asking me anything, so that I can leave while it builds. | P-013, P-014, P-017, P-018, P-019, P-026 | AC-013-4, AC-014-2, AC-014-3, AC-017-2, AC-017-7, AC-018-1, AC-018-2, AC-018-6, AC-019-1, AC-026-1 |
+| S-001 | As the owner, I want a launched wave to reach its final report without asking me anything, so that I can leave while it builds. | P-013, P-014, P-017, P-018, P-019, P-026, P-027 | AC-013-4, AC-014-2, AC-014-3, AC-017-2, AC-017-7, AC-018-1, AC-018-2, AC-018-6, AC-019-1, AC-026-1, AC-027-1, AC-027-5 |
 | S-002 | As the owner, I want to know before launch every access, permission and human gesture the build needs, so that nothing predictable stops it. | P-013, P-014 | AC-013-1, AC-013-2, AC-013-5, AC-013-7, AC-014-5 |
 | S-003 | As the owner, I want a run that was cut (closed laptop, host crash, quota) to pick up at the exact step, so that no finished work is redone and no phase is driven twice. | P-021 | AC-021-1 to AC-021-5 |
 | S-004 | As the owner, I want figures for each run (questions, stops by cause, waiting, review cost), so that I can tell whether a change to RIFF helped. | P-012, P-026 | AC-012-1 to AC-012-6, AC-026-1 |

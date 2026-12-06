@@ -564,3 +564,24 @@ phases:
     verify_later:
       - check: "node test/e2e/real-run.mjs --other-host --max-usd 10"
         needs: third-party
+  - id: P-027
+    title: A phase set aside leaves a clean checkout
+    outcome: Any phase set aside for the run leaves a clean checkout, its work is kept and restorable, and the run reaches its final report.
+    demo: In a fixture run, a phase without `owns` is parked at its review limit and another is blocked with a new file it never staged. Each time the checkout is back at HEAD, the work sits under its Git ref, one printed command brings it back, and the run ends with its final report.
+    priority: P1
+    depends_on: [P-018]
+    sensitive: false
+    stories: [S-001]
+    owns: ["riff/lib/wave/park.mjs", "riff/lib/wave/restore.mjs", "riff/lib/wave/activate.mjs", "riff/lib/wave/resume.mjs", "riff/lib/gates.mjs", "riff/lib/pilot", "riff/lib/commands/finish.mjs", "riff/references/evidence.md", "riff/references/pilot.md", "test/set-aside-work.test.mjs", "test/set-aside.test.mjs"]
+    risks:
+      - A file that isn't the phase's is taken out of the checkout.
+      - Kept work can't be put back as it was, and the owner's acceptance needs a new validation.
+    done_when:
+      - "After `riff wave park`, `riff wave block` or `riff wave await` stops a phase with a blocker kind, alone or in a batch, no work of the stopped phase is left in the index or the working tree. `riff next` then names the next ready phase or the end of the run (`delivery-review`, then `final-report`), never a `stop` on a state no rule covers. As before, a file that a still-active phase of the batch claims through its owned paths or a recorded contract decision stays for that phase and is named by the command."
+      - "This holds for a phase without `owns`, which always runs alone: its scope is the paths of its recorded validation and, as no other phase is active beside it, every other tracked file that differs from HEAD and every untracked file that criterion 3 counts as created by the phase, wherever it is."
+      - "Untracked files the phase created are kept with its work and removed from the checkout: the files inside its scope that Git doesn't ignore and that weren't in the checkout when the phase was activated or resumed. Files that aren't the phase's (an untracked file that was already there, an ignored file, a file outside its scope in a batch) are left untouched, byte for byte. When RIFF has no record of the checkout at activation (a phase activated by an earlier version), it removes no untracked file and names the ones it left."
+      - "The work is kept under `refs/riff/set-aside/<phase>`: the phase's files as staged at the stop, its unstaged changes and its untracked files. The stop prints one command that restores it, `riff wave restore <phase>`. After that command the index holds the phase's files as they were staged (for a phase stopped alone, on the commit of the stop, `git write-tree` gives the staged tree of the stop again) and the working tree holds the unstaged changes and the untracked files, so the owner's `--accept-risks` completion still works. The command changes nothing and says why when a file it would write has changed since the stop: it differs at HEAD from the commit of the stop, has local changes, or exists untracked."
+      - "`riff finish --check` then writes the final report, which names the ref of each set-aside phase whose work was kept."
+      - "One table test covers a phase stopped alone and in a batch, with and without `owns`, with staged, unstaged and untracked work, and drives each case with `riff next` to the final report that `riff finish --check` writes."
+    verify:
+      - "node --test test/set-aside-work.test.mjs"
