@@ -59,17 +59,6 @@ export function frameworkTarget(root) {
   try { return realpathSync(path.join(root, frameworkDirFor(root))); } catch { return null; }
 }
 
-// The CLI of the RIFF copy the project around `start` links to, when it isn't the running one. It walks up to
-// the Git root by itself: hooks call the CLI on every tool call and a Git call would slow them down.
-export function linkedCli(start = process.cwd()) {
-  for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
-    let target = null;
-    try { target = realpathSync(path.join(dir, FRAMEWORK_DIR)); } catch { /* no link here */ }
-    if (target) return target !== realpathSync(PLUGIN_ROOT) && existsSync(path.join(target, 'bin', 'riff.mjs')) ? path.join(target, 'bin', 'riff.mjs') : null;
-    if (existsSync(path.join(dir, '.git')) || path.dirname(dir) === dir) return null;
-  }
-}
-
 export function pathsFor(root) {
   const state = stateDirFor(root);
   return {

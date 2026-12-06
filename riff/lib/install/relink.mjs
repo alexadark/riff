@@ -9,7 +9,7 @@ import { ensureDir, FRAMEWORK_DIR, pathExists, readJson, STATE_DIR, stateDirFor,
 import { chainedHook, gitHooksDir, gitHookWrapper, isRiffGitHook, writeGitHook } from './git-hooks.mjs';
 import { excludeLocalState, missingExcludes } from './links.mjs';
 import { OLD_FRAMEWORK_DIR, OLD_STATE_DIR } from './migrate.mjs';
-import { ensureVersion, isInstalledCopy, riffHome, versionDir } from './versions.mjs';
+import { ensureVersion, isInstalledCopy, riffHome, versionDir, versionOf } from './versions.mjs';
 
 const HOSTS = new URL('../hosts/install/', import.meta.url);
 
@@ -45,7 +45,13 @@ async function hostActions(root, context) {
 export async function relinkPlan(root) {
   const stateDir = stateDirFor(root);
   const config = readJson(path.join(root, stateDir, 'config.json'), false);
-  const version = config?.riff?.version ?? riffVersion();
+  const framework = path.join(root, FRAMEWORK_DIR);
+  const current = linkTarget(framework);
+  if (pathExists(framework) && current === null) throw new Error(`${FRAMEWORK_DIR} is not a link; preserving it`);
+  // The version the project runs: the installed copy its link resolves to, else the one its configuration
+  // records, else the copy that runs this command.
+  const installed = current !== null && isInstalledCopy(path.resolve(root, current)) ? versionOf(path.resolve(root, current)) : null;
+  const version = installed ?? config?.riff?.version ?? riffVersion();
   const frameworkRoot = versionDir(version);
   const actions = [];
   const add = (kind, name, from, to, apply) => actions.push({ kind, path: name, from, to, apply });
@@ -58,10 +64,7 @@ export async function relinkPlan(root) {
   if (oldStateLink !== null && path.resolve(root, oldStateLink) === path.join(root, STATE_DIR)) {
     add('link', OLD_STATE_DIR, oldStateLink, '(removed)', () => unlinkSync(path.join(root, OLD_STATE_DIR)));
   }
-  const framework = path.join(root, FRAMEWORK_DIR);
-  const current = linkTarget(framework);
-  if (pathExists(framework) && current === null) throw new Error(`${FRAMEWORK_DIR} is not a link; preserving it`);
-  if (current === null || !isInstalledCopy(path.resolve(root, current))) {
+  if (installed === null) {
     add('link', FRAMEWORK_DIR, current ?? '(missing)', `${frameworkRoot}${existsSync(frameworkRoot) ? '' : ' (installed on apply)'}`, () => {
       const temporary = `${framework}.tmp-${process.pid}`;
       symlinkSync(ensureVersion(version), temporary);

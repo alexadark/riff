@@ -167,6 +167,21 @@ test('after a file of the working checkout is edited, the output of a linked pro
   assert.match(ok(riff(env, source, source, '--help')), /Edited stop kinds/, 'the edit shows outside the project');
 
   assert.deepEqual(outputs(), before);
+
+  // A checkout file broken in the middle of an edit doesn't stop the project either: nothing of the checkout is
+  // loaded before the command is handed to the project's copy.
+  writeFileSync(path.join(source, 'riff/lib/core/state.mjs'), 'export const broken = ;\n');
+  assert.notEqual(riff(env, source, source, 'status').status, 0, 'the broken file shows outside the project');
+  assert.deepEqual(outputs(), before);
+});
+
+test('relink run from another version plans for the version the project already links to', () => {
+  const { env, riffHome } = machine();
+  const root = project();
+  ok(riff(env, checkout(), root, 'init', '--project-root', root, '--non-interactive'));
+  const plan = ok(riff(env, checkout('9.0.0'), root, 'relink', root, '--dry-run'));
+  assert.doesNotMatch(plan, /9\.0\.0/);
+  assert.equal(existsSync(path.join(riffHome, 'versions', '9.0.0')), false);
 });
 
 test('a project linked to a working checkout with the old names and no installed version keeps working', () => {
