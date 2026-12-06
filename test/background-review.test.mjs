@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { checkTerminalPhaseEvidence, improvementPassMissing } from '../riff/lib/
 import { decide, nextAction } from '../riff/lib/pilot/index.mjs';
 import { listJobs } from '../riff/lib/run.mjs';
 import { execute, riff, setupProject } from './fixtures/twelve-phases/driver.mjs';
-import { areas, baseEnv, cleanup, cli, FAKE, git, record, write } from './helpers/reviewers.mjs';
+import { areas, baseEnv, cleanup, cli, FAKE, fixture, git, ok, record, validatedCandidate, write } from './helpers/reviewers.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const SCENARIO = process.argv.includes('--scenario') ? process.argv[process.argv.indexOf('--scenario') + 1] : null;
@@ -271,6 +271,57 @@ if (SCENARIO) {
         else assert.deepEqual(result[key], value, `${label}: ${key} (${JSON.stringify(result)})`);
       }
     }
+  });
+
+  // A stand-in that reports what it reads in the folder the reviewer works in (`-C` for the second host's CLI, else
+  // its working directory), after the test lets it go: the tracked README.md, whether Git answers there, whether the
+  // RIFF link is there and what Git shows as staged.
+  const SNAPSHOT_READER = FAKE.replace("const body = behavior === 'invalid'", `const workdir = args.includes('-C') ? args[args.indexOf('-C') + 1] : process.cwd();
+fs.writeFileSync(path.join(dir, 'snapshot-workdir'), workdir);
+for (let waited = 0; waited < 60000 && !fs.existsSync(path.join(dir, 'snapshot-gate.open')); waited += 25) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+const gitIn = (...words) => { try { return require('node:child_process').execFileSync('git', words, { cwd: workdir, encoding: 'utf8' }).trim(); } catch { return 'no-git'; } };
+verdicts.pass = { ...verdicts.pass, summary: 'README reads ' + fs.readFileSync(path.join(workdir, 'README.md'), 'utf8').trim() + '; git ' + gitIn('rev-parse', '--is-inside-work-tree') + '; staged ' + gitIn('diff', '--cached', '--name-only') + '; link ' + fs.existsSync(path.join(workdir, '.riff-cli', 'bin', 'riff.mjs')) };
+const body = behavior === 'invalid'`);
+
+  test('a detached review reads a snapshot of its candidate that later changes to the checkout never reach, removed when it ends', () => {
+    const root = fixture();
+    for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
+    validatedCandidate(root);
+    const status = git(root, 'status', '--porcelain');
+    const started = JSON.parse(ok(root, 'review', 'run', '--type', 'functional', '--phase', 'a', '--detach'));
+    assert.equal(started.status, 'started', JSON.stringify(started));
+    // The next phase changes the tracked file in the checkout while the review still runs.
+    writeFileSync(path.join(root, 'README.md'), 'later\n');
+    git(root, 'add', '--', 'README.md');
+    const workdirFile = path.join(root, '.fixture-home/snapshot-workdir');
+    for (let waited = 0; waited < 30_000 && !existsSync(workdirFile); waited += 25) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    const workdir = readFileSync(workdirFile, 'utf8');
+    assert.notEqual(realpathSync(workdir), realpathSync(root));
+    assert.ok(!realpathSync(workdir).startsWith(`${realpathSync(root)}${path.sep}`), 'the snapshot lives outside the checkout');
+    assert.equal(git(root, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).length, 2);
+    assert.doesNotMatch(ok(root, 'worktree', 'sweep', '--dry-run'), /snapshot/, 'the sweep ignores a live snapshot');
+    writeFileSync(path.join(root, '.fixture-home/snapshot-gate.open'), '');
+    const verdict = JSON.parse(ok(root, 'review', 'status', '--phase', 'a', '--wait'));
+    assert.equal(verdict.summary, 'README reads feature; git true; staged README.md; link true');
+    assert.equal(existsSync(workdir), false, 'the snapshot folder is removed');
+    assert.equal(git(root, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).length, 1, 'no Git worktree is left');
+    writeFileSync(path.join(root, 'README.md'), 'feature\n');
+    git(root, 'add', '--', 'README.md');
+    assert.equal(git(root, 'status', '--porcelain'), status, 'the status of the checkout is as it was');
+  });
+
+  test('a detached review whose snapshot cannot be created fails with the reason and never reads the checkout', () => {
+    const root = fixture();
+    for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
+    writeFileSync(path.join(root, '.fixture-home/snapshot-gate.open'), '');
+    validatedCandidate(root);
+    // The system temporary folder doesn't exist for this job.
+    cli(root, { TMPDIR: path.join(root, '.fixture-home/no-such-folder') }, 'review', 'run', '--type', 'functional', '--phase', 'a', '--detach');
+    const ended = cli(root, {}, 'review', 'status', '--phase', 'a', '--wait');
+    assert.notEqual(ended.status, 0, ended.text);
+    assert.match(ended.text, /could not create the review snapshot/);
+    assert.equal(existsSync(path.join(root, '.fixture-home/snapshot-workdir')), false, 'no reviewer ran');
+    assert.ok(events(root).some((entry) => entry.type === 'review_unavailable' && /review snapshot/.test(entry.reason ?? '')));
   });
 
   test('earlier review notes: a contract decision explains files outside the owned paths, and phases set aside leave the improvement pass due', () => {

@@ -25,11 +25,11 @@ export function answeringModel(requested, usage) {
   return { model: [...names].sort((left, right) => tokens(right) - tokens(left))[0], substituted: true };
 }
 
-export function run(entry, effort, prompt, root, settings, env) {
+export function run(entry, effort, prompt, workdir, settings, env) {
   const bin = binary(env);
   const schema = readFileSync(SCHEMA_FILE, 'utf8');
   const args = ['-p', '--model', entry.model, '--effort', effort, '--no-session-persistence', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'dontAsk', '--output-format', 'json', '--json-schema', schema];
-  const result = spawnSync(bin, args, { input: prompt, cwd: root, encoding: 'utf8', env, timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(bin, args, { input: prompt, cwd: workdir, encoding: 'utf8', env, timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
   const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
   if (result.error?.code === 'ENOENT') return { unavailable: 'cli-missing' };
   if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { unavailable: 'timeout' };

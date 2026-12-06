@@ -21,11 +21,17 @@ Phases set aside don't count as open.
 
 ## The steps
 
-1. The pilot answers `review-detached` with `riff review run --type functional --phase P --detach`. The command returns once each review has resolved its candidate, which is the staged tree.
+1. The pilot answers `review-detached` with `riff review run --type functional --phase P --detach`. The command returns once each review has resolved its candidate, which is the staged tree, and made its snapshot (see below).
 2. The pilot answers `commit`. The pre-commit hook lets the commit through and records the pending review in its event.
 3. `riff wave complete P` marks the phase completed with `reviewPending` (the review types and the tree), and the next phase is activated.
 4. When the review job ends and no phase is active, the pilot answers `record` with `riff wave complete P --review FILE`. The file must be the artifact `riff review run` recorded, for the tree in the pending mark.
 5. With nothing else ready and a background review still running, the pilot answers `wait` with `riff finish --wait-reviews`. It waits without holding the lock and writes a `review_wait` event with the time it waited.
+
+## The snapshot a detached review reads
+
+The build commits and starts the next phase in the same checkout while a detached review runs. So the reviewer doesn't read the checkout: it reads a snapshot of its candidate, made before the command returns. The snapshot is a detached Git worktree in the system temporary folder, named `riff-review-snapshot-<process>-…`. Its HEAD is the checkout's HEAD and its index and files are the candidate tree, so Git commands answer there as in the checkout. It has its own link to the RIFF folder the project links to. The prompt, the artifact, the pending record and every state write stay in the project.
+
+The snapshot is removed when the review ends, whatever its result. A snapshot whose review process is gone is removed by the next review that makes one, or by `riff worktree sweep`. While its review runs, the sweep, `riff doctor` and the pilot leave it alone. When the snapshot can't be made, the review doesn't run and the job ends with the reason, like a review whose reviewers couldn't run. A review the caller waits for, the delivery review and the dossier review read the checkout.
 
 ## Verdicts
 

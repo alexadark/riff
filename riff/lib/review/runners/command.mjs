@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { SCHEMA_FILE, errorTail, extractJson, unavailableReason } from '../output.mjs';
 
 // A declared reviewer (`via: command`): any program named in the project configuration. It is started without
-// a shell, in the project root, with the prompt on standard input; its verdict is the last JSON object of its
-// standard output, in the review output schema. RIFF doesn't sandbox it: see riff/references/reviewers.md.
+// a shell, in the folder the review reads (the project root, or the snapshot of a detached review), with the
+// prompt on standard input; its verdict is the last JSON object of its standard output, in the review output schema. RIFF doesn't sandbox it: see riff/references/reviewers.md.
 export const declared = true;
 
 export function family(entry) {
@@ -24,11 +24,11 @@ export function cliVersion(entry) {
   return typeof entry.cliVersion === 'string' && entry.cliVersion.trim() ? entry.cliVersion.trim() : null;
 }
 
-export function run(entry, effort, prompt, root, settings, env) {
+export function run(entry, effort, prompt, workdir, settings, env) {
   const schema = readFileSync(SCHEMA_FILE, 'utf8');
   const input = `${prompt}\n\n## Output\n\nYou are read-only: read, list and search files, change nothing. When the review is done, answer with one JSON object that matches this JSON Schema and nothing else (no prose, no code fence):\n\n${schema}`;
   const result = spawnSync(entry.argv[0], entry.argv.slice(1), {
-    input, cwd: root, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024,
+    input, cwd: workdir, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024,
     env: { ...env, RIFF_REVIEW_SCHEMA_FILE: SCHEMA_FILE, RIFF_REVIEW_EFFORT: effort, RIFF_REVIEW_MODEL: entry.model },
     timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000,
   });

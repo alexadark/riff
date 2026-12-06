@@ -10,12 +10,15 @@ import { runReviewChain } from './chain.mjs';
 import { SEVERITY_ORDER } from './output.mjs';
 import { buildPrompt } from './prompt.mjs';
 import { noteReviewRound, reviewLimits } from './rounds.mjs';
+import { createSnapshot, removeSnapshot } from './snapshot.mjs';
 import { deliveryTarget } from './targets/delivery.mjs';
 import { discoveryTarget } from './targets/discovery.mjs';
 import { phaseTarget } from './targets/phase.mjs';
 import { quickTarget } from './targets/quick.mjs';
 
 export const REVIEW_READY = 'RIFF_REVIEW_TARGET_READY';
+// Set by a detached `riff review run` for its review children: read the candidate from a snapshot.
+export const REVIEW_SNAPSHOT_ENV = 'RIFF_REVIEW_SNAPSHOT';
 
 // How long a finished review waits for the state lock. Competing state writes take milliseconds; a holder past
 // this is a validation or another long command, and the artifact stays recordable through its pending hash.
@@ -60,16 +63,29 @@ export function runSingleReview(root, type, options) {
   const target = reviewTarget(root, state, type, options);
   const language = ({ en: 'English', fr: 'French' })[config.artifactLanguage ?? 'en'] ?? config.artifactLanguage;
   const prompt = buildPrompt(type, `${target.context}\n\nProduct sources: PROJECT.md, ROADMAP.yaml and taste.md at the repository root, when present.\n\nWrite the summary, evidence and findings in ${language}, whatever language other instructions use.`);
+  // A detached review reads a snapshot of its candidate, made before READY lets the caller commit and move on
+  // (review/snapshot.mjs). Without one it doesn't run: the checkout will have changed under it. The delivery and
+  // discovery reviews, and a review the caller waits for, read the checkout.
+  let workdir = null;
+  if (process.env[REVIEW_SNAPSHOT_ENV] === '1' && !['delivery', 'discovery'].includes(type)) {
+    try { workdir = createSnapshot(root, target.candidate); }
+    catch (error) {
+      lockedEvent(root, 'review_unavailable', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, skipped: [], reason: error.message });
+      throw error;
+    }
+  }
   // The parent starts the next review only after this one has finished its Git reads (concurrent git write-tree races on the index lock).
   if (process.env.RIFF_REVIEW_CHILD === '1') process.stderr.write(`${REVIEW_READY}\n`);
   const runAt = now();
   const deadline = Number(process.env.RIFF_REVIEW_DEADLINE_MS) > 0 ? Number(process.env.RIFF_REVIEW_DEADLINE_MS) : null;
   // No lock while the reviewer runs: it can take many minutes and only reads the project.
   let result;
-  try { result = runReviewChain({ type, prompt, root, config, deadline }); }
+  try { result = runReviewChain({ type, prompt, root, workdir: workdir ?? root, config, deadline }); }
   catch (error) {
     lockedEvent(root, 'review_unavailable', { reviewType: type, phase: target.phase ?? null, candidate: target.candidate, skipped: error.skipped ?? [] });
     throw error;
+  } finally {
+    if (workdir) removeSnapshot(root, workdir);
   }
   // Architecture rule 10: a review target may adjust the validated verdict (`adjustVerdict`) and return extra
   // artifact fields (`artifact`); this module only passes them on.

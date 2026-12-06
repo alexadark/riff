@@ -134,7 +134,9 @@ export function budgetStatus(root, settings, profile, run) {
 // A reviewer needs at least this much of the run budget left to be worth starting.
 const MIN_REVIEWER_MS = 30_000;
 
-export function runReviewChain({ type, prompt, root, config, env = process.env, deadline = null }) {
+// `root` is the project, where budgets and counts are read and written; `workdir` is the folder the reviewer reads,
+// the project itself or the snapshot of a detached review (review/snapshot.mjs).
+export function runReviewChain({ type, prompt, root, workdir = root, config, env = process.env, deadline = null }) {
   const settings = reviewerConfig(config);
   const typeEffort = settings.effort[type] ?? settings.effort.default;
   const family = builderFamily(settings, env);
@@ -165,7 +167,7 @@ export function runReviewChain({ type, prompt, root, config, env = process.env, 
       const remaining = deadline ? deadline - Date.now() : Infinity;
       if (remaining < MIN_REVIEWER_MS) return { unavailable: 'run-timeout' };
       const timeoutMs = Math.min(timeoutSeconds * 1000, remaining);
-      const outcome = runner.run(entry, effort, prompt, root, { ...settings, timeoutSeconds, timeoutMs }, childEnvironment);
+      const outcome = runner.run(entry, effort, prompt, workdir, { ...settings, timeoutSeconds, timeoutMs }, childEnvironment);
       if (outcome.unavailable) return outcome;
       const parsed = outcome.invalid ? { error: outcome.invalid } : parseVerdict(outcome.raw);
       return parsed.error ? { invalid: parsed.error } : { ...outcome, verdict: parsed.verdict };

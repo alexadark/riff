@@ -3,6 +3,7 @@ import path from 'node:path';
 import { otherWorktrees } from '../core/git.mjs';
 import { readJson, STATE_DIR } from '../core/paths.mjs';
 import { OLD_STATE_DIR } from '../install/migrate.mjs';
+import { isReviewSnapshot } from '../review/snapshot.mjs';
 import { leftoverWorktrees } from '../worktrees.mjs';
 
 // A linked worktree holding a copy of this checkout's state with an active phase makes its
@@ -11,7 +12,7 @@ export function copiedWorktreeStates(root) {
   const notes = [];
   let worktrees = [];
   try { worktrees = otherWorktrees(root); } catch { return notes; }
-  for (const worktree of worktrees) {
+  for (const worktree of worktrees.filter((item) => !isReviewSnapshot(item))) {
     try {
       const file = [STATE_DIR, OLD_STATE_DIR].map((dir) => path.join(worktree, dir, 'state.json')).find((candidate) => existsSync(candidate));
       if (!file || lstatSync(path.dirname(file)).isSymbolicLink()) continue;

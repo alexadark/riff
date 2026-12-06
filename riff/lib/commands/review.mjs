@@ -8,7 +8,7 @@ import { LOCK_BUSY_EXIT, withLockRetry } from '../core/lock.mjs';
 import { CLI_SCRIPT, pathsFor, readJson } from '../core/paths.mjs';
 import { reviewerConfig } from '../review/chain.mjs';
 import { REVIEW_TYPES } from '../review/prompt.mjs';
-import { REVIEW_READY, runSingleReview } from '../review/run.mjs';
+import { REVIEW_READY, REVIEW_SNAPSHOT_ENV, runSingleReview } from '../review/run.mjs';
 import { awaitJob, beginJob, detachedJob, JOB_ENV, latestJob, listJobs, relayJob } from '../run.mjs';
 
 export const usage = [
@@ -34,6 +34,9 @@ function spawnReview(root, { type, phase }, options, deadline, children) {
   const finished = new Promise((resolve) => {
     const env = { ...process.env, RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_DEADLINE_MS: String(deadline) };
     delete env[JOB_ENV];
+    delete env[REVIEW_SNAPSHOT_ENV];
+    // A detached review goes on after the caller has committed and moved on: it reads a snapshot (review/run.mjs).
+    if (options.detach === true) env[REVIEW_SNAPSHOT_ENV] = '1';
     const child = spawn(process.execPath, args, { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env });
     children.add(child);
     let stdout = '';

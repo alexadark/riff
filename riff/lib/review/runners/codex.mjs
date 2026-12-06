@@ -54,12 +54,12 @@ export function sandboxFailure(stdout, stderr) {
   return failed.length ? failed.join('\n') : null;
 }
 
-export function run(entry, effort, prompt, root, settings, env) {
+export function run(entry, effort, prompt, workdir, settings, env) {
   const bin = binary(env);
   const dir = mkdtempSync(path.join(tmpdir(), 'riff-review-'));
   const out = path.join(dir, 'last-message.json');
   try {
-    const args = ['exec', '--ignore-user-config', '-m', entry.model, '-c', `model_reasoning_effort=${effort}`, '-s', 'read-only', '--ephemeral', '--skip-git-repo-check', '--json', '--output-schema', SCHEMA_FILE, '-o', out, '-C', root, '-'];
+    const args = ['exec', '--ignore-user-config', '-m', entry.model, '-c', `model_reasoning_effort=${effort}`, '-s', 'read-only', '--ephemeral', '--skip-git-repo-check', '--json', '--output-schema', SCHEMA_FILE, '-o', out, '-C', workdir, '-'];
     const result = spawnSync(bin, args, { input: prompt, encoding: 'utf8', env, timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
     if (result.error?.code === 'ENOENT') return { unavailable: 'cli-missing' };
     if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { unavailable: 'timeout' };

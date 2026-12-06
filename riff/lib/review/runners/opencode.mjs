@@ -37,13 +37,13 @@ function opencodeEnv(env) {
 
 // opencode has no output schema flag: the schema goes into the prompt and the verdict is the last text part
 // of the JSON event stream.
-export function run(entry, effort, prompt, root, settings, env) {
+export function run(entry, effort, prompt, workdir, settings, env) {
   const bin = binary(env);
   const schema = readFileSync(SCHEMA_FILE, 'utf8');
   const model = entry.variant ? `${entry.model}#${entry.variant}` : entry.model;
   const args = ['run', '--standalone', '-m', model, '--agent', OPENCODE_REVIEW_AGENT, '--format', 'json', '--archived'];
   const input = `${prompt}\n\n## Output\n\nYou are read-only: you can read, list and search files, nothing else. When the review is done, answer with one JSON object that matches this JSON Schema and nothing else (no prose, no code fence):\n\n${schema}`;
-  const result = spawnSync(bin, args, { input, cwd: root, encoding: 'utf8', env: opencodeEnv(env), timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync(bin, args, { input, cwd: workdir, encoding: 'utf8', env: opencodeEnv(env), timeout: settings.timeoutMs ?? settings.timeoutSeconds * 1000, maxBuffer: 64 * 1024 * 1024 });
   const text = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
   if (result.error?.code === 'ENOENT') return { unavailable: 'cli-missing' };
   if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { unavailable: 'timeout' };

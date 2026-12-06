@@ -3,6 +3,7 @@ import path from 'node:path';
 import { run } from './core/cli.mjs';
 import { stateDirFor } from './core/paths.mjs';
 import { deliveryPolicy } from './commands/delivery.mjs';
+import { isReviewSnapshot, removeSnapshot, snapshotAlive } from './review/snapshot.mjs';
 
 // Removes the linked worktrees that are finished: clean, and with a branch (or detached head) fully merged into
 // the branch of the main checkout. Nothing is forced: git refuses a dirty worktree and `branch -d` refuses an
@@ -89,6 +90,12 @@ export function sweepPlan(root) {
     return result;
   };
   for (const entry of linked) {
+    // The snapshot a background review reads is no phase worktree: left alone while its review runs, removed once
+    // its process is gone (review/snapshot.mjs).
+    if (isReviewSnapshot(entry.path)) {
+      if (!existsSync(entry.path) || !snapshotAlive(entry.path)) items.push({ kind: 'remove-snapshot', path: entry.path });
+      continue;
+    }
     const keep = (reason) => items.push({ kind: 'keep', path: entry.path, reason });
     if (!existsSync(entry.path)) {
       if (entry.locked) { keep('folder gone, but locked by git'); continue; }
@@ -113,6 +120,7 @@ export function itemLine(item, dryRun = false) {
   const would = dryRun ? 'would ' : '';
   switch (item.kind) {
     case 'remove': return `${would}${dryRun ? 'remove' : 'removed'} worktree ${item.path}`;
+    case 'remove-snapshot': return `${would}${dryRun ? 'remove' : 'removed'} review snapshot ${item.path} (its review process is gone)`;
     case 'prune': return `${would}${dryRun ? 'prune' : 'pruned'} worktree entry ${item.path} (folder gone)`;
     case 'delete-branch': return `${would}${dryRun ? 'delete' : 'deleted'} branch ${item.branch}`;
     case 'delete-remote': return `${would}${dryRun ? 'delete' : 'deleted'} remote branch ${item.remote}/${item.branch}`;
@@ -136,6 +144,10 @@ function execute(plan) {
         : { ok: false, error: 'its head moved during the sweep' };
       if (result.ok) done.push(item);
       else { done.push({ kind: 'keep', path: item.path, reason: `git refused: ${result.error}` }); skipBranch = true; }
+    } else if (item.kind === 'remove-snapshot') {
+      skipBranch = null;
+      try { removeSnapshot(plan.main, item.path); done.push(item); }
+      catch (error) { done.push({ kind: 'keep', path: item.path, reason: `could not remove it: ${String(error.message).split('\n')[0]}` }); }
     } else if (item.kind === 'prune') {
       skipBranch = null;
       const result = tryGit(plan.main, ['worktree', 'prune']);
