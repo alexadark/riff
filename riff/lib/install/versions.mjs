@@ -43,12 +43,17 @@ export function isInstalledCopy(dir) {
   try { return path.dirname(realpathSync(dir)) === realpathSync(versionsDir()); } catch { return false; }
 }
 
-// Files and links under a folder, relative to it. Dependency folders are copied but not compared: they come
-// from the package manager, and two copies of one RIFF version may hold different builds of them.
+// Files the dashboard's dependency install writes beside its manifest the first time it starts, untracked by the
+// source: an installed version that holds them is still the same version.
+const GENERATED = new Set(['bun.lock', 'bun.lockb'].map((name) => path.join('dashboard', name)));
+
+// Files and links under a folder, relative to it. Dependency folders and the files their install generates are
+// copied but not compared: they come from the package manager, and two copies of one RIFF version may hold
+// different builds of them.
 function entries(dir, prefix = '') {
   return readdirSync(path.join(dir, prefix), { withFileTypes: true }).flatMap((entry) => {
     const relative = path.join(prefix, entry.name);
-    if (entry.name === '.DS_Store' || entry.name === 'node_modules') return [];
+    if (entry.name === '.DS_Store' || entry.name === 'node_modules' || GENERATED.has(relative)) return [];
     if (entry.isDirectory()) return entries(dir, relative);
     const file = path.join(dir, relative);
     return [`${relative}\0${entry.isSymbolicLink() ? `link:${readlinkSync(file)}` : sha(readFileSync(file))}`];

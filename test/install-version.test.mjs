@@ -101,6 +101,16 @@ test('riff install copies the framework into <riff home>/versions/<version>, is 
   assert.equal(existsSync(path.join(other.env.RIFF_HOME, 'versions', VERSION, 'bin', 'riff.mjs')), true, 'RIFF_HOME moves the home');
 });
 
+test('the dashboard lockfile that starting the dashboard writes into an installed version keeps it the same version', () => {
+  const source = checkout();
+  const { env, riffHome } = machine();
+  ok(riff(env, source, source, 'install'));
+  const installed = path.join(riffHome, 'versions', VERSION);
+  // What `bun install` leaves in the installed copy when the dashboard starts the first time.
+  writeFileSync(path.join(installed, 'dashboard', 'bun.lock'), '{ "lockfileVersion": 1 }\n');
+  assert.match(ok(riff(env, source, source, 'install')), /already installed/);
+});
+
 test('init and resync link .riff-cli to an installed version and doctor names the version in use and newer ones', () => {
   const source = checkout();
   const { env, riffHome } = machine();
