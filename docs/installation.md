@@ -84,7 +84,7 @@ Initialization connects the tools. It doesn't write your product plan or build y
 - `.riff-cli`, a link to the installed version of RIFF (`~/.riff/versions/<version>`), and `.riff-data/`, the project's RIFF state. Both stay out of Git. If that version isn't installed yet, `init` installs it first.
 - Git hooks that check commits.
 - For Claude Code, `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 400,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
-- For Codex, `.codex/hooks.json`, the skill links under `.agents/skills/riff-*` and the agent links under `.codex/agents/riff-*`.
+- For Codex, `.codex/hooks.json`, the skill links under `.agents/skills/riff-*` and one folder link, `.codex/agents/riff`, to the agent files.
 
 Every hook command, skill link and plugin entry goes through `.riff-cli`. None of them holds a copy of a skill or any logic of its own.
 

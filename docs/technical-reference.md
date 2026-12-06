@@ -18,7 +18,7 @@ This page keeps installation internals and contributor references out of the get
 | `.riff-cli` | Symlink to an installed version, `<riff home>/versions/<version>/`. The RIFF home is `~/.riff`, or the folder named by `RIFF_HOME`. `riff init` and `riff resync` never point it at a working checkout. |
 | `.claude/settings.local.json` | Claude Code: RIFF hooks merged with existing ones, `autoCompactWindow: 400000`, the `riff` plugin enabled and its marketplace pointed at the installed version (resync removes the retired `riff-cockpit`). Machine-local, excluded from Git. |
 | `.agents/skills/riff-*` | Codex: project-local links to the RIFF skills, through `.riff-cli`. |
-| `.codex/agents/riff-*` | Codex: links to the generated agent files of the model profiles, through `.riff-cli`. |
+| `.codex/agents/riff` | Codex: one folder link to the generated agent files of the model profiles, through `.riff-cli`. Each agent file behind it is a regular file, which the host requires. |
 | `.codex/hooks.json` | Codex: RIFF hooks merged with existing Codex hooks. |
 | `.riff-data/config.json` | Project preferences, recorded Codex hook approval, and the optional `reviewers` setting. |
 | `.riff-data/state.json` | Current phase state, written only through the RIFF CLI. |

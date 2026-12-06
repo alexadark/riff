@@ -18,6 +18,8 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { AGENT_EXTENSION, AGENTS_DIR } from '../riff/lib/hosts/agents/codex.mjs';
+import { agentLink } from '../riff/lib/hosts/install/codex.mjs';
 import { baseState, cleanup, CLI, fixture, lifecycleFixture, PLUGIN_ROOT, roots, runCli, runCliFailure, writeJson } from './helpers/cli.mjs';
 
 test.after(cleanup);
@@ -235,6 +237,46 @@ test('resync removes links to retired RIFF skills and keeps foreign entries', ()
   assert.equal(entries.includes('riff-incident'), false);
   assert.equal(entries.includes('riff-custom'), true);
   assert.equal(realpathSync(path.join(skills, 'riff-debug')), path.join(installedRoot(root), 'skills', 'debug'));
+});
+
+// A host opens an agent file without following a link at its final path, so the agents are reached through one
+// folder link and each file is a regular file there. Resync moves the per-file links of earlier versions.
+test('worker agent files are regular files behind one folder link after init and resync, foreign entries kept', () => {
+  const files = readdirSync(AGENTS_DIR).filter((file) => file.endsWith(AGENT_EXTENSION)).sort();
+  const source = path.relative(PLUGIN_ROOT, AGENTS_DIR);
+  const expectLinked = (root) => {
+    for (const file of files) assert.ok(lstatSync(path.join(root, agentLink(file))).isFile(), `${agentLink(file)} is a regular file at its final path`);
+    const link = path.join(root, path.dirname(agentLink(files[0])));
+    assert.equal(realpathSync(link), path.join(installedRoot(root), source));
+    assert.deepEqual(readdirSync(path.dirname(link)).filter((entry) => entry.startsWith('riff-')), [], 'no per-file agent link is left');
+  };
+
+  const fresh = fixture();
+  runCli(fresh, 'init', '--project-root', fresh, '--non-interactive');
+  expectLinked(fresh);
+
+  // The layout of earlier versions: one link per agent file beside a foreign file and a foreign link.
+  const old = fixture();
+  runCli(old, 'init', '--project-root', old, '--non-interactive');
+  const link = path.join(old, path.dirname(agentLink(files[0])));
+  const folder = path.dirname(link);
+  rmSync(link, { force: true });
+  for (const file of files) symlinkSync(`../../.riff-cli/${source}/${file}`, path.join(folder, `riff-${file}`));
+  writeFileSync(path.join(folder, `team${AGENT_EXTENSION}`), 'name = "team"\n');
+  symlinkSync(`../../elsewhere/custom${AGENT_EXTENSION}`, path.join(folder, `riff-custom${AGENT_EXTENSION}`));
+  runCli(old, 'resync');
+  assert.equal(readFileSync(path.join(folder, `team${AGENT_EXTENSION}`), 'utf8'), 'name = "team"\n');
+  assert.equal(readlinkSync(path.join(folder, `riff-custom${AGENT_EXTENSION}`)), `../../elsewhere/custom${AGENT_EXTENSION}`);
+  rmSync(path.join(folder, `riff-custom${AGENT_EXTENSION}`));
+  expectLinked(old);
+
+  // A foreign entry at the name of the folder link is preserved and reported.
+  rmSync(link);
+  mkdirSync(link);
+  writeFileSync(path.join(link, 'note'), 'mine\n');
+  runCli(old, 'resync');
+  assert.equal(readFileSync(path.join(link, 'note'), 'utf8'), 'mine\n');
+  assert.ok(JSON.parse(readFileSync(path.join(old, '.riff-data', 'config.json'), 'utf8')).managed.preservedSkills.includes(path.relative(old, link)));
 });
 
 test('init creates the Git repository for an empty or new folder and needs --git-init for a non-empty one', () => {

@@ -64,6 +64,6 @@ export function initCheck(root) {
     }
   } catch {}
   if (pathExists(path.join(root, STATE_DIR))) notes.push(`${STATE_DIR}/ already exists: init updates the managed files like resync and keeps the state`);
-  const touches = ['Git pre-commit and commit-msg hooks (shared by every worktree)', '.git/info/exclude', CLAUDE_SETTINGS, '.codex/hooks.json', '.agents/skills/riff-*', '.codex/agents/riff-*', `${STATE_DIR}/`, `${frameworkDirFor(root)} (link to an installed RIFF version in ${versionsDir()})`, 'the dashboard registry in ~/.config/riff-dashboard'];
+  const touches = ['Git pre-commit and commit-msg hooks (shared by every worktree)', '.git/info/exclude', CLAUDE_SETTINGS, '.codex/hooks.json', '.agents/skills/riff-*', '.codex/agents/riff', `${STATE_DIR}/`, `${frameworkDirFor(root)} (link to an installed RIFF version in ${versionsDir()})`, 'the dashboard registry in ~/.config/riff-dashboard'];
   return { ok: problems.length === 0, root, riff: PLUGIN_ROOT, version: riffVersion(), problems, notes, touches, nonInteractiveDefaults: 'language=en, scope=production, autonomy=loop (pass --language, --scope and --autonomy explicitly)' };
 }

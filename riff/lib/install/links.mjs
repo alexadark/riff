@@ -3,7 +3,7 @@ import path from 'node:path';
 import { run } from '../core/cli.mjs';
 import { ensureDir, FRAMEWORK_DIR, frameworkDirFor, pathExists, pathsFor, readJson, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { CLAUDE_SETTINGS } from '../hosts/hooks/claude.mjs';
-import { AGENTS_FOLDER, SKILL_PREFIX } from '../hosts/install/codex.mjs';
+import { AGENTS_LINK, SKILL_PREFIX } from '../hosts/install/codex.mjs';
 import { OLD_FRAMEWORK_DIR, OLD_STATE_DIR } from './migrate.mjs';
 import { ensureVersion } from './versions.mjs';
 
@@ -32,8 +32,8 @@ export function missingExcludes(root, stateDir = stateDirFor(root)) {
   const entries = stateDir === STATE_DIR ? [`${STATE_DIR}/`, FRAMEWORK_DIR] : [`${OLD_STATE_DIR}/`, FRAMEWORK_DIR];
   // Links of the old names left by a migration stay out of Git until `riff relink` removes them.
   if (stateDir === STATE_DIR) entries.push(...[OLD_STATE_DIR, OLD_FRAMEWORK_DIR].filter((name) => pathExists(path.join(root, name)) && lstatSync(path.join(root, name)).isSymbolicLink()));
-  // Host hooks, skill links and agent links are machine-local too: they point into this machine's RIFF install.
-  const missing = [...entries, '.uxtest/runs/', CLAUDE_SETTINGS, '.codex/hooks.json', `.agents/skills/${SKILL_PREFIX}*`, `${AGENTS_FOLDER}/${SKILL_PREFIX}*`].filter((line) => !lines.has(line));
+  // Host hooks, skill links and the agent folder link are machine-local too: they point into this machine's RIFF install.
+  const missing = [...entries, '.uxtest/runs/', CLAUDE_SETTINGS, '.codex/hooks.json', `.agents/skills/${SKILL_PREFIX}*`, AGENTS_LINK].filter((line) => !lines.has(line));
   return { file, missing };
 }
 
