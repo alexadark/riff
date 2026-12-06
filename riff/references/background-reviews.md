@@ -24,7 +24,7 @@ Phases set aside don't count as open.
 1. The pilot answers `review-detached` with `riff review run --type functional --phase P --detach`. The command returns once each review has resolved its candidate, which is the staged tree, and made its snapshot (see below).
 2. The pilot answers `commit`. The pre-commit hook lets the commit through and records the pending review in its event.
 3. `riff wave complete P` marks the phase completed with `reviewPending` (the review types and the tree), and the next phase is activated.
-4. When the review job ends and no phase is active, the pilot answers `record` with `riff wave complete P --review FILE`. The file must be the artifact `riff review run` recorded, for the tree in the pending mark.
+4. When the review job ends and no phase is active, the pilot answers `record` with `riff wave complete P --review FILE`. The file must be the artifact `riff review run` recorded, for the tree in the pending mark. Only a result the phase still waits for is offered: the phase has a pending review of that type, and its pending tree is the tree the job reviewed. A result made for an earlier candidate, or for a review recorded since, is passed over on every call and never holds the run back.
 5. With nothing else ready and a background review still running, the pilot answers `wait` with `riff finish --wait-reviews`. It waits without holding the lock and writes a `review_wait` event with the time it waited.
 
 ## The snapshot a detached review reads
@@ -42,9 +42,10 @@ A failing review keeps its failed receipt and appends a correction phase to `ROA
 - a new stable ID: the next number with the same prefix and width (`p08` gives `p13` in a twelve-phase roadmap), or `ID-fix` when the IDs have no number;
 - `depends_on` the reviewed phase, the same `owns` and `verify` lines;
 - the blocking findings as `done_when`, or the unmet criteria, or the review summary when the review named neither;
-- `generated: true` and `corrects: ID`.
+- `generated: true` and `corrects: ID`;
+- an outcome that names the tree the review read.
 
-The phase is appended after the last one, and the existing text keeps its bytes, comments and quoting included. When the file has no block list of phases, RIFF rewrites it with the YAML library and says so in the `correction_phase_added` event (`written: rewritten`): comments may then be lost. RIFF stages the file, the pilot synchronizes the roadmap, answers `commit` for the staged roadmap, and the correction phase is built like any phase.
+The phase is appended after the last one, and the existing text keeps its bytes, comments and quoting included. When the file has no block list of phases, RIFF rewrites it with the YAML library and says so in the `correction_phase_added` event (`written: rewritten`): comments may then be lost. RIFF stages the whole file when its only differences from HEAD are correction phases RIFF generated, so two reviews that fail between phases leave both corrections staged. An edit RIFF didn't make, a comment included, is never staged: with one present, the roadmap stays as it is for the owner. The pilot synchronizes the roadmap, answers `commit` for the staged roadmap before it activates any phase, and the correction phase is built like any phase.
 
 A review job that ended without a verdict, with no job left to record, stops the pilot: a completed phase can't be reviewed again. `riff review status --phase ID` shows why it ended. The owner decides, and can add a correction phase with `generated: true` and `corrects: ID` (add-phase skill), whose completion covers the tree. Both fields are needed: the gates count only a phase that carries them.
 

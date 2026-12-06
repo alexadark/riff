@@ -79,16 +79,36 @@ export function artifactRecorded(root, entry) {
   return existsSync(path.join(root, stateDirFor(root), 'evidence', `${kind}-${hash}.json`));
 }
 
+// Whether `job` is a background review of `type` for phase `id` on `tree`. The one rule that ties a background job
+// to what a phase waits for: the gates and lost reviews (backgroundJobFor) and the results offered for recording
+// (awaitedResults) all compare type and tree through it.
+const reviewsTree = (job, id, type, tree) => isBackgroundJob(job) && Array.isArray(job.phases) && job.phases.includes(id)
+  && Array.isArray(job.types) && job.types.includes(type) && Boolean(tree) && job.candidate === tree;
+
 // The background job that reviews `type` of `phase` on `tree` and whose verdict isn't recorded yet:
 // `{ job, entry }` with `entry` null while it runs, or null when there is none (never started, recorded, or ended
 // without a verdict).
 export function backgroundJobFor(root, phase, type, tree, jobs = listJobs(root)) {
-  const job = jobs.filter((item) => isBackgroundJob(item) && item.phases.includes(phase.id) && item.types.includes(type) && item.candidate === tree).at(-1);
+  const job = jobs.filter((item) => reviewsTree(item, phase.id, type, tree)).at(-1);
   if (!job) return null;
   if (job.status === 'running') return { job, entry: null };
   if (job.status !== 'finished') return null;
   const entry = jobEntries(job).find((item) => item.phase === phase.id && item.type === type && typeof item.artifact === 'string');
   return entry && !artifactRecorded(root, entry) ? { job, entry } : null;
+}
+
+// The results of a finished background job that a completed phase still waits for and that aren't recorded: the
+// phase has a pending review of the entry's type, and its pending tree is the tree the job reviewed. Any other
+// result is passed over: its phase has no such pending review (recorded since, or never pending), or waits for
+// another tree (a later candidate replaced it). Nothing records it, and it is never proof for a tree.
+export function awaitedResults(root, state, job) {
+  if (!isBackgroundJob(job) || job.status !== 'finished') return [];
+  return jobEntries(job).filter((entry) => {
+    const phase = state.phases.find((item) => item.id === entry?.phase);
+    const mark = phase?.status === 'completed' ? phase.reviewPending : null;
+    return Boolean(mark?.types?.includes(entry.type)) && reviewsTree(job, phase.id, entry.type, mark.tree)
+      && typeof entry.artifact === 'string' && !artifactRecorded(root, entry);
+  });
 }
 
 // Whether the review `type` of `phase` on `tree` is pending in the background: the phase was completed with it
@@ -145,7 +165,8 @@ export function recordBackgroundReview(root, state, phase, file) {
   const left = mark.types.filter((item) => item !== type);
   if (left.length) mark.types = left;
   else delete phase.reviewPending;
-  const correction = status === 'fail' ? appendCorrection(root, state, phase, type, proof.artifact) : null;
+  // The correction names the tree this review read, which the cleared mark no longer holds.
+  const correction = status === 'fail' ? appendCorrection(root, state, phase, type, proof.artifact, mark.tree) : null;
   saveState(root, state);
   event(root, `${type}_review`, { phase: phase.id, status, severity: null, candidate: mark.tree, summary: receipt.summary, background: true });
   if (correction) event(root, 'correction_phase_added', { phase: correction.id, corrects: phase.id, review: type, done_when: correction.done_when.length, written: correction.written, dossier: correction.dossier });
@@ -233,22 +254,71 @@ function writeKeepingDossier(root, state, write) {
   return { written, dossier: true };
 }
 
-const trackedClean = (root, file) => {
-  try { return !run('git', ['status', '--porcelain', '--', file], { cwd: root }); } catch { return false; }
-};
+const quietGit = (root, args) => { try { return run('git', args, { cwd: root }) || null; } catch { return null; } };
+
+// The blob of the roadmap in HEAD, in the index and in the working tree; null where it is absent.
+function roadmapBlobs(root) {
+  return {
+    head: quietGit(root, ['rev-parse', '-q', '--verify', `HEAD:${ROADMAP}`]),
+    index: quietGit(root, ['ls-files', '-s', '--', ROADMAP])?.split(/\s+/)[1] ?? null,
+    worktree: quietGit(root, ['hash-object', '--', ROADMAP]),
+  };
+}
+
+// The phases of a parsed roadmap as `[id, phase]` pairs, in either layout, and the rest of the document.
+function phaseEntries(doc) {
+  if (Array.isArray(doc?.phases)) return { rest: { ...doc, phases: null }, phases: doc.phases.map((item) => [String(item?.id), item]) };
+  const rest = {};
+  const phases = [];
+  for (const [key, value] of Object.entries(doc ?? {})) {
+    if (/^phase-/i.test(key)) phases.push([key.replace(/^phase-/i, ''), value]);
+    else rest[key] = value;
+  }
+  return { rest, phases };
+}
+
+// The roadmap blob RIFF staged at its latest correction append, or null.
+function lastStagedRoadmap(state) {
+  const staged = state.phases.map((item) => item.correction).filter((entry) => entry?.roadmap);
+  return staged.sort((left, right) => String(left.at).localeCompare(String(right.at))).at(-1)?.roadmap ?? null;
+}
+
+// Whether every difference of the roadmap from HEAD, staged or not, is a correction phase RIFF generated, once
+// `id` was appended. `before` holds the blobs just before that append: the index and the working tree each held
+// HEAD's roadmap or the one RIFF wrote and staged at its last append (`phase.correction.roadmap`), so no other hand
+// touched the file in between, a comment included. Then the phases are compared: HEAD's are all there, unchanged
+// and in order, the rest of the document is HEAD's, and each phase after them is one RIFF appended (the
+// `correction.id` of a phase of the state, or `id`) with `generated: true` and `corrects`.
+function onlyGeneratedChanges(root, state, before, id) {
+  const known = new Set([before.head, lastStagedRoadmap(state)].filter(Boolean));
+  if (!before.head || !known.has(before.index) || !known.has(before.worktree)) return false;
+  let head;
+  let current;
+  try {
+    head = phaseEntries(YAML.parse(run('git', ['show', `HEAD:${ROADMAP}`], { cwd: root })));
+    current = phaseEntries(YAML.parse(readFileSync(pathsFor(root).roadmap, 'utf8')));
+  } catch { return false; }
+  if (JSON.stringify(head.rest) !== JSON.stringify(current.rest) || current.phases.length < head.phases.length) return false;
+  if (head.phases.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(current.phases[index]))) return false;
+  const generated = new Set([id, ...state.phases.map((item) => item.correction?.id).filter(Boolean)]);
+  return current.phases.slice(head.phases.length).every(([key, item]) => generated.has(key) && item?.generated === true && typeof item.corrects === 'string');
+}
 
 // A failed background review appends one correction phase: a new stable ID, a dependency on the reviewed phase,
-// the blocking findings as done_when, the same owns and verify lines, `generated: true` and `corrects`. The pilot
-// then synchronizes it, has the roadmap committed and builds it like any phase. A generated phase is never
-// corrected this way: its reviews are blocking, with the ordinary rounds and best attempt.
-function appendCorrection(root, state, phase, type, artifact) {
+// the blocking findings as done_when, the same owns and verify lines, `generated: true` and `corrects`. Its outcome
+// names `tree`, the tree the review read. The roadmap is then staged as a whole when its only differences from HEAD
+// are correction phases RIFF generated (onlyGeneratedChanges), so two failures in a row stage both; with an edit
+// RIFF didn't make, it stays as it is. The pilot then synchronizes it, has the roadmap committed and builds it like
+// any phase. A generated phase is never corrected this way: its reviews are blocking, with the ordinary rounds and
+// best attempt.
+function appendCorrection(root, state, phase, type, artifact, tree) {
   if (correctionPhases(root).some((entry) => entry.id === phase.id)) return null;
   const raw = readRoadmap(root);
   const id = correctionId([...new Set([...state.phases.map((item) => item.id), ...raw.phases.map((item) => item.id)])], phase.id);
   const item = {
     id,
     title: `Correct ${phase.id} after its ${type} review`,
-    outcome: `The blocking findings of the ${type} review of ${phase.id}, which ran in the background on tree ${String(phase.reviewPending?.tree ?? phase.validation?.candidate ?? '').slice(0, 12)}, are fixed.`,
+    outcome: `The blocking findings of the ${type} review of ${phase.id}, which ran in the background on tree ${String(tree ?? '').slice(0, 12)}, are fixed.`,
     priority: phase.priority ?? 'P1',
     depends_on: [phase.id],
     owns: [...(phase.owns ?? [])],
@@ -257,11 +327,13 @@ function appendCorrection(root, state, phase, type, artifact) {
     generated: true,
     corrects: phase.id,
   };
-  const clean = trackedClean(root, ROADMAP);
+  const before = roadmapBlobs(root);
   const { written, dossier } = writeKeepingDossier(root, state, () => appendRoadmapPhase(root, item));
   if (dossier) state.discovery.generated.phases.push(id);
-  // A roadmap without other changes is staged, so the pilot can have it committed before the next activation.
-  if (clean) run('git', ['add', '--', ROADMAP], { cwd: root });
-  phase.correction = { id, type, at: now() };
-  return { ...item, written, dossier, staged: clean };
+  // A roadmap whose only changes are generated corrections is staged, so the pilot can have it committed before the
+  // next activation. The blob staged is kept, so the next append knows the file holds only RIFF's own writes.
+  const staged = onlyGeneratedChanges(root, state, before, id);
+  if (staged) run('git', ['add', '--', ROADMAP], { cwd: root });
+  phase.correction = { id, type, at: now(), ...(staged ? { roadmap: roadmapBlobs(root).index } : {}) };
+  return { ...item, written, dossier, staged };
 }

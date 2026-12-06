@@ -35,6 +35,8 @@ A phase named in `blocks` of an open or failed entry isn't selectable. Every oth
 
 Naming a blocked phase explicitly in `riff wave activate` is refused too, with the entry that holds it back.
 
+When every phase that is neither finished nor set aside is held back this way, directly or by depending on a held phase, `riff next` stops (row T-24). It names each entry with what it needs, the phases it holds back and the phases set aside, and the command to run once the check is done: `riff deferred resolve ID --evidence FILE --status pass|fail`. A failed entry is named as needing a correction. Once an entry passes, the next call activates a phase it held.
+
 ## Resolve an entry
 
 ```text

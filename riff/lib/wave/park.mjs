@@ -5,7 +5,7 @@ import { now, optionRequired, run } from '../core/cli.mjs';
 import { receiptFor } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { baseline } from '../core/git.mjs';
-import { FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, STATE_DIR, stateDirFor } from '../core/paths.mjs';
+import { FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, namesPath, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { activePhase, activePhases, markPhase } from '../core/state.mjs';
 import { entriesIn, insideOwned } from '../gates.mjs';
 import { dependentsOf } from '../phase-selection.mjs';
@@ -94,11 +94,11 @@ export function checkoutRecord(root, mine = []) {
 // The files a stopped phase may take out of the checkout: under its owned paths, and the files outside them that one
 // of its own contract decisions names (the pilot counts those in its candidate too, pilot/table.mjs); without owned
 // paths, every file when it runs alone (a phase without owned paths always does), else the paths of its recorded
-// validation. Null when nothing.
+// validation. Null when nothing. A note names a file only as a whole path (core/paths.mjs, namesPath).
 function scopeOf(phase, alone) {
   if (phase.owns?.length) {
     const explained = (phase.decisions ?? []).filter((decision) => decision.type === 'contract').map((decision) => String(decision.note ?? ''));
-    return (file) => phase.owns.some((entry) => insideOwned(file, entry)) || explained.some((note) => note.includes(file));
+    return (file) => phase.owns.some((entry) => insideOwned(file, entry)) || explained.some((note) => namesPath(note, file));
   }
   if (alone) return () => true;
   const paths = phase.validation?.allowedPaths ?? phase.allowedPaths ?? [];
@@ -188,7 +188,7 @@ function separateWork(root, state, phase, status, setAside) {
   const files = [...tracked, ...created].sort();
   if (!files.length) return { kept: null, untouched, unknown, unrecorded: [] };
   const shared = (file) => others.some((item) => (item.owns ?? []).some((entry) => insideOwned(file, entry))
-    || (item.decisions ?? []).some((decision) => decision.type === 'contract' && String(decision.note ?? '').includes(file)));
+    || (item.decisions ?? []).some((decision) => decision.type === 'contract' && namesPath(decision.note, file)));
   const left = files.filter(shared);
   const moved = files.filter((file) => !left.includes(file));
   const index = tracked.length ? gitFiles(root, ['ls-files', '-s', '--', ...tracked]) : [];

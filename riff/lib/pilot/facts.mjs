@@ -8,7 +8,7 @@ import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
 import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requiredReviewTypes, requireValidation, stoppedWorkInCandidate } from '../gates.mjs';
 import { baseGuardrails } from '../guardrails.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
-import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
+import { artifactRecorded, awaitedResults, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
 import { isReviewSnapshot } from '../review/snapshot.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
@@ -139,7 +139,8 @@ function driverFacts(state, who) {
 // staged tree and HEAD can't be recorded any more and counts as recorded.
 // A background review (`riff review run --detach`, review/background.mjs) reviews a tree the build has since
 // committed and moved past: its verdict is recorded with `riff wave complete PHASE --review FILE`, bound to the tree
-// the job reviewed, whatever is staged now.
+// the job reviewed, whatever is staged now. Only a result its phase still waits for is offered (awaitedResults: a
+// pending review of that type on that tree); any other counts as recorded, so it never holds the run back.
 function jobFacts(root, state, { head, staged }, jobs) {
   const run = state.runs?.current?.id;
   if (!run) return [];
@@ -147,7 +148,7 @@ function jobFacts(root, state, { head, staged }, jobs) {
     const background = isBackgroundJob(job);
     let record = null;
     if (job.kind === 'review' && job.status === 'finished') {
-      if (background) record = unrecordedBackground(root, job);
+      if (background) record = unrecordedBackground(root, state, job);
       else if (job.candidate === staged && job.head === head) record = unrecordedReview(root, job);
     }
     return { id: job.id, kind: job.kind, phases: job.phases ?? [], types: job.types ?? [], status: job.status, startedAt: job.started_at, background, recorded: !record, record };
@@ -164,8 +165,8 @@ function unrecordedReview(root, job) {
   return null;
 }
 
-function unrecordedBackground(root, job) {
-  const entry = jobEntries(job).find((item) => item?.phase && typeof item.artifact === 'string' && !artifactRecorded(root, item));
+function unrecordedBackground(root, state, job) {
+  const [entry] = awaitedResults(root, state, job);
   if (!entry) return null;
   const argv = ['wave', 'complete', entry.phase, '--review', entry.artifact];
   return { phase: entry.phase, type: entry.type, text: `riff ${argv.join(' ')}`, argv };

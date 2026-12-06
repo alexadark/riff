@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { listModules, now } from './core/cli.mjs';
 import { event } from './core/events.mjs';
@@ -218,10 +219,13 @@ export function ensureRun(root, state, caller = callerOf(currentRun(state)?.driv
   return state.runs.current;
 }
 
-// Closes the open run, if any, and returns it. The caller holds the lock and saves the state.
+// Closes the open run, if any, and returns it. The caller holds the lock and saves the state right after. The
+// reviewer updates kept while the lock was busy are merged into the run first, so its counts are whole, and every
+// pending file is removed: those of the closing run are in it, any other belongs to a run already closed.
 export function closeRun(root, state) {
   const run = currentRun(state);
   if (!run) return null;
+  mergePendingUpdates(root, state)?.();
   state.runs.current = null;
   event(root, 'run_finished', { id: run.id, counts: run.review_counts ?? {}, skipped: run.skipped_reviewers ?? {} });
   return run;
@@ -237,37 +241,105 @@ export function closeOpenRun(root) {
   });
 }
 
-// Changes the open run under the lock; nothing happens when no run is open.
-// A review that finished while another command holds the lock keeps its verdict: the count is skipped
-// (a per-run budget may then pass by one) and an event says so.
-function updateRun(root, change) {
+// ---------- Reviewer updates ----------
+//
+// A reviewer that gives a verdict counts against its profile's budget for the run (`noteReview`), and a profile that
+// timed out is skipped until the run closes (`noteReviewerTimeout`). Each such update is written under the state
+// lock. When another command holds the lock past UPDATE_LOCK_WAIT_MS (a validation runs its checks under it), the
+// update is kept instead as a file of its own under the state folder (pathsFor(root).runUpdates), written whole by
+// rename, so two that arrive together both stay:
+//   { run, kind: 'count' | 'timeout', profile, at }
+// `run` is the id of the run open when the file was written; with no run open, nothing is written, as under the lock.
+// Reviewer selection reads the files of the open run through openRunQuietly, so a budget or a timeout holds before
+// they are merged. The next update made under the lock (updateRun) merges the files of the open run into it, and the
+// close of the run (closeRun) does the same before it closes; both remove every file they read, a file of another
+// run (one that closed meanwhile) unapplied.
+
+const UPDATE_LOCK_WAIT_MS = 2_000;
+
+function applyUpdate(run, { kind, profile }) {
+  if (kind === 'count') run.review_counts = { ...(run.review_counts ?? {}), [profile]: (run.review_counts?.[profile] ?? 0) + 1 };
+  else if (kind === 'timeout') run.skipped_reviewers = { ...(run.skipped_reviewers ?? {}), [profile]: SKIPPED_AFTER_TIMEOUT };
+}
+
+// The pending files, oldest first, each with its update (null when it can't be read).
+function pendingUpdates(root) {
+  const folder = pathsFor(root).runUpdates;
+  let names;
+  try { names = readdirSync(folder).filter((name) => name.endsWith('.json')).sort(); } catch { return []; }
+  return names.map((name) => {
+    const update = readJsonFile(path.join(folder, name));
+    return { file: path.join(folder, name), update: typeof update?.run === 'string' && typeof update.profile === 'string' ? update : null };
+  });
+}
+
+// Merges the pending updates of the open run of `state` into it. Returns null when there is no pending file, else
+// the function that removes every file read, to call once the state is saved.
+function mergePendingUpdates(root, state) {
+  const pending = pendingUpdates(root);
+  if (!pending.length) return null;
+  const run = currentRun(state);
+  for (const { update } of pending) if (run && update?.run === run.id) applyUpdate(run, update);
+  return () => { for (const { file } of pending) { try { unlinkSync(file); } catch { /* already merged */ } } };
+}
+
+// Keeps an update that couldn't take the lock, for the run open now. Returns the file, or null with no open run.
+function keepPendingUpdate(root, update) {
+  let run;
+  try { run = currentRun(readState(root)); } catch { return null; }
+  if (!run) return null;
+  const folder = localPath(root, pathsFor(root).runUpdates);
+  mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${Date.now()}-${process.pid}-${randomBytes(4).toString('hex')}.json`);
+  writeAtomic(file, `${JSON.stringify({ run: run.id, ...update, at: now() })}\n`);
+  return file;
+}
+
+// Applies one update to the open run under the lock, with the pending ones; nothing happens when no run is open.
+// When the lock stays busy, the update is kept as a pending file (keepPendingUpdate) and an event says so.
+function updateRun(root, update) {
   try {
-    withLockWithin(root, 2_000, () => {
+    withLockWithin(root, UPDATE_LOCK_WAIT_MS, () => {
       const state = readState(root);
       const run = currentRun(state);
       if (!run) return;
-      change(run);
+      const merged = mergePendingUpdates(root, state);
+      applyUpdate(run, update);
       saveState(root, state);
+      merged?.();
     });
   } catch (error) {
     if (!isLockBusy(error)) throw error;
-    event(root, 'run_update_skipped', { reason: 'lock busy' });
+    // The verdict is given already: an update that can't even be kept never fails the review, and says why.
+    let file = null;
+    try { file = keepPendingUpdate(root, update); }
+    catch (keepError) { event(root, 'run_update_skipped', { reason: `lock busy; ${keepError.message}`, ...update }); return; }
+    if (file) event(root, 'run_update_pending', { reason: 'lock busy', ...update, file: path.basename(file) });
   }
 }
 
 // A review that produced a verdict counts against its profile for the rest of the run.
 export function noteReview(root, profile) {
-  updateRun(root, (run) => { run.review_counts = { ...(run.review_counts ?? {}), [profile]: (run.review_counts?.[profile] ?? 0) + 1 }; });
+  updateRun(root, { kind: 'count', profile });
 }
 
 // A profile that timed out is skipped until the run closes.
 export function noteReviewerTimeout(root, profile) {
-  updateRun(root, (run) => { run.skipped_reviewers = { ...(run.skipped_reviewers ?? {}), [profile]: SKIPPED_AFTER_TIMEOUT }; });
+  updateRun(root, { kind: 'timeout', profile });
 }
 
-// The open run as reviewers see it, read without the lock: a missing or unreadable state means no run.
+// The open run as reviewers see it, read without the lock: a missing or unreadable state means no run. The updates
+// kept while the lock was busy count already: reviewer selection (review/chain.mjs) and doctor read the counts and
+// skips from here.
 export function openRunQuietly(root) {
-  try { return currentRun(readState(root)); } catch { return null; }
+  let run;
+  try { run = currentRun(readState(root)); } catch { return null; }
+  if (!run) return run;
+  const updates = pendingUpdates(root).filter(({ update }) => update?.run === run.id);
+  if (!updates.length) return run;
+  const copy = { ...run };
+  for (const { update } of updates) applyUpdate(copy, update);
+  return copy;
 }
 
 // ---------- Detached jobs ----------

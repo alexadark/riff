@@ -21,7 +21,7 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 | `sync` | Run the command (`riff wave sync`). The roadmap changed since the last sync. |
 | `preflight` | Run the command. If an access is missing, the next call stops and names it: the owner provides it. |
 | `wait` | A detached validation or review is still running. Don't start it again. If you already wait for it, keep waiting; otherwise run the command: it waits and prints the result. |
-| `record` | A detached review finished and isn't recorded. Run the command, its own record command, unchanged; when it is `null`, fill the placeholders the reason shows. |
+| `record` | A detached review finished and isn't recorded. Run the command, its own record command, unchanged; when it is `null`, fill the placeholders the reason shows. A background result its phase no longer waits for (a later candidate replaced it, or the review was recorded since) is never offered. |
 | `resume` | Run the command. It records the starting point of an active phase, and makes this session the driver of a run whose driver is gone. |
 | `activate` | Run the command. For a batch, the next calls activate the other members one by one. |
 | `expect-red` | Run the command before you build. Each verify command is seen failing first. |
@@ -42,7 +42,7 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 
 ## Rules the pilot applies
 
-The rules are a table, tried in order; the first that holds gives the action. The data contracts list them (D-007, rows T-01 to T-23). In short:
+The rules are a table, tried in order; the first that holds gives the action. The data contracts list them (D-007, rows T-01 to T-24). In short:
 
 1. A state, roadmap or run contract that can't be read stops the run.
    A run is driven by one session at a time. When another session drives it, alive and active in the last 15 minutes, `riff next` stops and names it. A command that can't tell its session is never refused.
@@ -51,7 +51,8 @@ The rules are a table, tried in order; the first that holds gives the action. Th
 4. Then, for the active phases: record a starting point, run the verify commands before the work, build or fix, validate, review, set aside at a limit, commit, record the improvement pass on the last phase, complete.
 5. A phase completed in a batch worktree is integrated.
 6. When every phase is finished, the delivery is reviewed, then `final-report` names `riff finish --check`.
-7. Anything else stops with the facts read.
+7. When every phase left is held back by an open or failed entry of the deferred queue, directly or through a dependency, the run stops and names each entry, what it needs, the phases it holds back, the phases set aside, and `riff deferred resolve ID --evidence FILE --status pass|fail`. Once an entry passes, the next call activates the phases it held.
+8. Anything else stops with the facts read.
 
 Budgets come from where the commands read them. A failed validation allows one targeted correction (`riff wave retry`). A failed review allows another round up to the round limit ([review rounds](evidence.md#review-rounds-decisions-and-convergence)). At the limit, the run contract's `on_review_limit` chooses between the [best attempt](evidence.md#best-attempt) and [setting the phase aside](evidence.md#phases-set-aside).
 

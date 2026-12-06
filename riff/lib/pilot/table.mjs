@@ -1,12 +1,13 @@
+import { namesPath } from '../core/paths.mjs';
 import { stoppedWorkText } from '../gates.mjs';
 import { dependentsOf, selectParallelBatch, selectReadyPhase, setAsidePhases } from '../phase-selection.mjs';
 import { reviewsFor, workerFor } from '../routing.mjs';
 import { DRIVER_SILENCE_MS } from '../run.mjs';
 
 // The transition table of a run (docs/specs/data-contracts.md, D-007): one entry per row, in the contract's
-// order. `decide(facts)` tries each row and returns the action of the first one whose condition holds. It reads
-// only the facts (riff/lib/pilot/facts.mjs): no clock, no chance, no file, no write. The same facts always give
-// the same action.
+// order (T-24 comes after the two end-of-run rows, before T-22). `decide(facts)` tries each row and returns the
+// action of the first one whose condition holds. It reads only the facts (riff/lib/pilot/facts.mjs): no clock, no
+// chance, no file, no write. The same facts always give the same action.
 //
 // A row returns null when its condition doesn't hold, or `{ phase, command, reason }` (and `action` when the
 // row may answer with another action, such as a `stop` when the command it would name is bound to refuse).
@@ -59,9 +60,10 @@ const wholeTree = (entry) => ['', '.'].includes(ownedPath(entry));
 const insidePath = (file, entry) => wholeTree(entry) || file === ownedPath(entry) || file.startsWith(`${ownedPath(entry)}/`);
 
 // Files outside the owned paths that a contract decision recorded for the phase names (`riff wave decision PHASE
-// --type contract --note "..."`): the reason the phase needs them is recorded, so they belong to its candidate.
+// --type contract --note "..."`) as a whole path (core/paths.mjs, namesPath, which the stop commands use too): the
+// reason the phase needs them is recorded, so they belong to its candidate.
 const explained = (facts, phase) => facts.phases[phase.id].changed.filter((file) => (phase.decisions ?? [])
-  .some((decision) => decision.type === 'contract' && String(decision.note ?? '').includes(file)));
+  .some((decision) => decision.type === 'contract' && namesPath(decision.note, file)));
 
 // The paths a validation declares: the owned paths of every active phase when each declares some (a batch shares
 // one candidate), with the paths the phase's last validation declared (a batch member completed since) and the files
@@ -427,6 +429,24 @@ export const ROWS = [
     },
   },
   {
+    id: 'T-24',
+    action: 'stop',
+    // Every phase left waits for the deferred queue (riff/references/deferred.md): only a resolved entry frees it.
+    when: (facts) => {
+      if (!runOpen(facts) || activePhases(facts).length || readyPhase(facts) || facts.pendingIntegration.length) return null;
+      const held = heldByDeferred(facts);
+      if (!held) return null;
+      const queue = new Map((facts.state.deferred ?? []).map((entry) => [entry.id, entry]));
+      const entries = [...new Set([...held.values()].flatMap((ids) => [...ids]))].sort().map((id) => {
+        const entry = queue.get(id);
+        const phases = [...held].filter(([, ids]) => ids.has(id)).map(([phase]) => phase);
+        return `${id} (${entryState(entry)}) holds back ${phases.join(', ')}${entry?.check ? `: ${entry.check}` : ''}.`;
+      });
+      const aside = asideList(facts);
+      return stop(`Every phase left is held back by the deferred queue. ${entries.join(' ')}${aside.length ? ` Set aside for this run: ${aside.join('; ')}.` : ''} Once an entry's check is done, resolve it with riff deferred resolve ID --evidence FILE --status pass|fail: a passed entry frees the phases it holds back, and the run goes on with them. riff finish --check refuses while an entry is open or failed.`);
+    },
+  },
+  {
     id: 'T-22',
     action: 'stop',
     when: (facts) => {
@@ -455,15 +475,47 @@ function finishedRun(facts) {
   return facts.end.terminalError || !facts.end.trackedClean ? null : facts.end;
 }
 
-// The phases set aside for the run, for the reasons of the last rows.
-function asideText(facts) {
+// How T-24 names a deferred entry's state and what it needs.
+function entryState(entry) {
+  if (!entry) return 'not in the queue';
+  if (entry.status === 'fail') return `failed, needs a correction before it can pass; needs ${entry.needs}`;
+  return `${entry.status}, needs ${entry.needs}`;
+}
+
+// The phases set aside for the run, one text per stopped phase with the phases set aside with it.
+function asideList(facts) {
   const aside = setAsidePhases(facts.state.phases);
-  if (!aside.size) return '';
-  const stopped = facts.state.phases.filter((phase) => aside.get(phase.id) === phase.id).map((phase) => {
+  return facts.state.phases.filter((phase) => aside.get(phase.id) === phase.id).map((phase) => {
     const dependents = [...aside].filter(([id, cause]) => cause === phase.id && id !== phase.id).map(([id]) => id);
     return `${phase.id} ${phase.status} (${phase.blockerKind})${dependents.length ? ` with ${dependents.join(', ')}` : ''}`;
   });
-  return ` or set aside (${stopped.join('; ')})`;
+}
+
+// The phases set aside for the run, for the reasons of the end rows.
+function asideText(facts) {
+  const stopped = asideList(facts);
+  return stopped.length ? ` or set aside (${stopped.join('; ')})` : '';
+}
+
+// When every phase that is neither finished nor set aside (the rule of the end of a run, finishedRun) is held back
+// by an open or failed entry of the deferred queue: a map from each of them to the ids of the entries that hold it.
+// A phase is held directly when selection leaves it out for an entry (`deferredBlockedBy`, written by
+// riff/lib/deferred.mjs), or through a dependency on a held phase, with that phase's entries. Null otherwise.
+function heldByDeferred(facts) {
+  const aside = setAsidePhases(facts.state.phases);
+  const left = facts.state.phases.filter((phase) => !TERMINAL.has(phase.status) && !aside.has(phase.id));
+  const held = new Map(left.filter((phase) => phase.deferredBlockedBy?.length).map((phase) => [phase.id, new Set(phase.deferredBlockedBy)]));
+  if (!held.size) return null;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const phase of left) {
+      const entries = held.get(phase.id) ?? new Set();
+      const size = entries.size;
+      for (const dependency of phase.depends_on ?? []) for (const id of held.get(dependency) ?? []) entries.add(id);
+      if (entries.size !== size) { held.set(phase.id, entries); grew = true; }
+    }
+  }
+  return left.every((phase) => held.has(phase.id)) ? new Map(left.map((phase) => [phase.id, held.get(phase.id)])) : null;
 }
 
 function describe(phases) {

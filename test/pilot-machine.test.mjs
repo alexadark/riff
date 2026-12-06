@@ -100,7 +100,9 @@ const CASES = [
 ];
 
 test('the table lists every row of the contract once, in order', () => {
-  assert.deepEqual(ROWS.map((row) => row.id), Array.from({ length: 23 }, (_, index) => `T-${String(index + 1).padStart(2, '0')}`));
+  // T-24 was added after the others and sits where the contract tests it: after the end-of-run rows, before T-22.
+  const numbered = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => `T-${String(from + index).padStart(2, '0')}`);
+  assert.deepEqual(ROWS.map((row) => row.id), [...numbered(1, 21), 'T-24', ...numbered(22, 23)]);
 });
 
 for (const [row, label, input, expected] of CASES) {

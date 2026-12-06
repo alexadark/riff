@@ -50,6 +50,28 @@ export function writeJson(file, value) {
   renameSync(temporary, file);
 }
 
+// Characters that may stand right before and right after a path written in a note: spaces, quotes, backquotes,
+// brackets and punctuation. A dot after the path counts only when the path ends there (`a.txt.` but not `a.txt.bak`).
+const BEFORE_PATH = /[\s`'"([{<,;]/;
+const AFTER_PATH = /[\s`'")\]}>,;:!?]/;
+
+// Whether `note` names `file` as a whole path: `a.txt` is named in "see `a.txt`." but not in "data.txt",
+// "docs/a.txt" or "a.txt.bak". A contract decision explains the files its note names this way; the stop commands
+// (wave/park.mjs) and the pilot (pilot/table.mjs) both decide through this function.
+export function namesPath(note, file) {
+  const text = String(note ?? '');
+  const target = String(file ?? '');
+  if (!target) return false;
+  for (let at = text.indexOf(target); at !== -1; at = text.indexOf(target, at + 1)) {
+    const before = at === 0 ? '' : text[at - 1];
+    const end = at + target.length;
+    const after = text[end] ?? '';
+    const ends = after === '' || AFTER_PATH.test(after) || (after === '.' && (end + 1 === text.length || AFTER_PATH.test(text[end + 1])));
+    if ((before === '' || BEFORE_PATH.test(before)) && ends) return true;
+  }
+  return false;
+}
+
 export function frameworkDirFor(root) {
   return stateDirFor(root) === STATE_DIR ? FRAMEWORK_DIR : OLD_FRAMEWORK_DIR;
 }
@@ -69,6 +91,8 @@ export function pathsFor(root) {
     state: path.join(root, state, 'state.json'),
     events: path.join(root, state, 'events.ndjson'),
     receipts: path.join(root, state, 'receipts'),
+    // Reviewer counts and timeout exclusions written while the state lock was busy, one file each (riff/lib/run.mjs).
+    runUpdates: path.join(root, state, 'pending-run-updates'),
     hooks: path.join(root, '.codex', 'hooks.json'),
     roadmap: path.join(root, 'ROADMAP.yaml'),
     project: path.join(root, 'PROJECT.md'),
