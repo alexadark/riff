@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import { receiptFor } from '../core/evidence.mjs';
 import { pathsFor, stateDirFor } from '../core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
-import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requireValidation, reviewTypesFor } from '../gates.mjs';
+import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requiredReviewTypes, requireValidation } from '../gates.mjs';
 import { baseGuardrails } from '../guardrails.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
 import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
@@ -323,7 +323,7 @@ function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: base
     headProof: !headTree ? 'validation' : headTree === staged ? stagedProof : phaseProof(root, state, phase, headTree).failure?.kind ?? null,
     retryAt,
     improvementNeeded: improvementPassMissing(state, phase) !== null,
-    background: backgroundEligible(root, state, phase, reviewTypesFor(phase), batch),
+    background: backgroundEligible(root, state, phase, requiredReviewTypes(root, phase, staged), batch),
   };
 }
 

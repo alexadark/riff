@@ -11,6 +11,7 @@ import { setAsidePhases } from './phase-selection.mjs';
 import { writtenArtifact } from './review/artifact.mjs';
 import { completedCorrection, pendingReview } from './review/background.mjs';
 import { REVIEW_TYPES } from './review/prompt.mjs';
+import { readRunContract } from './run-contract.mjs';
 import { inside, localPath } from './safety.mjs';
 
 const BLOCKING = ['HIGH', 'CRITICAL'];
@@ -66,15 +67,17 @@ export function proofVerdict(root, state, { kind, tree, phase = null }) {
 // `failure` is the first verdict that doesn't hold and isn't pending, with its `kind`, or null; `pending` lists the
 // review types pending in the background; `tree` and `files` as above. A caller that delivers, rather than commits
 // or completes, refuses a pending review too.
+// `types` lists the review types required for `tree` (requiredReviewTypes).
 export function phaseProof(root, state, phase, tree) {
   const evidence = evidenceTreeFor(root, state, phase, tree);
+  const types = requiredReviewTypes(root, phase, tree);
   const pending = [];
-  for (const kind of ['validation', ...reviewTypesFor(phase)]) {
+  for (const kind of ['validation', ...types]) {
     const verdict = phaseVerdict(root, state, phase, kind, evidence);
     if (verdict.pending) { pending.push(kind); continue; }
-    if (!verdict.valid) return { ...evidence, pending, failure: { kind, ...verdict } };
+    if (!verdict.valid) return { ...evidence, types, pending, failure: { kind, ...verdict } };
   }
-  return { ...evidence, pending, failure: null };
+  return { ...evidence, types, pending, failure: null };
 }
 
 function phaseVerdict(root, state, phase, kind, { tree, files }) {
@@ -246,7 +249,41 @@ export function requireImprovementPass(state, phase) {
   if (error) throw new Error(error);
 }
 
+// ---------- Review types a candidate needs ----------
+
+// The rule of the phase alone: functional always, security when the phase is sensitive. A phase completed before
+// its required types were recorded (`requiredReviews`) keeps this rule.
 export const reviewTypesFor = (phase) => (phase.sensitive ? ['functional', 'security'] : ['functional']);
+
+// A path declared sensitive in the run contract is a prefix at a path boundary: `src/billing` covers
+// `src/billing/charge.js`, not `src/billing-docs.md`.
+export const underPrefix = (file, prefix) => {
+  const base = prefix.replace(/\/+$/, '');
+  return file === base || file.startsWith(`${base}/`);
+};
+
+// The one rule for the review types a candidate needs, read by the pilot (routing.reviewsFor) and every gate:
+// functional always, security when the phase is sensitive or when the candidate changes a file under a path of the
+// run contract's `sensitive_paths`. `changed` lists the files the candidate changes since the phase started.
+export function reviewTypesForChange(phase, changed, sensitivePaths) {
+  const types = reviewTypesFor(phase);
+  if (types.includes('security') || !sensitivePaths?.length) return types;
+  return changed.some((file) => sensitivePaths.some((prefix) => underPrefix(file, prefix))) ? [...types, 'security'] : types;
+}
+
+// The review types `phase` needs for `tree`. A completed phase keeps the types recorded at its completion, or the
+// phase rule when it was completed before they were recorded, so no earlier completion fails afterwards. Otherwise
+// the files `tree` changes since the phase's starting point are compared with the run contract's `sensitive_paths`;
+// Git is read only when the contract declares some and the phase isn't sensitive already.
+export function requiredReviewTypes(root, phase, tree) {
+  if (phase.status === 'completed') return Array.isArray(phase.requiredReviews) ? phase.requiredReviews : reviewTypesFor(phase);
+  if (phase.sensitive || !phase.baseCommit || !tree) return reviewTypesFor(phase);
+  const sensitivePaths = readRunContract(root)?.sensitive_paths ?? [];
+  if (!sensitivePaths.length) return reviewTypesFor(phase);
+  const changed = changedFiles(root, `${phase.baseCommit}^{tree}`, tree);
+  // Git can't compare the trees: the candidate may touch any path, so security is required.
+  return changed === null ? [...reviewTypesFor(phase), 'security'] : reviewTypesForChange(phase, changed, sensitivePaths);
+}
 
 // Every finished phase keeps its proof. Phases set aside for the run (a stop with a recorded blocker kind and its
 // dependents) may remain; any other unfinished phase refuses. A review pending in the background refuses, and so

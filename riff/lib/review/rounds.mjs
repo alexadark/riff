@@ -3,7 +3,7 @@ import { clip, run } from '../core/cli.mjs';
 import { evidenceValid } from '../core/evidence.mjs';
 import { candidateTree } from '../core/git.mjs';
 import { pathsFor, readJson } from '../core/paths.mjs';
-import { proofVerdict, reviewTypesFor } from '../gates.mjs';
+import { proofVerdict, requiredReviewTypes } from '../gates.mjs';
 import { localPath } from '../safety.mjs';
 import { reviewerConfig } from './chain.mjs';
 import { reviewDiff } from './prompt.mjs';
@@ -175,7 +175,7 @@ function validationRecord(root, phase, item) {
  * phase is set aside) or 'unstaged' (files to restore have unstaged changes the agent stages or discards first).
  */
 export function bestAttemptPlan(root, state, phase, { staged, unstaged = [], maxFailedRounds }) {
-  const required = reviewTypesFor(phase);
+  const required = requiredReviewTypes(root, phase, staged);
   const types = required.filter((type) => failedRounds(phase, type) >= maxFailedRounds && !proofVerdict(root, state, { kind: type, phase, tree: staged }).valid);
   if (!types.length) return null;
   const plan = { types, best: null, validation: null, restore: [], problem: null };

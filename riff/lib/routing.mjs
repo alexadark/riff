@@ -3,7 +3,7 @@ import { listModules } from './core/cli.mjs';
 import { receiptFor } from './core/evidence.mjs';
 import { pathsFor, readJson } from './core/paths.mjs';
 import { briefPath } from './briefs.mjs';
-import { reviewTypesFor, storedReviewValid } from './gates.mjs';
+import { reviewTypesForChange, storedReviewValid } from './gates.mjs';
 import { loadCatalog } from './model-advice.mjs';
 import { changedLines, deltaBase, reviewLimits } from './review/rounds.mjs';
 import { readRunContract } from './run-contract.mjs';
@@ -70,24 +70,15 @@ export function workerFor(action, phase, facts) {
   return { role, profile: profileFor(role, facts), brief: briefPath(facts?.stateDir, phase.id) };
 }
 
-// A path declared sensitive in the run contract is a prefix at a path boundary: `src/billing` covers
-// `src/billing/charge.js`, not `src/billing-docs.md`.
-const under = (file, prefix) => {
-  const base = prefix.replace(/\/+$/, '');
-  return file === base || file.startsWith(`${base}/`);
-};
-
-// The reviews a phase needs for its candidate: `{ types, mode, profiles }`. The review table: functional always,
-// security when the phase is sensitive (the completion gate's own rule, gates.reviewTypesFor) or when the candidate
-// touches a path of `sensitive_paths`. `mode` is `delta` when every type can be reviewed as a delta (a passing
+// The reviews a phase needs for its candidate: `{ types, mode, profiles }`. The review types follow the one rule of
+// the gates (gates.reviewTypesForChange): functional always, security when the phase is sensitive or when the
+// candidate touches a path of `sensitive_paths`. `mode` is `delta` when every type can be reviewed as a delta (a passing
 // review of the same phase and type and a diff of at most `deltaMaxLines`, as `riff review run` decides), `full`
 // otherwise, and null when the facts don't say. `profiles` names the review role's profile per type.
 export function reviewsFor(phase, facts) {
   const routing = facts?.routing ?? {};
   const changed = facts?.phases?.[phase.id]?.changed ?? [];
-  const sensitive = routing.sensitivePaths ?? [];
-  const types = [...reviewTypesFor(phase)];
-  if (!types.includes('security') && changed.some((file) => sensitive.some((prefix) => under(file, prefix)))) types.push('security');
+  const types = reviewTypesForChange(phase, changed, routing.sensitivePaths ?? []);
   const deltas = routing.delta?.[phase.id];
   const mode = deltas ? (types.every((type) => deltas[type] === true) ? 'delta' : 'full') : null;
   return { types, mode, profiles: Object.fromEntries(types.map((type) => [type, profileFor(reviewRole(type), facts)])) };

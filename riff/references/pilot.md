@@ -55,6 +55,6 @@ The rules are a table, tried in order; the first that holds gives the action. Th
 
 Budgets come from where the commands read them. A failed validation allows one targeted correction (`riff wave retry`). A failed review allows another round up to the round limit ([review rounds](evidence.md#review-rounds-decisions-and-convergence)). At the limit, the run contract's `on_review_limit` chooses between the [best attempt](evidence.md#best-attempt) and [setting the phase aside](evidence.md#phases-set-aside).
 
-Who does a `build` or `fix` and which reviews a phase needs come from `riff/lib/routing.mjs`: a functional review always, and a security review for a sensitive phase.
+Who does a `build` or `fix` comes from `riff/lib/routing.mjs`. Which reviews a candidate needs is one rule in `riff/lib/gates.mjs`, read by the pilot, the pre-commit gate, `riff wave complete` (also with `--accept-risks` and `--best-attempt`) and `riff finish --check`: a functional review always, and a security review when the phase is sensitive or when the candidate changes a file under a path of the run contract's `sensitive_paths`. A completed phase records the types its completion required (`requiredReviews`), and `finish --check` reads them; a phase completed before that record keeps the rule of the phase alone.
 
 `riff review run` and `riff wave validate --run` work in a detached job and wait for it; a cut caller leaves it running. `riff review status` and `riff wave validate PHASE --status` report it or hand over its result.

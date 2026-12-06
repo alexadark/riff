@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { proofFile } from './helpers/cli.mjs';
 import { CLI, cleanup, commit, enroll, fixture, git, ok, read, record, rejected, review, validatedCandidate, write } from './helpers/reviewers.mjs';
 
 test.after(cleanup);
@@ -182,4 +183,72 @@ test('while another process holds the lock past its limit, the post-edit hook st
     assert.equal(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'), stateBefore);
     assert.match(readFileSync(path.join(root, '.riff-data', 'events.ndjson'), 'utf8'), /"type":"hook_post_tool".*"lockBusy":true/);
   } finally { holder.kill(); }
+});
+
+// ---------- Review types a candidate needs ----------
+
+const CONTRACT = 'docs/specs/run-contract.json';
+const tryCommit = (root, ...args) => spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Feature', ...args], { cwd: root, encoding: 'utf8' });
+
+// A non-sensitive phase whose candidate touches src/auth, a path the run contract declares sensitive.
+function sensitiveCandidate(root, contract = true) {
+  if (contract) {
+    write(root, CONTRACT, { version: 1, sensitive_paths: ['src/auth'] });
+    git(root, 'add', '--', CONTRACT);
+    commit(root, 'Run contract');
+  }
+  ok(root, 'wave', 'activate', 'a');
+  write(root, 'README.md', 'feature\n');
+  write(root, 'src/auth/login.js', 'export const login = () => true;\n');
+  git(root, 'add', '--', 'README.md', 'src/auth/login.js');
+  ok(root, 'wave', 'validate', 'a', '--run', '--command', JSON.stringify([process.execPath, '-e',
+    'require("node:assert/strict").match(require("node:fs").readFileSync("README.md", "utf8"), /feature/)']), '--paths', '["README.md","src/auth"]');
+  assert.equal(record(root, review(root, '--type', 'functional').record).status, 0);
+  write(root, '.riff-data/a-improvements.json', []);
+  ok(root, 'improve', 'record', '--phase', 'a', '--file', '.riff-data/a-improvements.json');
+}
+
+test('a candidate that touches a sensitive path of the run contract needs a passing security review to be committed and completed', () => {
+  const root = fixture();
+  sensitiveCandidate(root);
+  const refusedCommit = () => {
+    const result = tryCommit(root);
+    assert.notEqual(result.status, 0, 'the pre-commit gate let the candidate through');
+    assert.match(result.stderr, /security receipt for this exact staged tree/);
+  };
+  const refusedCompletion = () => {
+    assert.equal(tryCommit(root, '--no-verify').status, 0);
+    rejected(root, /passing security receipt/, 'wave', 'complete', 'a', '--commit', 'HEAD');
+    git(root, 'reset', '-q', '--soft', 'HEAD~1');
+  };
+  refusedCommit();
+  refusedCompletion();
+  const failed = proofFile(root, 'security', git(root, 'write-tree'), 'fail');
+  ok(root, 'wave', 'review', 'a', '--type', 'security', '--status', 'fail', '--severity', 'HIGH', '--summary', 'Open login', '--evidence', path.relative(root, failed),
+    '--what-could-happen', 'Anyone signs in', '--affected', 'src/auth/login.js', '--recommended-fix', 'Check the password', '--decision-reason', 'Blocking');
+  refusedCommit();
+  refusedCompletion();
+  // The corrected candidate is validated and reviewed again.
+  write(root, 'src/auth/login.js', 'export const login = (password) => password === process.env.SECRET_HASH;\n');
+  git(root, 'add', '--', 'src/auth/login.js');
+  ok(root, 'wave', 'validate', 'a', '--rerun');
+  for (const type of ['functional', 'security']) assert.equal(record(root, review(root, '--type', type).record).status, 0);
+  assert.equal(tryCommit(root).status, 0);
+  assert.match(ok(root, 'wave', 'complete', 'a', '--commit', 'HEAD'), /a completed/);
+  assert.deepEqual(read(root, '.riff-data/state.json').phases[0].requiredReviews, ['functional', 'security']);
+  assert.match(ok(root, 'finish', '--check'), /Ready for explicit Git finalization/);
+});
+
+test('a phase completed before the required review types were recorded keeps the rule of its completion at finish --check', () => {
+  const root = fixture();
+  sensitiveCandidate(root, false);
+  commit(root);
+  ok(root, 'wave', 'complete', 'a', '--commit', 'HEAD');
+  const state = read(root, '.riff-data/state.json');
+  delete state.phases[0].requiredReviews;
+  write(root, '.riff-data/state.json', state);
+  write(root, CONTRACT, { version: 1, sensitive_paths: ['src/auth'] });
+  git(root, 'add', '--', CONTRACT);
+  commit(root, 'Run contract');
+  assert.match(ok(root, 'finish', '--check'), /Ready for explicit Git finalization/);
 });

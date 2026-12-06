@@ -3,7 +3,7 @@ import { event } from '../core/events.mjs';
 import { candidateTree } from '../core/git.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
 import { openDeferredFor, openedText, verifyLaterItems } from '../deferred.mjs';
-import { phaseProof, proofVerdict, requireEnrolledCompletionGates, requireImprovementPass, reviewTypesFor } from '../gates.mjs';
+import { phaseProof, proofVerdict, requiredReviewTypes, requireEnrolledCompletionGates, requireImprovementPass } from '../gates.mjs';
 import { recordBackgroundReview } from '../review/background.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { readRunContract } from '../run-contract.mjs';
@@ -27,10 +27,12 @@ export function completePhase(root, state, phase, commit) {
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
   // A commit that differs from the validated and reviewed tree only in planning documents keeps that evidence.
-  const { tree, files, failure, pending } = phaseProof(root, state, phase, commitTree);
+  const { tree, files, types, failure, pending } = phaseProof(root, state, phase, commitTree);
   if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `a passing ${failure.kind} receipt with intact evidence for the exact ${failure.kind === 'security' ? 'sensitive ' : ''}commit tree is required`);
   requireEnrolledCompletionGates(root, state, phase);
   requireImprovementPass(state, phase);
+  // The terminal checks of `riff finish --check` read the review types this completion required.
+  phase.requiredReviews = types;
   if (files.length) phase.planningDifference = { tree, commit_tree: commitTree, files };
   else delete phase.planningDifference;
   // A review running in the background (review_mode background) doesn't hold the completion: the phase keeps it as
@@ -85,7 +87,8 @@ export function acceptPhase(root, state, phase, commit, options) {
   const risks = phaseResidualRisks(state, phase);
   const recorded = new Set(risks.flatMap((risk) => [risk.finding, risk.summary].filter(Boolean).map(findingKey)));
   const waived = [];
-  for (const type of reviewTypesFor(phase)) {
+  const types = requiredReviewTypes(root, phase, commitTree);
+  for (const type of types) {
     if (proofVerdict(root, state, { kind: type, phase, tree: commitTree }).valid) continue;
     if (failedRounds(phase, type) < limits.maxFailedRounds) throw new Error(`${type} review has ${failedRounds(phase, type)} failed round(s) out of ${limits.maxFailedRounds}; owner completion applies only at the round limit. Otherwise record a passing ${type} review for the commit tree`);
     const last = (phase.reviewRounds?.[type]?.log ?? []).at(-1);
@@ -100,6 +103,7 @@ export function acceptPhase(root, state, phase, commit, options) {
   requireImprovementPass(state, phase);
   const at = now();
   addDecision(phase, { note: `Owner stopped review rounds and accepted the residual risks: ${reason}`, type: 'contract', source: 'owner', at });
+  phase.requiredReviews = types;
   phase.acceptance = { source: 'owner', reason: clip(reason, 600), at, commit: run('git', ['rev-parse', commit], { cwd: root }), waived, risks: risks.map((risk) => ({ kind: risk.residual, severity: risk.severity, summary: clip(risk.summary, 200) })) };
   event(root, 'phase_accepted', { phase: phase.id, source: 'owner', reason: clip(reason, 200), waived: waived.map((entry) => entry.type), risks: risks.length });
   markCompleted(root, state, phase, commit, ` with ${risks.length} accepted residual risk(s) by owner decision`);
