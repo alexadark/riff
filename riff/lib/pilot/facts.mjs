@@ -11,6 +11,7 @@ import { setAsidePhases } from '../phase-selection.mjs';
 import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
+import { routingFacts } from '../routing.mjs';
 import { readRunContract } from '../run-contract.mjs';
 import { callerOf, driverAlive, listJobs, relationTo } from '../run.mjs';
 import { classifyVerifyLines, proofsFor } from '../verify-commands.mjs';
@@ -95,6 +96,7 @@ function gatherFacts(root, facts, roadmap, who) {
   const bases = [...new Set(active.map((phase) => phase.baseCommit).filter(Boolean))];
   const [head, headTree, ...baseTrees] = resolve(root, ['HEAD', 'HEAD^{tree}', ...bases.map((base) => `${base}^{tree}`)]);
   facts.git = { head, headTree, staged: git(root, ['write-tree']), unstaged: lines(git(root, ['diff', '--name-only'])) };
+  facts.routing = routingFacts(root, state, facts.git.staged);
   const jobs = listJobs(root);
   facts.jobs = jobFacts(root, state, facts.git, jobs);
   const changed = new Map(bases.map((base, index) => [base, baseTrees[index] && facts.git.staged ? lines(git(root, ['diff', '--name-only', '--no-renames', baseTrees[index], facts.git.staged])) : []]));

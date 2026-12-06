@@ -9,7 +9,7 @@ The output is one object:
 ```
 
 - `command` is the argument list of a `riff` command. Run it as given: `riff` followed by each argument. When it is `null`, you act yourself and `reason` says what to do.
-- `role` is set for `build` and `fix`. It names the kind of work, never a model or a host. `profile` and `brief` are `null` in this version.
+- `role` is set for `build` and `fix`. It names the kind of work, never a model or a host. `profile` is the worker profile of the current host for that role, and `brief` the path where `riff brief make PHASE` writes the brief; both come from the routing table (`model-routing.md`).
 - A `stop` on a state no rule covers also carries `facts`: what the pilot read. It never guesses.
 
 The loop is: call `riff next --json`, do the action, call it again. Don't skip an action and don't run a step it didn't name.

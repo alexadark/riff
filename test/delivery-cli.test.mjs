@@ -186,6 +186,9 @@ test('failed unchanged attempts cannot turn into success through repeated review
   write(root, 'README.md', 'feature fixed without retry\n');
   git(root, 'add', '--', 'README.md');
   rejected(root, /requires wave retry/, 'wave', 'validate', 'a', '--run', '--command', failCommand, '--paths', '["README.md"]');
+  // Another phase of a batch validated since: the correction is still recorded against this phase's own failure.
+  const stateFile = path.join(root, '.riff-codex-state/state.json');
+  writeFileSync(stateFile, JSON.stringify({ ...read(root, '.riff-codex-state/state.json'), lastValidation: { phase: 'other', status: 'pass' } }));
   ok(root, 'wave', 'retry', 'a', '--reason', 'Correct fixture cause');
   checkpoint(root);
   ok(root, 'wave', 'resume');

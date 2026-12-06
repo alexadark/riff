@@ -91,10 +91,14 @@ const hasCandidate = (facts, phase) => {
 
 // A validation failed on the staged tree: 'retry' while the one targeted correction is unused, 'correct' once it is
 // recorded after this failure, 'spent' when the validation failed again after it. Null without such a failure.
+// In an enrolled project 'retry' also holds once the candidate changed: `wave validate` refuses a corrected
+// candidate until the correction is recorded.
 function validationFailure(facts, phase) {
   const validation = phase.validation;
-  if (validation?.status !== 'fail' || validation.candidate !== facts.git.staged) return null;
-  if (Number(phase.attempts ?? 0) < 1) return 'retry';
+  if (validation?.status !== 'fail') return null;
+  const unused = Number(phase.attempts ?? 0) < 1;
+  if (validation.candidate !== facts.git.staged) return unused && facts.discovery.enrolled ? 'retry' : null;
+  if (unused) return 'retry';
   const retryAt = facts.phases[phase.id].retryAt;
   return retryAt && String(retryAt) > String(validation.at) ? 'correct' : 'spent';
 }
@@ -255,11 +259,8 @@ export const ROWS = [
     when: (facts) => eachActive(facts, (phase, observed) => {
       const failure = validationFailure(facts, phase);
       if (failure === 'retry') {
-        // `wave retry` records the one targeted correction against the last validation of the project.
-        if (facts.state.lastValidation?.phase !== phase.id || facts.state.lastValidation?.status !== 'fail') {
-          return stop(`The validation of ${phase.id} failed, but a later validation of another phase replaced it as the last one, so riff wave retry refuses to record the targeted correction: validate ${phase.id} again by hand or set it aside.`);
-        }
-        return workerAction('fix', facts, phase, `The validation of ${phase.id} failed on this candidate (${phase.validation.summary}). Record the one targeted correction with this command, then correct the phase and stage the fix.`, ['wave', 'retry', phase.id, '--reason', 'targeted correction of the failed validation']);
+        // `wave retry` records the one targeted correction against the phase's own failed validation.
+        return workerAction('fix', facts, phase, `The validation of ${phase.id} failed (${phase.validation.summary}). Record the one targeted correction with this command, then correct the phase and stage the fix.`, ['wave', 'retry', phase.id, '--reason', 'targeted correction of the failed validation']);
       }
       if (failure === 'correct') return workerAction('fix', facts, phase, `Correct the failed validation of ${phase.id} (${phase.validation.summary}) and stage the fix; the targeted correction is recorded.`);
       if (!failure) {

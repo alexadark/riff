@@ -4,7 +4,13 @@ import { fileURLToPath } from 'node:url';
 
 const RIFF_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const AGENTS_DIR = path.join(RIFF_ROOT, 'agents');
+export const AGENT_EXTENSION = '.md';
 const READ_ONLY_TOOLS = 'Read, Grep, Glob';
+
+// The environment of a session of this host: Claude Code sets CLAUDECODE in the commands it runs. SESSION_ENV is
+// a sample session environment for tests with a stand-in host.
+export const detects = (env) => Boolean(env.CLAUDECODE);
+export const SESSION_ENV = { CLAUDECODE: '1' };
 
 // One Claude Code subagent per Anthropic catalog profile, so a dispatch profile becomes a
 // native launch with the profile's exact model and effort.
@@ -29,12 +35,15 @@ export function claudeAgents(catalog) {
       '- Run the checks the brief names and report their real output.',
       ...(readOnly ? [] : ['- Work in the worktree and branch your brief names, and commit your package there, on your own branch. Never commit to, merge into or push the integration or default branch: the parent merges your branch. Return a patch instead only when the brief says not to commit.']),
       '- Never run RIFF commands that change project state (`riff init`, `riff resync`, `riff wave`, `riff improve`, `riff lesson record`, `riff lesson prove`, `riff observations review`, `riff discovery review`, `riff incident log`, `riff finish`): list the ones your package needs in your report and the main agent runs them.',
-      readOnly ? '- Report what you found, with the sources and checks behind it, and anything left unresolved.' : '- Report what changed, the files touched, your branch and commits, the checks and their results, and anything left unresolved.',
+      readOnly ? '- Report what you found, with the sources and checks behind it, and anything left unresolved.' : '- Hand back the worker report your brief describes: branch, commits, the checks you ran with their exit codes, and the facts you had to assume.',
     ];
     if (readOnly) body.splice(2, 0, '- You only read: never modify files.');
-    return { file: `${name}.md`, content: `---\n${frontmatter.join('\n')}\n---\n\n${body.join('\n')}\n` };
+    return { file: `${name}.md`, profile: profile.id, content: `---\n${frontmatter.join('\n')}\n---\n\n${body.join('\n')}\n` };
   });
 }
+
+// The generated files of this host, as every module of riff/lib/hosts/agents exports them: { file, profile, content }.
+export const agentFiles = claudeAgents;
 
 export function writeClaudeAgents(catalog, directory = AGENTS_DIR) {
   const agents = claudeAgents(catalog);

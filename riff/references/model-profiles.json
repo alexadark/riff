@@ -38,6 +38,31 @@
     {"id":"deepseek_low","model":"deepseek-v4.1-flash:cloud","effort":"low","provider":"ollama","usage":"Conditional Ollama Cloud option for classification, data transformation or drafts from supplied excerpts. Bounded and easy to check, to preserve Codex quota or reproduce a favorable local comparison. Not a systematic Luna replacement or unrestricted repository exploration."},
     {"id":"deepseek_high","model":"deepseek-v4.1-flash:cloud","effort":"high","provider":"ollama","usage":"Conditional Ollama Cloud option for synthesis of selected excerpts, test proposals or an isolated fix with explicit contract and verification. Requires a quota-saving goal or favorable local evidence. Not the default owner of long interdependent autonomous execution. Max benchmarks do not prove High performance."}
   ],
+  "roles": {
+    "usage": "The profile of each role for each host integration, read by riff/lib/routing.mjs. Worker roles: read (read-only fan-out), bounded-change (a well-specified change or a correction), whole-phase (building a phase), hard-diagnosis (a difficult diagnosis or trade-off). A review role names the profile that judges that review type by default; riff review run still takes its reviewers from reviewers.roles, then reviewers.chain, then the reviewers list below. A project overrides a role with workers.roles in its configuration.",
+    "hosts": {
+      "claude": {
+        "read": "haiku_5_5_medium",
+        "bounded-change": "opus_5_5_low",
+        "whole-phase": "opus_5_5_medium",
+        "hard-diagnosis": "opus_5_5_high",
+        "functional-review": "sol_medium",
+        "security-review": "sol_high",
+        "delivery-review": "sol_high",
+        "discovery-review": "sol_medium"
+      },
+      "codex": {
+        "read": "luna_high",
+        "bounded-change": "luna_high",
+        "whole-phase": "astra_medium",
+        "hard-diagnosis": "astra_high",
+        "functional-review": "sol_medium",
+        "security-review": "sol_high",
+        "delivery-review": "sol_high",
+        "discovery-review": "sol_medium"
+      }
+    }
+  },
   "reviewers": {
     "usage": "Default reviewer profiles per review type, used when the project configuration has neither reviewers.roles for the type nor reviewers.chain. Profiles are tried in order. DeepSeek left this list by decision DEC-012; a project can still declare it.",
     "roles": {

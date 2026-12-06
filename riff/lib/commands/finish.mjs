@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { clip, fail, now, parseOptions, run } from '../core/cli.mjs';
+import { missingFactLines } from '../briefs.mjs';
 import { storeEvidence } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
 import { candidateTree, gitRoot } from '../core/git.mjs';
@@ -93,6 +94,9 @@ function writeFinalReport(root, state, head) {
     '',
     '## Human gestures',
     ...(gestures.length ? gestures.map((gesture) => `- ${gesture.id ? `${gesture.id} ` : ''}(${gesture.when}${gesture.phases.includes('*') ? '' : `, ${gesture.phases.join(', ')}`}): ${gesture.what}`) : ['- none']),
+    '',
+    '## Missing facts',
+    ...missingFactLines(state),
     '',
     '## Figures of the run (riff metrics)',
     ...figureLines(root, run?.id ?? null),
