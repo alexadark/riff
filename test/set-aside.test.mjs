@@ -170,7 +170,7 @@ function driveUntil(root, until, { blocked = {}, actions = [] } = {}) {
   throw new Error('no end after 400 actions');
 }
 
-test('a CRITICAL finding left in the best attempt sets the phase aside, and the command refuses it', () => {
+test('a CRITICAL finding left in the best attempt sets the phase aside, the command refuses it, and the run still reaches its final report', () => {
   const root = project({ failing: { 'functional:p01': [[finding('CRITICAL', 'Deletes the user file')], [finding('CRITICAL', 'Deletes the user file'), finding('HIGH', 'No backup')]] }, contract: {} });
   const action = driveUntil(root, (item) => ['accept-best-attempt', 'set-aside'].includes(item.action));
   assert.equal(action.action, 'set-aside', JSON.stringify(action));
@@ -179,18 +179,32 @@ test('a CRITICAL finding left in the best attempt sets the phase aside, and the 
   const refused = cli(root, {}, 'wave', 'complete', 'p01', '--best-attempt');
   assert.notEqual(refused.status, 0);
   assert.match(refused.text, /best attempt refused for p01: .*never accepted as best attempt/);
+  // An edit made after the review and not staged belongs to the phase's work too.
+  writeFileSync(path.join(root, 'src', 'p01.txt'), 'p01 edited after the review\n');
   execute(root, action);
   assert.equal(state(root).phases[0].status, 'parked');
   assert.deepEqual(events(root).find((entry) => entry.type === 'phases_set_aside').dependents, ['p02', 'p03', 'p04', 'p05', 'p06', 'p07', 'p08', 'p09', 'p10', 'p11', 'p12']);
+  // Set aside alone, its rejected work left the checkout and is kept: the run reaches its final report.
+  assert.equal(git(root, 'status', '--porcelain', '--untracked-files=no'), '');
+  assert.equal(git(root, 'show', 'refs/riff/set-aside/p01:src/p01.txt'), 'p01 edited after the review');
+  const last = driveUntil(root, () => false);
+  assert.equal(last.action, 'final-report', JSON.stringify(last));
+  const report = readFileSync(path.join(root, riff(root, ...last.command).match(/^Final report: (.+)$/m)[1]), 'utf8');
+  assert.match(report, /^- p01 Add p01: set aside, parked \(validation-failure\)\. .*Its work is kept at refs\/riff\/set-aside\/p01/m);
 });
 
-test('with on_review_limit park the phase is set aside as before, and the owner-only --accept-risks completion still works', () => {
+test('with on_review_limit park the phase is set aside with its work kept, and the owner-only --accept-risks completion still works', () => {
   const root = project({ failing: { 'functional:p01': [[finding('HIGH', 'Missing input check')]] }, contract: { on_review_limit: 'park' } });
   const action = driveUntil(root, (item) => ['accept-best-attempt', 'set-aside'].includes(item.action));
   assert.deepEqual([action.action, action.command], ['set-aside', ['wave', 'park', 'p01', '--kind', 'validation-failure', '--reason', 'functional review reached its round limit (2 of 2)']]);
   assert.match(cli(root, {}, 'wave', 'complete', 'p01', '--best-attempt').text, /sets on_review_limit to park/);
   execute(root, action);
-  // The owner's path: residual risk, commit of the parked candidate, completion with accepted risks.
+  // Set aside for the run, the candidate left the checkout, and the pilot goes on to the end of the run.
+  assert.equal(git(root, 'status', '--porcelain', '--untracked-files=no'), '');
+  Object.assign(process.env, baseEnv(root));
+  assert.equal(nextAction(root).action, 'delivery-review');
+  // The owner's path: the kept candidate restored, residual risk, its commit, completion with accepted risks.
+  git(root, 'restore', '--source=refs/riff/set-aside/p01', '--staged', '--worktree', '--', 'src/p01.txt');
   riff(root, 'wave', 'risk', 'p01', '--kind', 'edge-case', '--severity', 'HIGH', '--summary', 'Missing input check', '--note', 'The owner accepts it for the fixture');
   git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Deliver p01 as accepted');
   riff(root, 'wave', 'complete', 'p01', '--commit', 'HEAD', '--accept-risks', '--reason', 'The owner accepts the open finding for this fixture');
