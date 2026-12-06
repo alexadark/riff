@@ -9,6 +9,7 @@ import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pend
 import { baseGuardrails } from '../guardrails.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
 import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
+import { isReviewSnapshot } from '../review/snapshot.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
 import { routingFacts } from '../routing.mjs';
@@ -355,7 +356,8 @@ function pendingIntegration(root, state) {
   const blocks = (git(root, ['worktree', 'list', '--porcelain']) ?? '').split('\n\n').slice(1);
   for (const block of blocks) {
     const worktree = block.match(/^worktree (.+)$/m)?.[1];
-    if (!worktree || path.resolve(worktree) === path.resolve(root)) continue;
+    // The snapshot a background review reads is no phase worktree (review/snapshot.mjs).
+    if (!worktree || path.resolve(worktree) === path.resolve(root) || isReviewSnapshot(worktree)) continue;
     const folder = path.join(worktree, stateDirFor(worktree));
     let theirs;
     try {
