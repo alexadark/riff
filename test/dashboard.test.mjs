@@ -168,6 +168,8 @@ const serverSkip = !bunInstalled
   : !existsSync(path.join(dashboardRoot, 'node_modules'))
     ? 'the dashboard dependencies are not installed: run `bun install` in riff/dashboard to run the server tests'
     : false;
+// CI installs Bun and the dashboard dependencies: there a skip means the setup step is gone, so it fails instead.
+if (serverSkip && process.env.CI) test('the dashboard server tests run in CI', () => assert.fail(`${serverSkip}; the CI workflow must install Bun and the dashboard dependencies`));
 
 function otherAddress() {
   const candidates = Object.values(networkInterfaces()).flat().filter((entry) => entry && !entry.internal);

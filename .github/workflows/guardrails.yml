@@ -14,6 +14,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The dashboard server runs on Bun; its tests fail in CI when Bun or the dashboard dependencies are missing.
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+        working-directory: riff/dashboard
       # The test fixtures commit in throwaway repositories.
       - run: git config --global user.name ci
       - run: git config --global user.email ci@example.invalid
