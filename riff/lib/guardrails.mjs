@@ -16,15 +16,15 @@ const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 const MISSING = /command not found|not recognized as an internal or external command|No such file or directory.*(?:spawn|exec)|ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL.*not found/i;
 const PROMPT = /(?:\?\s*(?:\((?:y\/n|yes\/no)\)|\[[yn]\/[yn]\])?|\((?:y\/n|yes\/no)\)|\[[yn]\/[yn]\]|press (?:any key|enter)[^\n]*)\s*$/i;
 const NO_TTY = /not a tty|isn't a tty|raw mode is not supported|ERR_TTY|inappropriate ioctl for device|stdin is not a terminal/i;
-const FINDING = /\b(?:error|errors|fail|failed|failing|failure|warning|not ok)\b|[✖✗×]|[\w@./-]+\.[A-Za-z]{1,5}[:(]\d+/i;
+const FINDING = /\b(?:error|errors|fail|failed|failing|failure|warning|not ok)\b|[✖✗×]|[\w@./-]+\.[A-Za-z]{1,10}[:(]\d+/i;
 
 const isArgv = (value) => Array.isArray(value) && value.length > 0 && value.every((arg) => typeof arg === 'string' && arg && !arg.includes('\0'));
 const clipTail = (text) => (text.length > OUTPUT_TAIL ? `…${text.slice(-OUTPUT_TAIL)}` : text);
 
 // Lines that wrap or total the findings rather than state one: package-manager wrappers, script echoes and tallies.
 const WRAPPER = /^(?:npm (?:ERR!|error|warn)|> |ELIFECYCLE|error Command failed|info Visit|[✖✗×] # problems?\b|(?:#|ℹ) (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\b|(?:Tests?|Test Files|Suites?):? .*\b(?:passed|failed|total)\b|Found # errors?\b|# (?:passing|failing|pending)\b)/i;
-const FILE_HEADER = /^(?:<root>\/)?[^\s:]+\.[A-Za-z]{1,5}$/;
-const POSITION = /[\w@./-]+\.[A-Za-z]{1,5}[:(]\d+/;
+const FILE_HEADER = /^(?:<root>\/)?[^\s:]+\.[A-Za-z]{1,10}$/;
+const POSITION = /[\w@./-]+\.[A-Za-z]{1,10}[:(]\d+/;
 
 // What each line says, without what moves between runs: positions, counts, durations, timestamps, colors
 // and the checkout path. Repeated lines stay repeated, so a third identical error is a new one.

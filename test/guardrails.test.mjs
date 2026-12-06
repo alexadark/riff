@@ -180,6 +180,11 @@ test('a guardrail already red when recorded fails only on a new finding and keep
   // Every finding counts, however many the baseline holds.
   const many = Array.from({ length: 250 }, (_, i) => `src/f${i}.js:1:1 error bad-${i}`).join('\n');
   assert.equal(replay(`${many}\nsrc/z.js:1:1 error brand-new`, baseline(many)).status, 'fail');
+  // A file with a long extension keeps its identity: fixing a finding in one file while adding it in another is new.
+  const svelte = (file) => `\n${root}/src/${file}\n  3:1  error  Unexpected var  no-var\n`;
+  assert.equal(replay(svelte('New.svelte'), baseline(svelte('Old.svelte'))).status, 'fail');
+  // A sentence that ends with a file name is not a file header.
+  assert.deepEqual(findingsOf('Checked every file in src/App.svelte\n  3:1  error  Unexpected var  no-var\n'), ['#:# error Unexpected var no-var']);
 });
 
 test('a phase command equal to a guardrail already red keeps that guardrail\'s known findings', () => {
