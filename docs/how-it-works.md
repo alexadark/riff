@@ -66,7 +66,7 @@ Solid arrows show the working cycle. Dotted arrows show information being displa
 | Git | Keep the reviewed code changes in local history. |
 | Dashboard | Display the plan and progress in one place. |
 
-The original “band of six” slogan is RIFF's signature. RIFF doesn't require a fixed team of six agents on every request.
+“Build like a band of six” is RIFF's signature, not an agent count: RIFF doesn't launch a fixed team on every request.
 
 The primary agent can delegate independent packages within a phase. Concurrent writers use separate worktrees and commit on their own branches; the primary agent merges them. Reviews can run in parallel on the same frozen candidate. A single owner coordinates phase state, architecture and final acceptance.
 

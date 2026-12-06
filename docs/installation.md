@@ -14,7 +14,6 @@ You need:
 - **Git**, which keeps a history of changes to your project.
 - **Node.js 20 or newer**, which runs RIFF's commands. Its installer includes **npm**.
 - **Bun**, which runs the local dashboard. RIFF's installation check also requires it.
-- **Access to the private GitHub repository** `alexadark/riff`.
 - **The Codex CLI signed in to ChatGPT** (`codex login`), recommended even if you build in Claude Code. The catalog's default reviewer runs through it, so another model family reviews the work. Without it, [declare another reviewer](#independent-reviews) for the project.
 
 To see which tools are already installed, run these in Terminal:
@@ -29,7 +28,7 @@ codex --version
 codex login status
 ```
 
-A version number means the tool is available. If Terminal says a command cannot be found, install that tool before continuing. If GitHub refuses the download, check that you're signed in with an account that has access to the repository.
+A version number means the tool is available. If Terminal says a command cannot be found, install that tool before continuing.
 
 ## Download and install RIFF once
 
@@ -249,16 +248,16 @@ Start a fresh session to load updated skill instructions; a running conversation
 
 `riff resync` refreshes a project's links and hooks without changing its version.
 
-### Projects connected before this version
+### Projects connected before 0.5.0
 
-Projects connected before installed versions existed link to the downloaded folder, and older ones still carry the earlier name of RIFF in their framework link, state folder, skill links and hook identifiers. They keep working as they are, and `riff doctor` warns about each of these. Move them with `riff relink`, once no phase is active:
+Projects connected before installed versions existed link to the downloaded folder, and older ones still carry the pre-release name of RIFF in their framework link, state folder, skill links and hook identifiers. They keep working as they are, and `riff doctor` warns about each of these. Move them with `riff relink`, once no phase is active:
 
 ```sh
 riff relink /path/to/project-one /path/to/project-two --dry-run
 riff relink /path/to/project-one /path/to/project-two --apply
 ```
 
-Without a path it works on the current project. `--dry-run` lists every link, hook identifier, skill link, worker agent link, marketplace path and folder name it would change, and changes nothing. `--apply` makes those changes after a backup under `~/.riff/backups/relink/`. It never edits the content of the project's state, running it twice changes nothing the second time, and it's refused while a phase is active. Projects of the original RIFF framework, with `.riff` and `.riff-state/`, are left untouched.
+Without a path it works on the current project. `--dry-run` lists every link, hook identifier, skill link, worker agent link, marketplace path and folder name it would change, and changes nothing. `--apply` makes those changes after a backup under `~/.riff/backups/relink/`. It never edits the content of the project's state, running it twice changes nothing the second time, and it's refused while a phase is active. Projects of RIFF v1, with `.riff` and `.riff-state/`, are left untouched.
 
 Once every project is relinked, print the steps left on your computer:
 
@@ -266,14 +265,13 @@ Once every project is relinked, print the steps left on your computer:
 riff relink --machine --dry-run
 ```
 
-It prints, as commands, how to rename the folder of the original framework, rename your RIFF folder, rename the hosted repository and update the remotes. RIFF runs none of them. Run them yourself when you're ready.
+It prints, as commands, how to rename the folder of RIFF v1, rename your RIFF folder, rename the hosted repository and update the remotes. RIFF runs none of them. Run them yourself when you're ready.
 
 ## Common setup problems
 
 | What you see | What to do |
 | --- | --- |
 | `riff: command not found` | Run `npm link` in the RIFF folder, then reopen Terminal. |
-| GitHub access denied | Check the signed-in account and its access to the private repository. |
 | RIFF can't find a Git project | Enter your application's folder. For a new project, run `git init` there first. |
 | `/riff:wave` is missing in Claude Code | Run `riff doctor`. Register the marketplace if it's missing, then open a new session in the project. |
 | RIFF skills are missing in Codex | Open a fresh Codex session in the initialized project and check the skill picker. |

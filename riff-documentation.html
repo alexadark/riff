@@ -669,7 +669,6 @@ find it later, and read the ingredients while cooking.</pre><span class="copy-st
 <li>Git, which keeps the history of changes to your application.</li>
 <li>Node.js 20 or newer, with npm included. These run and install RIFF.</li>
 <li>Bun, which runs the dashboard and is required by the full setup check.</li>
-<li>A GitHub account with access to the private <code>alexadark/riff</code> repository.</li>
 <li>Recommended, even if you build in Claude Code: the Codex CLI signed in to ChatGPT with <code>codex login</code>. The catalog's default reviewer runs through it. Without it, <a href="#reviews" data-section-link="reviews">declare another reviewer</a> for the project.</li>
 </ul>
 <p>In Terminal, <code>git --version</code>, <code>node --version</code>, <code>npm --version</code>, <code>bun --version</code>, <code>claude --version</code>, <code>codex --version</code> and <code>codex login status</code> tell you whether those tools are available. Install any missing tool before continuing.</p>
@@ -707,7 +706,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <details><summary>Update RIFF or change preferences</summary><div>
 <p>To revisit the setup choices, run <code>riff init --configure</code> in the application. To update RIFF, check that its folder has no uncommitted edits, then run <code>git pull --ff-only</code>, <code>npm install</code> and <code>riff install</code> there. Then, in each application once no phase is active, run <code>riff use VERSION</code> with the version <code>riff install</code> printed, and <code>riff doctor</code>. <code>riff use</code> records the version in the project's configuration and is refused while a phase is active; <code>riff doctor</code> prints the version in use and the newer versions installed.</p>
 <p>Model advice has a separate project preference and defaults to <code>local</code>, which means advice written by the current agent from RIFF's catalogue. It isn't on-device inference. Use <code>riff model-advice configure --mode jev --allow-jev-summary</code> to permit curated decision summaries to reach Jev through OpenRouter, or choose <code>local</code> or <code>off</code> to revoke that persistent permission. Configuration doesn't call a provider or change the active model.</p>
-<p><strong>For this release, relink each connected project once.</strong> Projects connected earlier link to the downloaded folder, and some still carry the earlier name of RIFF in their links, state folder, skill links and hooks. They keep working, and <code>riff doctor</code> warns about each. Once no phase is active, <code>riff relink --dry-run</code> lists every change and <code>riff relink --apply</code> makes them after a backup under <code>~/.riff/backups/relink/</code>. It never edits the state's content, changes nothing when run twice, and leaves projects of the original RIFF framework untouched. Once every project is relinked, <code>riff relink --machine --dry-run</code> prints the folder, repository and remote renames left on your computer; RIFF runs none of them.</p>
+<p><strong>Projects connected before 0.5.0.</strong> They link to the downloaded folder, and some still carry the pre-release name of RIFF in their links, state folder, skill links and hooks. They keep working, and <code>riff doctor</code> warns about each. Once no phase is active, <code>riff relink --dry-run</code> lists every change and <code>riff relink --apply</code> makes them after a backup under <code>~/.riff/backups/relink/</code>. It never edits the state's content, changes nothing when run twice, and leaves RIFF v1 projects untouched. Once every project is relinked, <code>riff relink --machine --dry-run</code> prints the folder, repository and remote renames left on your computer; RIFF runs none of them.</p>
 <p>Start a fresh session to load the updated skills. Another machine needs its own update.</p>
 <p>If doctor reports matching system-managed Codex hooks, reload Codex configuration; individual approval isn't required. Otherwise, review changed Codex project hooks before recording approval. Restart an already-running dashboard process and reload its page to load server changes. The <a href="docs/installation.md#update-riff">update guide</a> explains the steps.</p>
 </div></details>
@@ -777,7 +776,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <tr><td>Security review</td><td>The same reviewer examines sensitive changes such as access rights, user data, payments, or migrations. It focuses on the changed boundary. <a href="#reviews" data-section-link="reviews">How reviews work</a>.</td></tr>
 <tr><td>Diagnosis</td><td>Investigates a concrete failure before choosing a focused correction.</td></tr>
 </tbody></table></div>
-<p>RIFF's automatic checks and dashboard are software tools, not extra AI teammates. The original “band of six” slogan is retained as RIFF's signature; it doesn't prescribe an agent count.</p>
+<p>RIFF's automatic checks and dashboard are software tools, not extra AI teammates. “Build like a band of six” is RIFF's signature, not an agent count.</p>
 <h3 class="subhead">When work can happen in parallel</h3>
 <p>Separate research or review tasks may run alongside implementation when useful. Editing assignments need explicit, separate ownership so two agents do not overwrite the same work. The coordinating task still owns integration and the final judgment. Parallel work is optional, not a quota.</p>
 <p>A worker gets its brief from <code>riff brief make PHASE</code> and hands back one JSON report, which <code>riff brief check FILE</code> validates. Writers work in linked Git worktrees. Once a worktree's work is merged and nothing in it is uncommitted, RIFF removes it and its branch when a phase completes; unmerged or uncommitted work stays. <code>riff worktree sweep --dry-run</code> shows what would be removed. <a href="riff/references/worktrees.md">Worktree sweep</a>.</p>
@@ -951,10 +950,11 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <h3 class="subhead">Resume the same delivery</h3>
 <p>Wave checkpoints preserve the phase context, next action, and references. On resume, RIFF reconciles the actual branch, remote head, and PR identity before continuing. It reuses the same open PR for the same change and never automatically reopens a closed PR. A completed local phase does not imply its PR was merged.</p>
 <h3 class="subhead">What is saved where</h3>
-<p><code>PROJECT.md</code> and <code>ROADMAP.yaml</code> live with the application. Progress, review records, events, and dashboard explanations live in <code>.riff-data/</code>. That local folder is excluded from Git. Projects connected under the earlier name keep their old state folder until <code>riff relink</code> renames it.</p>
+<p><code>PROJECT.md</code> and <code>ROADMAP.yaml</code> live with the application. Progress, review records, events, and dashboard explanations live in <code>.riff-data/</code>. That local folder is excluded from Git. Projects connected under the pre-release name keep their old state folder until <code>riff relink</code> renames it.</p>
 <p>Returning to the same working folder preserves that local context. A clone on another computer does not automatically contain those progress records. Do not treat the dashboard as a backup, or edit the saved state to mark work complete.</p>
-<h3 class="subhead">Using the original RIFF framework in the same application</h3>
-<p>The original RIFF framework and this one can share the project brief and roadmap. Their tools and progress folders remain separate: the original owns <code>.riff</code> and <code>.riff-state/</code>; this one owns <code>.riff-cli</code> and <code>.riff-data/</code>. Initialization never creates or replaces the original framework's paths. Only one should execute a given phase at a time.</p>
+<h3 class="subhead">Coming from RIFF v1</h3>
+<p>This repository used to hold RIFF v1, a Claude Code framework built around <code>profile.yaml</code>, its own agents and <code>/riff:next</code>. Its code is kept on the <a href="https://github.com/alexadark/riff/tree/v1"><code>v1</code> branch</a> and the <code>v1-final</code> tag. This version runs in Claude Code and Codex, works through skills, has every phase reviewed by another model family, and drives unattended runs with <code>riff next</code>.</p>
+<p>A v1 project keeps its <code>.riff</code> link and <code>.riff-state/</code> folder, and this version never touches them; it owns <code>.riff-cli</code> and <code>.riff-data/</code>. Both can share the project brief and roadmap, but only one should work on a given phase at a time. To move a project over, run <code>riff init</code> in it, then <code>/riff:onboard</code>.</p>
 </section>
 
 <section id="reference" class="panel" role="tabpanel" aria-labelledby="tab-reference" tabindex="0">
@@ -977,7 +977,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <li><a href="docs/usage.md">Everyday use</a><span>Examples for new ideas, existing applications, small changes, and fixes.</span></li>
 <li><a href="docs/model-advice.md">Model advice</a><span>Optional advice modes, privacy controls, natural-language use, and advanced CLI input.</span></li>
 <li><a href="docs/how-it-works.md">How it works</a><span>The project flow, who does what, and what completion means.</span></li>
-<li><a href="docs/technical-reference.md">Technical reference</a><span>File locations, host differences, terminal commands, reviews, runs, and coexistence with the original RIFF framework.</span></li>
+<li><a href="docs/technical-reference.md">Technical reference</a><span>File locations, host differences, terminal commands, reviews, runs, and coexistence with RIFF v1.</span></li>
 <li><a href="riff/references/operating-contract.md">Operating contract</a><span>Phase selection, autonomy, retries, reviews, and completion rules.</span></li>
 <li><a href="riff/references/project-framing.md">Project framing</a><span>When a larger project needs more detail about users, data, rights, and integrations.</span></li>
 <li><a href="riff/references/model-routing.md">Model routing</a><span>Roles for different kinds of work, when to delegate, and worker briefs.</span></li>
@@ -998,7 +998,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <tr><td><code>.riff-data/events.ndjson</code></td><td>A short history of events.</td></tr>
 <tr><td><code>.riff-data/dashboard/phases/</code></td><td>Explanations of planned and verified phase results.</td></tr>
 </tbody></table></div>
-<p>Initialization also chains existing Git pre-commit and commit-message hooks. It preserves the original RIFF framework's files and doesn't rewrite an existing roadmap just to change its format.</p>
+<p>Initialization also chains existing Git pre-commit and commit-message hooks. It preserves RIFF v1's files and doesn't rewrite an existing roadmap just to change its format.</p>
 </div></details>
 </section>
 </main>

@@ -72,8 +72,8 @@ Run these from an initialized application, unless noted otherwise.
 | `riff delivery [--merge standing\|ask\|none] [--deploy standing\|ask\|none]` | Print or set the project's merge and deployment policy (defaults: `merge=standing`, `deploy=ask`). Push follows `git config finish.push` and `finish.pushTo`, like `worktree-finish`. See the [Git delivery contract](../riff/references/git-delivery.md#merge-and-deployment-policy). |
 | `riff install` | Copy this RIFF into `<riff home>/versions/<version>/`. Idempotent; refuses to overwrite an installed version whose content differs. Works from any folder. |
 | `riff use VERSION` | Switch the project to an installed version, record it as `riff.version` in `.riff-data/config.json` and resync. Refused while a phase is active. |
-| `riff relink [PROJECT...] --dry-run\|--apply` | Move projects connected earlier to an installed version and the name riff: framework and state links, the state folder name, skill links, hook identifiers, the Claude marketplace path and the Git hook wrappers. `--apply` keeps a backup under `<riff home>/backups/relink/`, never edits state content, is idempotent and is refused while a phase is active. Projects of the original framework are left untouched. |
-| `riff relink --machine --dry-run` | Print the renames left on this machine as commands: the original framework's folder, this checkout, the hosted repository and its remotes. Runs none of them. |
+| `riff relink [PROJECT...] --dry-run\|--apply` | Move projects connected earlier to an installed version and the name riff: framework and state links, the state folder name, skill links, hook identifiers, the Claude marketplace path and the Git hook wrappers. `--apply` keeps a backup under `<riff home>/backups/relink/`, never edits state content, is idempotent and is refused while a phase is active. RIFF v1 projects are left untouched. |
+| `riff relink --machine --dry-run` | Print the renames left on this machine as commands: RIFF v1's folder, this checkout, the hosted repository and its remotes. Runs none of them. |
 | `riff resync` | Refresh managed links, hooks and Claude Code settings without changing the project's version; move an older state folder to `.riff-data/` when no phase is active. |
 | `riff doctor` | Check installation, configuration, hooks for both hosts, reviewer CLIs, dependencies, and state. Prints the RIFF version in use and the newer versions installed, and warns when `.riff-cli` points at a working checkout. |
 | `riff doctor --record-hooks-approved` | Record actual prior approval of the current Codex hooks, then check setup. |
@@ -158,11 +158,11 @@ A run groups the work of one build. The first `riff wave activate` opens it and 
 - **Worktree sweep.** `riff wave complete` runs the sweep after saving a completion; `riff worktree sweep` runs it by hand. It removes a linked worktree with nothing uncommitted whose branch is merged into the main checkout's branch, then deletes that branch; nothing is forced. See [worktree sweep](../riff/references/worktrees.md).
 - **Worker briefs.** `riff brief make PHASE` writes the brief of a phase from the template and the state. The worker hands back one JSON object; `riff brief check FILE` validates it and records its missing facts, which the final report lists.
 
-## Coexisting with the original RIFF framework
+## Coexisting with RIFF v1
 
-Both frameworks may share `PROJECT.md` and `ROADMAP.yaml` in an application. The original framework owns `.riff` and `.riff-state/`; this one owns `.riff-cli` and `.riff-data/`, plus the links and state folder of its earlier name in projects not yet relinked. Its hook identifiers start with `riff-managed-hook:` and its Git hook wrappers carry `# RIFF managed Git hook`, so neither is confused with the original framework's. Only one should execute a given phase at a time.
+RIFF v1, kept on the `v1` branch of this repository, and this version may share `PROJECT.md` and `ROADMAP.yaml` in an application. RIFF v1 owns `.riff` and `.riff-state/`; this one owns `.riff-cli` and `.riff-data/`, plus the links and state folder of its earlier name in projects not yet relinked. Its hook identifiers start with `riff-managed-hook:` and its Git hook wrappers carry `# RIFF managed Git hook`, so neither is confused with RIFF v1's. Only one should execute a given phase at a time.
 
-Initialization never creates or replaces the original framework's paths. Old paths of this framework are migrated only when the framework link and configuration prove ownership by this checkout. Existing hooks are chained. Don't manually rename or overwrite them.
+Initialization never creates or replaces RIFF v1's paths. Old paths of this framework are migrated only when the framework link and configuration prove ownership by this checkout. Existing hooks are chained. Don't manually rename or overwrite them.
 
 ## Dashboard
 
