@@ -72,6 +72,7 @@ The source plan has nine worksites; the review of 2026-12-05 reordered them and 
 | Worksite 9, dashboard | P-024 |
 | Worksite 1 as redefined by decisions 2 and 3: numbered neutral install, rename | P-025 |
 | Target of the plan, proven as a whole; "each phase must pass on a second host" | P-026 |
+| Corrections from the delivery review of the whole version (2026-12-06): work of a phase set aside; four seams of the pilot and the run state | P-027, P-028 |
 
 P-001 to P-003 are completed and untouched. No existing phase was revised, replaced or removed.
 

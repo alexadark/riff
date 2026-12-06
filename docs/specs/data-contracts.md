@@ -163,8 +163,9 @@ Actions, in the order the table tests them. The first row whose condition holds 
 | T-17 | Committed, it is the last open phase, and its improvement pass isn't recorded | `improve` |
 | T-18 | Committed, not completed | `complete` |
 | T-19 | A batch worktree is completed and not integrated | `integrate` |
-| T-20 | Nothing ready, nothing active, run open, delivery review missing | `delivery-review` |
-| T-21 | Nothing ready, nothing active, run open | `final-report` |
+| T-20 | Nothing ready, nothing active, run open, every phase finished or set aside, delivery review missing | `delivery-review` |
+| T-21 | Nothing ready, nothing active, run open, every phase finished or set aside | `final-report` |
+| T-24 | Nothing ready, nothing active, run open, and every phase that is neither finished nor set aside is held back by an open or failed deferred entry, directly or through a dependency (P-028) | `stop` that names each entry, what it needs, the phases it holds back, the phases set aside and the resolve command |
 | T-22 | No run open and nothing ready | `stop` |
 | T-23 | Anything else | `stop` with the facts read |
 

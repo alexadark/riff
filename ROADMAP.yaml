@@ -585,3 +585,24 @@ phases:
       - "One table test covers a phase stopped alone and in a batch, with and without `owns`, with staged, unstaged and untracked work, and drives each case with `riff next` to the final report that `riff finish --check` writes."
     verify:
       - "node --test test/set-aside-work.test.mjs"
+  - id: P-028
+    title: A run goes on through four seams the delivery review found
+    outcome: A run that meets a phase held back by a deferred check, a background review result that a later candidate replaced, two background review failures in a row or a busy state lock goes on, or stops under a rule that says what to do, and loses no reviewer count.
+    demo: In four fixture runs driven by `riff next` only, the pilot names the deferred entry that holds the last phase back and the command that resolves it, passes over a background result made for an earlier candidate, has two generated correction phases committed before the next activation, and skips a reviewer whose only allowed call was counted while the lock was busy.
+    priority: P1
+    depends_on: [P-022, P-027]
+    sensitive: false
+    stories: [S-001, S-006]
+    owns: ["riff/lib/pilot", "riff/lib/review/background.mjs", "riff/lib/review/chain.mjs", "riff/lib/run.mjs", "riff/lib/wave/park.mjs", "riff/lib/core/paths.mjs", "riff/references/pilot.md", "riff/references/background-reviews.md", "riff/references/deferred.md", "riff/references/evidence.md", "test/run-seams.test.mjs"]
+    risks:
+      - A background result that is still the one the phase waits for is passed over.
+      - A roadmap edit the owner made is staged or committed with the generated correction phases.
+    done_when:
+      - "In an open run with nothing ready and nothing active, when every phase that is neither finished nor set aside is held back by an open or failed entry of the deferred queue (named in its `blocks`, or depending on a phase that is), `riff next` returns `stop` under a row of its own, T-24, and never under the row for a state no rule covers. Phases set aside for the run don't prevent this, as they don't prevent the end of a run. The reason names each such entry with what it needs, the phases it holds back, the phases set aside if any, and the command `riff deferred resolve ID --evidence FILE --status pass|fail`. Once those entries have passed, the next call activates a held phase. `riff finish --check` keeps refusing while an entry is open or failed."
+      - "A finished background review whose result no longer matches what its phase waits for (the phase has no pending review of that type, or its pending tree isn't the reviewed one) is never offered for recording and never holds the run back: `riff next` passes over it on every call and writes nothing. Such a result is never proof for any tree. A result that matches the pending tree and type of its phase is offered as before."
+      - "When two or more background reviews fail between phases, every correction phase RIFF appends is in the roadmap, and the roadmap is staged as a whole as long as its only differences from HEAD are correction phases RIFF generated. `riff next` then has that roadmap committed, through the existing action for generated corrections, before it activates any phase. An edit to the roadmap that RIFF didn't generate is never staged by this: with such an edit present the behavior is today's."
+      - "A count against a reviewer's budget and a reviewer's timeout exclusion are kept when the state lock is busy: each such update is written without the lock as a file of its own under the state folder, so two that arrive together both stay. The next update of the run made under the lock, and the close of the run before it closes, merge the pending files into the run and remove them. Reviewer selection reads the pending files too, so a profile limited to one call in the run isn't called a second time and a profile that timed out isn't tried again in the same run, also before the merge."
+      - "The outcome of a correction phase generated after a failed background review names the tree that review read, also when it was the last pending review of its phase. A contract decision names a file only as a whole path: `a.txt` isn't found inside `data.txt` or `docs/a.txt`. The stop commands and the pilot decide this through one shared function."
+      - "One test file drives the four situations of criteria 1 to 4 with `riff next` in temporary projects, each ending as its criterion says, with one more case for criterion 1 where a phase set aside stands beside the held one. The same file checks criterion 5: `a.txt` isn't matched in a note that names `data.txt` or `docs/a.txt`, and the outcome of a correction phase names the reviewed tree when the review was the last one pending."
+    verify:
+      - "node --test test/run-seams.test.mjs"

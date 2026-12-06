@@ -71,6 +71,7 @@ Measured problems that version 2 answers are in [the change analysis](docs/specs
 | Install and name | P-025 | Numbered copy in a neutral folder, the name riff everywhere |
 | Proof | P-026 | A twelve-phase run with zero questions, on two hosts |
 | Correction | P-027 | A phase set aside leaves a clean checkout, with its work kept under a Git ref |
+| Correction | P-028 | A run goes on through a deferred block, a replaced background result, two background failures and a busy state lock |
 
 ## Exclusions
 

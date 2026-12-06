@@ -18,6 +18,7 @@
 | R-012 | Shortened skills lose a rule that no code enforces. | P-023 | Each removed rule is named with the test or command that enforces it. |
 | R-013 | A delta review misses a defect visible only in the whole. | P-009 | Size limit, full review above it; the delivery review still reads the whole version. |
 | R-014 | Seven planted cases are read as a rate. | P-011 | The report says so in its own text. |
+| R-015 | A defect of the whole version shows only in its delivery review, after every phase passed its own. | P-027, P-028 | Correction phases, each with one test file that drives its cases through `riff next`: `test/set-aside-work.test.mjs`, `test/run-seams.test.mjs`. |
 
 No probe was run during planning: every risk above is bounded by a test inside its phase.
 
