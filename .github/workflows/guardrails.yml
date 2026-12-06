@@ -24,3 +24,5 @@ jobs:
       - run: git config --global init.defaultBranch main
       # Runs every command recorded in guardrails.json, the same ones wave validate runs.
       - run: node riff/bin/riff.mjs guardrails run
+      # The whole-version scenarios (a twelve-phase run driven by riff next, with stand-in hosts) are outside npm test.
+      - run: node --test test/e2e/*.test.mjs
