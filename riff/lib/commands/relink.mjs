@@ -8,7 +8,11 @@ export const usage = [
   "riff relink --machine --dry-run   (print the renames left to do on this machine; runs nothing)",
 ];
 
+const OPTIONS = ['--dry-run', '--apply', '--machine'];
+
+// Any other option, --help included, prints the usage and changes nothing.
 async function cmdRelink(tokens) {
+  if (tokens.some((token) => token.startsWith('-') && !OPTIONS.includes(token))) fail(`usage: ${usage.join('\n       ')}`);
   const options = parseOptions(tokens);
   if (options.machine) {
     if (options.dry_run !== true || options.apply) fail('riff relink --machine only prints the steps: run it with --dry-run and carry them out by hand');

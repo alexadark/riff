@@ -12,10 +12,12 @@ export const usage = [
   "riff use VERSION   (switch this project to an installed RIFF version and record it; refused while a phase is active)",
 ];
 
+// One VERSION and, besides it, only --project-root: any other token, --help included, prints the usage and changes nothing.
 function cmdUse(tokens) {
   const options = parseOptions(tokens);
   const version = options._[0];
-  if (!version) fail('usage: riff use VERSION');
+  const unknown = tokens.some((token) => token.startsWith('-') && token !== '--project-root');
+  if (!version || options._.length > 1 || unknown) fail('usage: riff use VERSION');
   const root = gitRoot(options.project_root ?? process.cwd());
   const files = pathsFor(root);
   if (frameworkDirFor(root) !== FRAMEWORK_DIR) fail('this project still uses the old RIFF names; run riff relink first');

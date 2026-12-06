@@ -246,6 +246,28 @@ test('a missing framework link is recreated at the recorded version, and at anot
   assert.equal(readlinkSync(link(unrecorded)), path.join(riffHome, 'versions', '9.0.0'));
 });
 
+test('install, use and relink print their usage for an option or argument they do not take, and change nothing', () => {
+  const source = checkout();
+  const { env, riffHome } = machine();
+  const refused = (cwd, args, usage) => {
+    const result = riff(env, source, cwd, ...args);
+    assert.equal(result.status, 1, `riff ${args.join(' ')}: ${result.stdout}`);
+    assert.match(result.stderr, usage, `riff ${args.join(' ')}`);
+  };
+  for (const args of [['install', '--help'], ['install', '-h'], ['install', VERSION]]) refused(source, args, /usage: riff install\b/);
+  assert.equal(existsSync(riffHome), false, 'a refused install writes nothing');
+
+  const root = project();
+  ok(riff(env, source, root, 'init', '--project-root', root, '--non-interactive'));
+  const link = path.join(root, '.riff-cli');
+  const before = readlinkSync(link);
+  refused(root, ['use', VERSION, '--help'], /usage: riff use VERSION/);
+  assert.equal(readlinkSync(link), before);
+  rmSync(link);
+  refused(root, ['relink', root, '--apply', '--help'], /usage: riff relink/);
+  assert.equal(existsSync(link), false, 'a refused relink changes nothing');
+});
+
 test('relink run from another version plans for the version the project already links to', () => {
   const { env, riffHome } = machine();
   const root = project();
