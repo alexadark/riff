@@ -308,8 +308,9 @@ export const ROWS = [
       // Phases of a batch that need the same reviews are reviewed in one call.
       const { types } = needing[0];
       const ids = needing.filter((entry) => entry.types.join() === types.join()).map((entry) => entry.phase.id);
-      // review_mode background: an eligible review starts detached once; its job then counts as pending.
-      if (ids.every((id) => facts.phases[id].background === true)) {
+      // review_mode background: an eligible review starts detached once; its job then counts as pending. A
+      // security review is always waited for, also when only a sensitive path asked for it.
+      if (!types.includes('security') && ids.every((id) => facts.phases[id].background === true)) {
         return { action: 'review-detached', phase: ids[0], command: ['review', 'run', '--type', types.join(','), '--phase', ids.join(','), '--detach'],
           reason: `The candidate of ${ids.join(', ')} is validated and its ${types.join(' and ')} review runs in the background (review_mode background): start it without waiting. Then commit and complete the phase; RIFF records the verdict when the review ends.` };
       }
