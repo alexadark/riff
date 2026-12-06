@@ -18,7 +18,7 @@ function write(root, relative, value) {
   writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
 }
 const read = (root, relative) => JSON.parse(readFileSync(path.join(root, relative), 'utf8'));
-const state = (root) => read(root, '.riff-codex-state/state.json');
+const state = (root) => read(root, '.riff-data/state.json');
 function cli(root, ...args) {
   const result = spawnSync(process.execPath, [cliPath, ...args], {
     cwd: root, encoding: 'utf8',
@@ -48,9 +48,9 @@ test.after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: 
 
 test('init and resync expose evolve without onboarding or activating an application', () => {
   const root = fixture();
-  const link = path.join(root, '.agents/skills/riff-codex-evolve');
-  const source = path.join(repository, 'riff/skills/evolve');
-  assert.equal(realpathSync(link), source);
+  const link = path.join(root, '.agents/skills/riff-evolve');
+  const source = path.join(realpathSync(path.join(root, '.riff-cli')), 'skills/evolve');
+  assert.equal(realpathSync(link), source, 'the skill is a link to the installed copy');
   const skill = readFileSync(path.join(link, 'SKILL.md'), 'utf8');
   const metadata = YAML.parse(skill.split('---')[1]);
   assert.deepEqual(Object.keys(metadata).sort(), ['description', 'name']);
@@ -64,11 +64,11 @@ test('init and resync expose evolve without onboarding or activating an applicat
   assert.equal(existsSync(path.join(root, 'PROJECT.md')), false);
   assert.equal(existsSync(path.join(root, 'ROADMAP.yaml')), false);
   assert.equal(state(root).activeWave, null);
-  const before = readFileSync(path.join(root, '.riff-codex-state/state.json'), 'utf8');
+  const before = readFileSync(path.join(root, '.riff-data/state.json'), 'utf8');
   unlinkSync(link);
   ok(root, 'resync');
   assert.equal(realpathSync(link), source);
-  assert.equal(readFileSync(path.join(root, '.riff-codex-state/state.json'), 'utf8'), before);
+  assert.equal(readFileSync(path.join(root, '.riff-data/state.json'), 'utf8'), before);
 });
 
 test('a scoped evolution reuses discovery readiness while legacy planning stays unenrolled and inactive', () => {

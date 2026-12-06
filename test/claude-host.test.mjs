@@ -10,8 +10,8 @@ const catalog = JSON.parse(readFileSync(path.join(RIFF, 'references', 'model-pro
 
 test('Claude Code subagents match every Anthropic catalog profile', () => {
   const expected = claudeAgents(catalog);
-  assert.deepEqual(readdirSync(AGENTS_DIR).filter((file) => file.endsWith('.md')).sort(), expected.map((agent) => agent.file).sort(), 'run node riff/lib/claude-agents.mjs');
-  for (const agent of expected) assert.equal(readFileSync(path.join(AGENTS_DIR, agent.file), 'utf8'), agent.content, `${agent.file} is stale: run node riff/lib/claude-agents.mjs`);
+  assert.deepEqual(readdirSync(AGENTS_DIR).filter((file) => file.endsWith('.md')).sort(), expected.map((agent) => agent.file).sort(), 'run node riff/lib/hosts/agents/claude.mjs');
+  for (const agent of expected) assert.equal(readFileSync(path.join(AGENTS_DIR, agent.file), 'utf8'), agent.content, `${agent.file} is stale: run node riff/lib/hosts/agents/claude.mjs`);
   assert.match(expected.find((agent) => agent.file === 'opus-5-5-medium.md').content, /\nmodel: claude-opus-5-5\neffort: medium\n/);
   assert.match(expected.find((agent) => agent.file === 'haiku-5-5-medium.md').content, /\neffort: medium\ntools: Read, Grep, Glob\n/);
 });

@@ -121,8 +121,8 @@ function roadmapProject(name, { withState = true } = {}) {
   for (const folder of spec.folders) mkdirSync(path.join(root, folder), { recursive: true });
   if (withState && spec.state) {
     const phases = spec.roadmap.phases.filter((phase) => spec.state[phase.id]).map((phase) => ({ ...phase, status: spec.state[phase.id] }));
-    mkdirSync(path.join(root, '.riff-codex-state'), { recursive: true });
-    writeFileSync(path.join(root, '.riff-codex-state', 'state.json'), `${JSON.stringify({ version: 1, phases }, null, 2)}\n`);
+    mkdirSync(path.join(root, '.riff-data'), { recursive: true });
+    writeFileSync(path.join(root, '.riff-data', 'state.json'), `${JSON.stringify({ version: 1, phases }, null, 2)}\n`);
   }
   return root;
 }

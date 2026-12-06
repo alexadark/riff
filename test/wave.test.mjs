@@ -38,7 +38,7 @@ test('synchronizes Codex and Claude roadmap formats without rewriting either fil
     writeFileSync(path.join(root, 'ROADMAP.yaml'), entry.roadmap);
     runCli(root, 'wave', 'sync');
     assert.equal(readFileSync(path.join(root, 'ROADMAP.yaml'), 'utf8'), entry.roadmap);
-    const state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
+    const state = JSON.parse(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'));
     assert.equal(state.roadmap.format, entry.format);
     assert.deepEqual(state.phases.map(({ id, status, depends_on }) => ({ id, status, depends_on })), entry.expected);
   }
@@ -62,7 +62,7 @@ test('batch workers commit in their own worktrees while phases are active, and d
   assert.doesNotMatch(runCli(root, 'doctor'), /worktree state/);
 
   const copied = linkedWorktree(root, 'copied');
-  const stateDir = readdirSync(root).find((name) => ['.riff-data', '.riff-codex-state'].includes(name) && !lstatSync(path.join(root, name)).isSymbolicLink());
+  const stateDir = readdirSync(root).find((name) => ['.riff-data', '.riff-data'].includes(name) && !lstatSync(path.join(root, name)).isSymbolicLink());
   mkdirSync(path.join(copied, '.riff-data'));
   writeFileSync(path.join(copied, '.riff-data', 'state.json'), readFileSync(path.join(root, stateDir, 'state.json')));
   assert.match(runCli(root, 'doctor'), /linked worktree .*copied holds RIFF state with active phase phase-a, phase-b/);
@@ -87,7 +87,7 @@ test('loop mode follows dependencies by priority and permits only hard blocker k
     reason: null,
     blockerKind: null,
   });
-  writeJson(path.join(root, '.riff-codex-state', 'state.json'), baseState([
+  writeJson(path.join(root, '.riff-data', 'state.json'), baseState([
     phase('low-ready', 'P2'),
     phase('blocked-p0', 'P0', 'ready', ['dependency']),
     phase('high-ready', 'P1', 'ready', ['completed-dependency']),
@@ -108,7 +108,7 @@ test('loop mode follows dependencies by priority and permits only hard blocker k
 
   // A stop with a kind sets the phase aside for the run; nothing depends on this one.
   assert.equal(runCli(root, 'wave', 'await', 'high-ready', '--kind', 'credentials-or-access', '--reason', 'Production token is missing'), 'high-ready is awaiting_human and set aside for this run. riff next goes on with the other ready phases.\n');
-  let state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
+  let state = JSON.parse(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'));
   assert.deepEqual(state.humanAction, {
     phase: 'high-ready',
     status: 'awaiting_human',
@@ -117,12 +117,12 @@ test('loop mode follows dependencies by priority and permits only hard blocker k
   });
 
   runCli(root, 'wave', 'resume', 'high-ready', '--reason', 'Production token is available');
-  state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
+  state = JSON.parse(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'));
   assert.equal(state.phases.find((item) => item.id === 'high-ready').status, 'active');
   assert.equal(state.phases.find((item) => item.id === 'high-ready').blockerKind, null);
   assert.equal(state.humanAction, null);
 
-  writeJson(path.join(root, '.riff-codex-state', 'state.json'), baseState([
+  writeJson(path.join(root, '.riff-data', 'state.json'), baseState([
     phase('cycle-a', 'P1', 'ready', ['cycle-b']),
     phase('cycle-b', 'P1', 'ready', ['cycle-a']),
   ]));
@@ -132,7 +132,7 @@ test('loop mode follows dependencies by priority and permits only hard blocker k
 test('guided mode preserves product decision handoffs without blocker kinds', () => {
   const root = fixture();
   runCli(root, 'init', '--project-root', root, '--non-interactive', '--autonomy', 'guided');
-  const config = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'config.json'), 'utf8'));
+  const config = JSON.parse(readFileSync(path.join(root, '.riff-data', 'config.json'), 'utf8'));
   assert.equal(config.preferences.autonomy, 'guided');
   const active = {
     id: 'guided-phase',
@@ -149,13 +149,13 @@ test('guided mode preserves product decision handoffs without blocker kinds', ()
     attempts: 0,
     reason: null,
   };
-  writeJson(path.join(root, '.riff-codex-state', 'state.json'), {
+  writeJson(path.join(root, '.riff-data', 'state.json'), {
     ...baseState([active]),
     activeWave: { phase: active.id, startedAt: '2026-01-01T00:00:00.000Z', checkpointAt: '2026-01-01T00:00:00.000Z' },
   });
 
   assert.equal(runCli(root, 'wave', 'await', active.id, '--reason', 'Choose the product direction'), 'guided-phase is awaiting_human.\n');
-  const state = JSON.parse(readFileSync(path.join(root, '.riff-codex-state', 'state.json'), 'utf8'));
+  const state = JSON.parse(readFileSync(path.join(root, '.riff-data', 'state.json'), 'utf8'));
   assert.equal(state.phases[0].status, 'awaiting_human');
   assert.equal(state.humanAction.kind, null);
   assert.equal(state.humanAction.reason, 'Choose the product direction');
@@ -200,11 +200,11 @@ test('state synchronization, locking and displayed priorities preserve lifecycle
   roadmapFixture(root, phases);
   assert.equal(JSON.parse(runCli(root, 'wave', 'select')).id, 'urgent');
   assert.match(runCli(root, 'status'), /Next: urgent/);
-  const lock = path.join(root, '.riff-codex-state/write.lock');
+  const lock = path.join(root, '.riff-data/write.lock');
   writeJson(lock, { pid: process.pid });
   assert.match(runCliFailure(root, 'wave', 'sync'), /busy/);
   rmSync(lock);
-  for (const file of [path.join(root, '.git/riff-codex-install.lock'), path.join(root, '.home/.config/riff-dashboard/registry.json.lock')]) {
+  for (const file of [path.join(root, '.git/riff-install.lock'), path.join(root, '.home/.config/riff-dashboard/registry.json.lock')]) {
     writeJson(file, { pid: process.pid });
     assert.match(runCliFailure(root, 'resync'), /busy/);
     rmSync(file);
@@ -228,7 +228,7 @@ test('resume reconciles an interrupted verified commit once and preserves dirty 
   improvementPass(root, 'recover');
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Interrupted delivery'], { cwd: root });
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
-  const readState = () => JSON.parse(readFileSync(path.join(root, '.riff-codex-state/state.json')));
+  const readState = () => JSON.parse(readFileSync(path.join(root, '.riff-data/state.json')));
   writeFileSync(path.join(root, 'README.md'), 'unfinished work\n');
   assert.match(runCli(root, 'wave', 'resume'), /preserved working tree/);
   assert.equal(readState().phases[0].status, 'active');
@@ -253,14 +253,14 @@ test('legacy smoke requirement uses existing journey evidence instead of accepti
   const args = ['wave', 'validate', 'smoke', '--run', '--command', '["node","-e","process.exit(0)"]', '--paths', '["ROADMAP.yaml"]'];
   assert.match(runCliFailure(root, ...args), /Validation fail/);
   const candidate = execFileSync('git', ['write-tree'], { cwd: root, encoding: 'utf8' }).trim();
-  const evidence = path.join(root, '.riff-codex-state/smoke.json');
+  const evidence = path.join(root, '.riff-data/smoke.json');
   writeJson(evidence, { version: 1, candidate, steps: [{ name: 'Essential journey', kind: 'browser', status: 'pass', observed: 'Confirmation visible after submitting', url: 'http://localhost:3000' }] });
   assert.match(runCli(root, ...args, '--verification', evidence), /Validation pass/);
 });
 
 test('observation decisions persist, reject stale reviews and reopen on a new occurrence without changing gates', () => {
   const root = lifecycleFixture();
-  const stateFile = path.join(root, '.riff-codex-state/state.json');
+  const stateFile = path.join(root, '.riff-data/state.json');
   const state = JSON.parse(readFileSync(stateFile));
   state.securityFindings = [{ kind: 'orphan_file', severity: 'LOW', summary: 'Diagnostic', reviewedAt: '2026-09-14' }];
   state.humanAction = { reason: 'Unrelated blocker' };
@@ -330,7 +330,7 @@ test('phases with disjoint owns are built and completed together on one candidat
   runCli(root, 'wave', 'activate', 'b');
   assert.match(runCliFailure(root, 'wave', 'activate', 'c'), /resume or park it first/);
   assert.match(runCliFailure(root, 'wave', 'activate', 'd'), /resume or park it first/);
-  const stateFile = path.join(root, '.riff-codex-state', 'state.json');
+  const stateFile = path.join(root, '.riff-data', 'state.json');
   assert.deepEqual(JSON.parse(readFileSync(stateFile, 'utf8')).activeWave.batch, ['a', 'b']);
   // A hook finding goes to the batch phase that owns the file, not to the lead phase.
   mkdirSync(path.join(root, 'src/b'), { recursive: true });
@@ -355,12 +355,12 @@ test('phases with disjoint owns are built and completed together on one candidat
 test('improvement pass caps proposals, skips duplicates, feeds the idea box and never blocks on decisions', () => {
   const root = lifecycleFixture();
   roadmapFixture(root, [fixturePhase('a', 'P1'), fixturePhase('b', 'P2')]);
-  assert.match(runCliFailure(root, 'improve', 'record', '--phase', 'a', '--file', '.riff-codex-state/none.json'), /must be active/);
+  assert.match(runCliFailure(root, 'improve', 'record', '--phase', 'a', '--file', '.riff-data/none.json'), /must be active/);
   runCli(root, 'wave', 'activate', 'a');
   const proposal = (target, title, extra = {}) => ({ target, title, what_happened: 'Observed during the fixture', proposal: 'Do the simpler thing', impact: 'medium', ...extra });
   const rejectedPass = (proposals) => {
-    writeJson(path.join(root, '.riff-codex-state/rejected.json'), proposals);
-    return runCliFailure(root, 'improve', 'record', '--phase', 'a', '--file', '.riff-codex-state/rejected.json');
+    writeJson(path.join(root, '.riff-data/rejected.json'), proposals);
+    return runCliFailure(root, 'improve', 'record', '--phase', 'a', '--file', '.riff-data/rejected.json');
   };
   assert.match(rejectedPass([1, 2, 3, 4].map((n) => proposal('project', `Idea ${n}`))), /at most 3/);
   assert.match(rejectedPass([{ target: 'riff', title: 'No detail' }]), /what_happened is required/);

@@ -669,19 +669,20 @@ find it later, and read the ingredients while cooking.</pre><span class="copy-st
 <li>Git, which keeps the history of changes to your application.</li>
 <li>Node.js 20 or newer, with npm included. These run and install RIFF.</li>
 <li>Bun, which runs the dashboard and is required by the full setup check.</li>
-<li>A GitHub account with access to the private <code>alexadark/riff-codex</code> repository.</li>
+<li>A GitHub account with access to the private <code>alexadark/riff</code> repository.</li>
 <li>Recommended, even if you build in Claude Code: the Codex CLI signed in to ChatGPT with <code>codex login</code>. The catalog's default reviewer runs through it. Without it, <a href="#reviews" data-section-link="reviews">declare another reviewer</a> for the project.</li>
 </ul>
 <p>In Terminal, <code>git --version</code>, <code>node --version</code>, <code>npm --version</code>, <code>bun --version</code>, <code>claude --version</code>, <code>codex --version</code> and <code>codex login status</code> tell you whether those tools are available. Install any missing tool before continuing.</p>
-<h3 class="subhead">2. Download RIFF</h3>
-<div class="command"><div class="command-bar"><span>In Terminal, once</span><button class="copy-button" type="button" data-copy="install-code">Copy</button></div><pre id="install-code">git clone https://github.com/alexadark/riff-codex.git ~/riff-codex
-cd ~/riff-codex
+<h3 class="subhead">2. Download and install RIFF</h3>
+<div class="command"><div class="command-bar"><span>In Terminal, once</span><button class="copy-button" type="button" data-copy="install-code">Copy</button></div><pre id="install-code">git clone https://github.com/alexadark/riff.git ~/riff
+cd ~/riff
 npm install
-npm link</pre><span class="copy-status" role="status"></span></div>
-<p>Keep this folder in place: your projects will refer to it. <code>npm link</code> makes the <code>riff</code> command available; the older name <code>riff-codex</code> still works as an alias. If you already downloaded RIFF, use that folder and run <code>npm install</code> and <code>npm link</code> there. You don't need another copy.</p>
+npm link
+riff install</pre><span class="copy-status" role="status"></span></div>
+<p><code>npm link</code> makes the <code>riff</code> command available. <code>riff install</code> copies this version into <code>~/.riff/versions/&lt;version&gt;/</code>, or under the folder named by <code>RIFF_HOME</code>. Your projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running it again changes nothing, and it refuses to overwrite an installed version whose content differs. If you already downloaded RIFF, use that folder and run the last three commands there.</p>
 <h3 class="subhead">3. Register the Claude Code plugin</h3>
-<p>Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer. Skip this step if you only use Codex.</p>
-<div class="command"><div class="command-bar"><span>In Terminal, once per computer</span><button class="copy-button" type="button" data-copy="marketplace-code">Copy</button></div><pre id="marketplace-code">claude plugin marketplace add ~/riff-codex/riff</pre><span class="copy-status" role="status"></span></div>
+<p>Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the version <code>riff install</code> printed. Skip this step if you only use Codex.</p>
+<div class="command"><div class="command-bar"><span>In Terminal, once per computer</span><button class="copy-button" type="button" data-copy="marketplace-code">Copy</button></div><pre id="marketplace-code">claude plugin marketplace add ~/.riff/versions/0.5.0</pre><span class="copy-status" role="status"></span></div>
 <h3 class="subhead">4. Connect your application</h3>
 <p>Replace the example path with your application's folder. It must already use Git. For a completely new folder, run <code>git init</code> there first.</p>
 <div class="command"><div class="command-bar"><span>In your project's Terminal</span><button class="copy-button" type="button" data-copy="init-code">Copy</button></div><pre id="init-code">cd /path/to/your-project
@@ -689,12 +690,12 @@ riff init
 riff doctor</pre><span class="copy-status" role="status"></span></div>
 <p>RIFF asks about project scope, conversation language, document language, explanation level, and loop or guided mode. Press Enter to accept a suggested choice. This connects the tools; it doesn't write your product plan yet. Read any error or warning from <code>riff doctor</code>. A roadmap that hasn't been created yet is normal before your first start or onboard request.</p>
 <div class="table-wrap"><table><thead><tr><th>What init sets up</th><th>Claude Code</th><th>Codex</th></tr></thead><tbody>
-<tr><td>Skills</td><td>The <code>riff</code> plugin, switched on for the project. Called as <code>/riff:wave</code>.</td><td>Project entries under <code>.agents/skills/riff-codex-*</code>, or the native plugin's <code>$riff:wave</code> names.</td></tr>
+<tr><td>Skills</td><td>The <code>riff</code> plugin, switched on for the project. Called as <code>/riff:wave</code>.</td><td>Project entries under <code>.agents/skills/riff-*</code>, or the native plugin's <code>$riff:wave</code> names.</td></tr>
 <tr><td>Automatic checks</td><td>Hooks in <code>.claude/settings.local.json</code>.</td><td>Hooks in <code>.codex/hooks.json</code>, approved in <code>/hooks</code> unless system-managed.</td></tr>
 <tr><td>Model profiles</td><td>Subagents such as <code>riff:sonnet-5-5-medium</code>, with model and effort fixed.</td><td>Applied through native launch tools.</td></tr>
 <tr><td>Long sessions</td><td>Compaction at 400,000 tokens. RIFF's context is injected again after a compaction or <code>/clear</code>.</td><td>Native Codex compaction. RIFF's context is injected at start, on resume and after a compaction.</td></tr>
 </tbody></table></div>
-<p>Both hosts share <code>.riff-cli</code>, a link to your RIFF folder, and <code>.riff-data/</code>, the project's RIFF state. These files are specific to your computer and stay out of Git. RIFF never edits your project's <code>CLAUDE.md</code>.</p>
+<p>Both hosts share <code>.riff-cli</code>, a link to the installed version of RIFF, and <code>.riff-data/</code>, the project's RIFF state. These files are specific to your computer and stay out of Git. RIFF never edits your project's <code>CLAUDE.md</code>.</p>
 <h3 class="subhead">5a. Open the project in Claude Code</h3>
 <p>Start a new Claude Code session in the project. On the first session, Claude Code installs the RIFF plugin by itself. Every skill is available except <code>deep-audit</code>, which routes to Codex Security and stays in Codex. If <code>/riff:wave</code> is missing, run <code>riff doctor</code>, register the marketplace if it reports it missing, then open a new session.</p>
 <h3 class="subhead">5b. Open the project in Codex and approve the checks</h3>
@@ -704,10 +705,10 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <p>This records your approval and checks the setup; it can't approve the hooks for you.</p>
 <p>Now choose start for a new product, or onboard for an existing application. Evolve prepares subsequent product changes. Use the wave skill when the plan is ready.</p>
 <details><summary>Update RIFF or change preferences</summary><div>
-<p>To revisit the setup choices, run <code>riff init --configure</code> in the application. To update RIFF, finish active work first, check that its permanent folder has no uncommitted edits, then run <code>git pull --ff-only</code> and <code>npm install</code> there. Run <code>riff resync</code> and <code>riff doctor</code> in each application afterward.</p>
+<p>To revisit the setup choices, run <code>riff init --configure</code> in the application. To update RIFF, check that its folder has no uncommitted edits, then run <code>git pull --ff-only</code>, <code>npm install</code> and <code>riff install</code> there. Then, in each application once no phase is active, run <code>riff use VERSION</code> with the version <code>riff install</code> printed, and <code>riff doctor</code>. <code>riff use</code> records the version in the project's configuration and is refused while a phase is active; <code>riff doctor</code> prints the version in use and the newer versions installed.</p>
 <p>Model advice has a separate project preference and defaults to <code>local</code>, which means advice written by the current agent from RIFF's catalogue. It isn't on-device inference. Use <code>riff model-advice configure --mode jev --allow-jev-summary</code> to permit curated decision summaries to reach Jev through OpenRouter, or choose <code>local</code> or <code>off</code> to revoke that persistent permission. Configuration doesn't call a provider or change the active model.</p>
-<p><strong>For this release, resync each connected project once.</strong> This refreshes local installation files for both hosts, while preserving its brief, roadmap and preferences. Projects connected before the rename have <code>.riff-codex</code> and <code>.riff-codex-state/</code>: when no phase is active, <code>riff resync</code> moves the state to <code>.riff-data/</code> after a full backup in <code>.riff-data/backups/</code>, and keeps the old names as links. If a phase is active, the move waits and resync says so.</p>
-<p>Projects linked to the same RIFF folder already read its updated files. They don't need separate Git pulls or reinstalls. Start a fresh session to load the updated skills. Another checkout, machine or separately installed plugin copy needs its own update.</p>
+<p><strong>For this release, relink each connected project once.</strong> Projects connected earlier link to the downloaded folder, and some still carry the earlier name of RIFF in their links, state folder, skill links and hooks. They keep working, and <code>riff doctor</code> warns about each. Once no phase is active, <code>riff relink --dry-run</code> lists every change and <code>riff relink --apply</code> makes them after a backup under <code>~/.riff/backups/relink/</code>. It never edits the state's content, changes nothing when run twice, and leaves projects of the original RIFF framework untouched. Once every project is relinked, <code>riff relink --machine --dry-run</code> prints the folder, repository and remote renames left on your computer; RIFF runs none of them.</p>
+<p>Start a fresh session to load the updated skills. Another machine needs its own update.</p>
 <p>If doctor reports matching system-managed Codex hooks, reload Codex configuration; individual approval isn't required. Otherwise, review changed Codex project hooks before recording approval. Restart an already-running dashboard process and reload its page to load server changes. The <a href="docs/installation.md#update-riff">update guide</a> explains the steps.</p>
 </div></details>
 </section>
@@ -920,7 +921,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <tr><td><code>riff dashboard --snapshot</code></td><td>Print the dashboard's data snapshot.</td></tr>
 <tr><td><code>riff --help</code></td><td>List the available terminal operations.</td></tr>
 </tbody></table></div>
-<p><code>riff-codex</code> still works as an alias of <code>riff</code>. Terminal wave operations manage RIFF's records. The conversation skill wave coordinates the actual build, one <code>riff next</code> action at a time.</p>
+<p>A <code>riff</code> command run in an application uses the installed version the application links to. Terminal wave operations manage RIFF's records. The conversation skill wave coordinates the actual build, one <code>riff next</code> action at a time.</p>
 </section>
 
 <section id="progress" class="panel" role="tabpanel" aria-labelledby="tab-progress" tabindex="0">
@@ -950,7 +951,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <h3 class="subhead">Resume the same delivery</h3>
 <p>Wave checkpoints preserve the phase context, next action, and references. On resume, RIFF reconciles the actual branch, remote head, and PR identity before continuing. It reuses the same open PR for the same change and never automatically reopens a closed PR. A completed local phase does not imply its PR was merged.</p>
 <h3 class="subhead">What is saved where</h3>
-<p><code>PROJECT.md</code> and <code>ROADMAP.yaml</code> live with the application. Progress, review records, events, and dashboard explanations live in <code>.riff-data/</code>. That local folder is excluded from Git. Projects connected before the rename keep <code>.riff-codex-state/</code> until <code>riff resync</code> moves it.</p>
+<p><code>PROJECT.md</code> and <code>ROADMAP.yaml</code> live with the application. Progress, review records, events, and dashboard explanations live in <code>.riff-data/</code>. That local folder is excluded from Git. Projects connected under the earlier name keep their old state folder until <code>riff relink</code> renames it.</p>
 <p>Returning to the same working folder preserves that local context. A clone on another computer does not automatically contain those progress records. Do not treat the dashboard as a backup, or edit the saved state to mark work complete.</p>
 <h3 class="subhead">Using the original RIFF framework in the same application</h3>
 <p>The original RIFF framework and this one can share the project brief and roadmap. Their tools and progress folders remain separate: the original owns <code>.riff</code> and <code>.riff-state/</code>; this one owns <code>.riff-cli</code> and <code>.riff-data/</code>. Initialization never creates or replaces the original framework's paths. Only one should execute a given phase at a time.</p>
@@ -986,9 +987,9 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 </ul>
 <details><summary>Internal files</summary><div>
 <div class="table-wrap"><table><thead><tr><th>Path in your application</th><th>Purpose</th></tr></thead><tbody>
-<tr><td><code>.riff-cli</code></td><td>Link to the permanent RIFF checkout's framework folder.</td></tr>
+<tr><td><code>.riff-cli</code></td><td>Link to the installed version of RIFF, <code>~/.riff/versions/&lt;version&gt;/</code>.</td></tr>
 <tr><td><code>.claude/settings.local.json</code></td><td>Claude Code: RIFF checks merged with existing hooks, compaction at 400,000 tokens, and the RIFF plugins switched on.</td></tr>
-<tr><td><code>.agents/skills/riff-codex-*</code></td><td>Codex: project entries that expose the RIFF skills.</td></tr>
+<tr><td><code>.agents/skills/riff-*</code></td><td>Codex: project entries that expose the RIFF skills.</td></tr>
 <tr><td><code>.codex/hooks.json</code></td><td>Codex: RIFF checks merged with the project's existing Codex hooks.</td></tr>
 <tr><td><code>.riff-data/config.json</code></td><td>Preferences, optional model-advice consent, optional reviewer settings, and recorded approval of the current Codex hooks.</td></tr>
 <tr><td><code>.riff-data/state.json</code></td><td>Current progress. Written only through RIFF's commands.</td></tr>

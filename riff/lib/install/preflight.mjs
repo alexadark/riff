@@ -2,18 +2,20 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSy
 import path from 'node:path';
 import { riffVersion, run } from '../core/cli.mjs';
 import { otherWorktrees } from '../core/git.mjs';
-import { CODEX_STATE_DIR, frameworkDirFor, pathExists, PLUGIN_ROOT, STATE_DIR, stateDirFor } from '../core/paths.mjs';
+import { frameworkDirFor, pathExists, PLUGIN_ROOT, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { CLAUDE_SETTINGS } from '../hosts/hooks/claude.mjs';
 import { inside, localPath } from '../safety.mjs';
 import { GIT_HOOK_MARKER, gitHooksDir, LEGACY_GIT_HOOK_MARKER } from './git-hooks.mjs';
+import { OLD_GIT_HOOK_MARKER, OLD_STATE_DIR } from './migrate.mjs';
+import { versionsDir } from './versions.mjs';
 
-// After migration .riff-codex-state links to this checkout's .riff-data; a link elsewhere would split state.
+// After migration the state folder of the old name links to this checkout's .riff-data; a link elsewhere would split state.
 export function refuseForeignStateLink(root) {
-  const link = path.join(root, CODEX_STATE_DIR);
+  const link = path.join(root, OLD_STATE_DIR);
   if (pathExists(path.join(root, STATE_DIR)) || !pathExists(link) || !lstatSync(link).isSymbolicLink()) return;
   const target = path.resolve(root, readlinkSync(link));
   if (target === path.join(root, STATE_DIR)) return;
-  throw new Error(`${CODEX_STATE_DIR} links to ${target}; state shared with another checkout is not supported. Copy that state into this checkout as ${STATE_DIR} or remove the link, then run resync again`);
+  throw new Error(`${OLD_STATE_DIR} links to ${target}; state shared with another checkout is not supported. Copy that state into this checkout as ${STATE_DIR} or remove the link, then run resync again`);
 }
 
 export function installationPreflight(root) {
@@ -57,11 +59,11 @@ export function initCheck(root) {
       const target = path.join(directory, name);
       if (!existsSync(target)) continue;
       const content = readFileSync(target, 'utf8');
-      if (content.includes(GIT_HOOK_MARKER) || content.includes(LEGACY_GIT_HOOK_MARKER)) notes.push(`RIFF ${name} wrapper already installed: init refreshes it`);
+      if ([GIT_HOOK_MARKER, OLD_GIT_HOOK_MARKER, LEGACY_GIT_HOOK_MARKER].some((marker) => content.includes(marker))) notes.push(`RIFF ${name} wrapper already installed: init refreshes it`);
       else notes.push(`existing ${name} hook will be kept and chained: ${target}`);
     }
   } catch {}
   if (pathExists(path.join(root, STATE_DIR))) notes.push(`${STATE_DIR}/ already exists: init updates the managed files like resync and keeps the state`);
-  const touches = ['Git pre-commit and commit-msg hooks (shared by every worktree)', '.git/info/exclude', CLAUDE_SETTINGS, '.codex/hooks.json', '.agents/skills/riff-codex-*', `${STATE_DIR}/`, `${frameworkDirFor(root)} (link to ${PLUGIN_ROOT})`, 'the dashboard registry in ~/.config/riff-dashboard'];
+  const touches = ['Git pre-commit and commit-msg hooks (shared by every worktree)', '.git/info/exclude', CLAUDE_SETTINGS, '.codex/hooks.json', '.agents/skills/riff-*', '.codex/agents/riff-*', `${STATE_DIR}/`, `${frameworkDirFor(root)} (link to an installed RIFF version in ${versionsDir()})`, 'the dashboard registry in ~/.config/riff-dashboard'];
   return { ok: problems.length === 0, root, riff: PLUGIN_ROOT, version: riffVersion(), problems, notes, touches, nonInteractiveDefaults: 'language=en, scope=production, autonomy=loop (pass --language, --scope and --autonomy explicitly)' };
 }

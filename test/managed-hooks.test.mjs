@@ -22,9 +22,9 @@ test('managed dispatcher leaves non-RIFF and foreign framework projects untouche
     assert.deepEqual(JSON.parse(invoke(root, root)), {});
     execFileSync('/usr/bin/git', ['init', '-q', root]);
     const foreign = path.join(root, 'foreign'); mkdirSync(foreign);
-    symlinkSync(foreign, path.join(root, '.riff-codex'));
-    mkdirSync(path.join(root, '.riff-codex-state'));
-    writeFileSync(path.join(root, '.riff-codex-state/config.json'), '{}');
+    symlinkSync(foreign, path.join(root, '.riff-cli'));
+    mkdirSync(path.join(root, '.riff-data'));
+    writeFileSync(path.join(root, '.riff-data/config.json'), '{}');
     assert.deepEqual(JSON.parse(invoke(root, root)), {});
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -33,10 +33,13 @@ test('managed dispatcher runs the canonical hook and rejects unknown events', ()
   try {
     execFileSync('/usr/bin/git', ['init', '-q', root]);
     const privateHome = path.join(root, 'home'); mkdirSync(privateHome);
-    execFileSync(process.execPath, [path.join(framework, 'bin/riff.mjs'), 'init', '--project-root', root, '--non-interactive'], { cwd: root, env: { ...process.env, HOME: privateHome, CODEX_HOME: path.join(privateHome, '.codex') } });
+    execFileSync(process.execPath, [path.join(framework, 'bin/riff.mjs'), 'init', '--project-root', root, '--non-interactive'], { cwd: root, env: { ...process.env, HOME: privateHome, CODEX_HOME: path.join(privateHome, '.codex'), RIFF_HOME: path.join(privateHome, '.riff') } });
+    // The machine trusts one installed version: the one the project links to.
+    const policy = JSON.parse(readFileSync(path.join(root, 'installation.json'), 'utf8'));
+    writeFileSync(path.join(root, 'installation.json'), JSON.stringify({ ...policy, frameworkRoot: realpathSync(path.join(root, '.riff-cli')) }));
     const result = JSON.parse(invoke(root, root));
     assert.match(result.hookSpecificOutput.additionalContext, /RIFF conversation language/);
     assert.throws(() => invoke(root, root, 'unknown-event'));
-    assert.match(readFileSync(path.join(root, '.riff-codex-state/events.ndjson'), 'utf8'), /hook_session_start/);
+    assert.match(readFileSync(path.join(root, '.riff-data/events.ndjson'), 'utf8'), /hook_session_start/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

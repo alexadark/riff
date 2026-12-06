@@ -33,7 +33,7 @@ const ARGS = "process.exit(process.argv[2] === 'two words' && process.argv.lengt
 
 function project(verify, { roadmap, files = {} } = {}) {
   const root = fixture();
-  write(root, '.gitignore', '.riff-cli\n.riff-data/\n.riff-codex\n.riff-codex-state\n.agents/\n.claude/\n.codex/\n.home/\n.uxtest/\n');
+  write(root, '.gitignore', '.riff-cli\n.riff-data/\n.agents/\n.claude/\n.codex/\n.home/\n.uxtest/\n');
   write(root, 'ROADMAP.yaml', roadmap ?? { version: 1, project: { name: 'Fixture' }, phases: [{ id: 'a', title: 'a', outcome: 'Visible result', priority: 'P2', depends_on: [], done_when: ['It works.'], verify }] });
   write(root, 'tools/args.mjs', ARGS);
   write(root, 'src/app.mjs', 'export const app = 1;\n');

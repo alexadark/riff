@@ -1,18 +1,21 @@
 {
   "name": "riff",
   "version": "0.5.0",
-  "description": "Product discovery, vertical roadmaps, autonomous waves, safety hooks, and a local dashboard for Codex.",
+  "description": "RIFF: product discovery, vertical roadmaps and waves. The skills and hooks run from the installed copy of RIFF.",
   "author": {
     "name": "RIFF"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "RIFF",
-    "shortDescription": "Ship real applications with Codex waves.",
-    "longDescription": "RIFF gives Codex a product contract, a vertical roadmap, deterministic wave state, focused safety checks, and a readable local dashboard.",
+    "shortDescription": "Product discovery, vertical roadmaps and waves.",
+    "longDescription": "RIFF: product discovery, vertical roadmaps and waves. The skills and hooks run from the installed copy of RIFF.",
     "developerName": "RIFF",
     "category": "Developer Tools",
-    "capabilities": ["Interactive", "Write"],
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
     "defaultPrompt": [
       "Use $riff:start to shape this product.",
       "Use $riff:wave to build the next ready phase.",

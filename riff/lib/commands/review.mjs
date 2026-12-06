@@ -13,6 +13,7 @@ import { awaitJob, beginJob, detachedJob, JOB_ENV, latestJob, listJobs, relayJob
 
 export const usage = [
   "riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]",
+  "riff review status [--phase ID] [--wait]   (the last detached review: running, or its output and exit code)",
 ];
 
 function reviewTypes(value) {

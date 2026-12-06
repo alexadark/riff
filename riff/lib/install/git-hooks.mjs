@@ -1,11 +1,19 @@
 import { chmodSync, copyFileSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { run, sha, shellQuote } from '../core/cli.mjs';
-import { CODEX_STATE_DIR, ensureDir, frameworkDirFor, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, pathExists, PLUGIN_ROOT, STATE_DIR, stateDirFor } from '../core/paths.mjs';
+import { ensureDir, frameworkDirFor, frameworkTarget, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, pathExists, PLUGIN_ROOT, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 import { inside, localPath } from '../safety.mjs';
+import { OLD_CHAINED_HOOK_LINES, OLD_GIT_HOOK_MARKER, OLD_STATE_DIR } from './migrate.mjs';
 
-export const GIT_HOOK_MARKER = '# RIFF Codex managed wrapper';
+export const GIT_HOOK_MARKER = '# RIFF managed Git hook';
+// The original RIFF framework's marker: its wrappers are foreign unless that framework's install was RIFF's own.
 export const LEGACY_GIT_HOOK_MARKER = '# RIFF managed wrapper';
+const CHAINED_HOOK_LINES = [/^# RIFF_PREVIOUS_JSON=(.+)$/m, OLD_CHAINED_HOOK_LINES[0], /^RIFF_PREVIOUS=(.+)$/m, OLD_CHAINED_HOOK_LINES[1]];
+
+// A wrapper RIFF wrote, under this name or the old one.
+export function isRiffGitHook(text) {
+  return text.includes(GIT_HOOK_MARKER) || text.includes(OLD_GIT_HOOK_MARKER);
+}
 
 export function gitHooksDir(root) {
   const directory = path.resolve(run('git', ['rev-parse', '--path-format=absolute', '--git-path', 'hooks'], { cwd: root }));
@@ -24,9 +32,9 @@ export function gitHooksDir(root) {
 
 // Git hooks live in the common directory and run in every linked worktree, where the
 // machine-local framework link is absent. Resolve the CLI from this checkout, then the
-// main checkout, then the absolute install path; block only when this checkout has RIFF
+// main checkout, then the RIFF copy the project links to; block only when this checkout has RIFF
 // state and no CLI or Node can run.
-export function gitHookCliResolver(frameworkDir) {
+export function gitHookCliResolver(frameworkDir, frameworkRoot = PLUGIN_ROOT) {
   return [
     'riff_top=$(git rev-parse --show-toplevel)',
     `riff_cli="$riff_top/${frameworkDir}/bin/riff.mjs"`,
@@ -34,9 +42,9 @@ export function gitHookCliResolver(frameworkDir) {
     '  riff_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)',
     `  [ -n "$riff_common" ] && riff_cli="$(dirname "$riff_common")/${frameworkDir}/bin/riff.mjs"`,
     'fi',
-    `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs'))}`,
+    `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(frameworkRoot, 'bin', 'riff.mjs'))}`,
     'if [ ! -f "$riff_cli" ] || ! command -v node >/dev/null 2>&1; then',
-    `  if [ -f "$riff_top/${STATE_DIR}/state.json" ] || [ -f "$riff_top/${CODEX_STATE_DIR}/state.json" ]; then`,
+    `  if [ -f "$riff_top/${STATE_DIR}/state.json" ] || [ -f "$riff_top/${OLD_STATE_DIR}/state.json" ]; then`,
     '    echo "RIFF: this checkout has RIFF state but the RIFF CLI or Node is unavailable; run riff resync in the main checkout, or commit with --no-verify if you accept skipping RIFF checks." >&2',
     '    exit 1',
     '  fi',
@@ -51,25 +59,24 @@ export function installGitHook(root, name, migration) {
   const directory = gitHooksDir(root);
   ensureDir(directory);
   const target = path.join(directory, name);
-  const backupDir = path.join(root, stateDirFor(root), 'git-hooks');
-  ensureDir(backupDir);
   let prior = null;
   if (pathExists(target)) {
     const current = readFileSync(target, 'utf8');
     const linked = lstatSync(target).isSymbolicLink();
-    const currentIsCodex = !linked && current.includes(GIT_HOOK_MARKER);
-    const currentIsLegacyCodex = !linked && (migration.legacyFrameworkOwned || migration.migratedState)
+    const currentIsOwn = !linked && isRiffGitHook(current);
+    const currentIsLegacyOwn = !linked && (migration.legacyFrameworkOwned || migration.migratedState)
       && current.includes(LEGACY_GIT_HOOK_MARKER)
       && current.includes(`/${LEGACY_FRAMEWORK_DIR}/bin/riff.mjs`);
-    if (!currentIsCodex && !currentIsLegacyCodex) {
+    if (!currentIsOwn && !currentIsLegacyOwn) {
+      const backupDir = path.join(root, stateDirFor(root), 'git-hooks');
+      ensureDir(backupDir);
       const digest = sha(current).slice(0, 12);
       prior = path.join(backupDir, `${name}.${digest}.previous`);
       localPath(root, prior);
       if (!existsSync(prior)) { copyFileSync(target, prior); chmodSync(prior, lstatSync(target).isSymbolicLink() ? statSync(target).mode & 0o777 : lstatSync(target).mode & 0o777); }
     } else {
-      const match = current.match(/^# RIFF_CODEX_PREVIOUS_JSON=(.+)$/m) ?? current.match(/^(?:RIFF_CODEX_PREVIOUS|RIFF_PREVIOUS)=(.+)$/m);
-      prior = match?.[1] ? JSON.parse(match[1]) : null;
-      for (const [migrated, previous] of [[migration.migratedState, LEGACY_STATE_DIR], [migration.migratedCodexState, CODEX_STATE_DIR]]) {
+      prior = chainedHook(current);
+      for (const [migrated, previous] of [[migration.migratedState, LEGACY_STATE_DIR], [migration.migratedCodexState, OLD_STATE_DIR]]) {
         const legacyPrefix = `${path.join(root, previous)}${path.sep}`;
         if (migrated && typeof prior === 'string' && prior.startsWith(legacyPrefix)) {
           const migratedPrior = path.join(root, STATE_DIR, path.relative(path.join(root, previous), prior));
@@ -78,10 +85,22 @@ export function installGitHook(root, name, migration) {
       }
     }
   }
-  const previousLine = shellQuote(prior ?? '');
+  writeGitHook(target, gitHookWrapper(name, prior, frameworkDirFor(root), frameworkTarget(root) ?? PLUGIN_ROOT));
+}
+
+// The hook a RIFF wrapper chains before its own check, as the wrapper recorded it.
+export function chainedHook(text) {
+  const match = CHAINED_HOOK_LINES.map((line) => text.match(line)).find(Boolean);
+  return match?.[1] ? JSON.parse(match[1]) : null;
+}
+
+export function gitHookWrapper(name, prior, frameworkDir, frameworkRoot) {
   const arg = name === 'commit-msg' ? ' "$@"' : '';
-  const wrapper = `#!/bin/sh\n${GIT_HOOK_MARKER}\n# RIFF_CODEX_PREVIOUS_JSON=${JSON.stringify(prior ?? '')}\nRIFF_CODEX_PREVIOUS=${previousLine}\nif [ -n "$RIFF_CODEX_PREVIOUS" ] && [ -x "$RIFF_CODEX_PREVIOUS" ]; then "$RIFF_CODEX_PREVIOUS" "$@" || exit $?; fi\n${gitHookCliResolver(frameworkDirFor(root))}exec /usr/bin/env node "$riff_cli" hook git-${name}${arg}\n`;
+  return `#!/bin/sh\n${GIT_HOOK_MARKER}\n# RIFF_PREVIOUS_JSON=${JSON.stringify(prior ?? '')}\nRIFF_PREVIOUS=${shellQuote(prior ?? '')}\nif [ -n "$RIFF_PREVIOUS" ] && [ -x "$RIFF_PREVIOUS" ]; then "$RIFF_PREVIOUS" "$@" || exit $?; fi\n${gitHookCliResolver(frameworkDir, frameworkRoot)}exec /usr/bin/env node "$riff_cli" hook git-${name}${arg}\n`;
+}
+
+export function writeGitHook(target, text) {
   const temporary = `${target}.riff-${process.pid}`;
-  writeFileSync(temporary, wrapper, { flag: 'wx', mode: 0o755 });
+  writeFileSync(temporary, text, { flag: 'wx', mode: 0o755 });
   renameSync(temporary, target);
 }

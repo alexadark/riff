@@ -1,7 +1,8 @@
 import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { otherWorktrees } from '../core/git.mjs';
-import { CODEX_STATE_DIR, readJson, STATE_DIR } from '../core/paths.mjs';
+import { readJson, STATE_DIR } from '../core/paths.mjs';
+import { OLD_STATE_DIR } from '../install/migrate.mjs';
 import { leftoverWorktrees } from '../worktrees.mjs';
 
 // A linked worktree holding a copy of this checkout's state with an active phase makes its
@@ -12,7 +13,7 @@ export function copiedWorktreeStates(root) {
   try { worktrees = otherWorktrees(root); } catch { return notes; }
   for (const worktree of worktrees) {
     try {
-      const file = [STATE_DIR, CODEX_STATE_DIR].map((dir) => path.join(worktree, dir, 'state.json')).find((candidate) => existsSync(candidate));
+      const file = [STATE_DIR, OLD_STATE_DIR].map((dir) => path.join(worktree, dir, 'state.json')).find((candidate) => existsSync(candidate));
       if (!file || lstatSync(path.dirname(file)).isSymbolicLink()) continue;
       const active = (readJson(file).phases ?? []).filter((phase) => phase.status === 'active').map((phase) => phase.id);
       if (active.length) notes.push(`linked worktree ${worktree} holds RIFF state with active phase ${active.join(', ')}: its commits need review receipts. Remove that copy if the worktree is a batch worker; keep it only if it runs the whole phase, then bring it back with riff state import`);

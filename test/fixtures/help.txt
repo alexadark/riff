@@ -16,6 +16,7 @@ Usage:
   riff delivery [--merge standing|ask|none] [--deploy standing|ask|none]
   riff discovery [snapshot|check|review --evidence FILE]
   riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]
+  riff review status [--phase ID] [--wait]   (the last detached review: running, or its output and exit code)
   riff wave select --parallel
   riff observations list
   riff observations review --id ID --revision REV --status resolved --note "Verified correction"
@@ -29,12 +30,17 @@ Wave state examples:
   riff wave validate phase-1 --run --command '["npm","test"]' --paths '["src","test"]'
   riff wave validate phase-1 --rerun   (same command, paths and manifest as the last run, restaged)
   riff wave validate phase-1 --run ... --timeout-seconds 300   (default 60, or validation.runTimeoutSeconds)
+  riff wave validate phase-1 --expect-red   (before the work: runs the verify lines and records those seen failing)
+  riff wave validate phase-1 --run --already-green REASON   (why a verify line could not fail before the work)
+  riff wave validate phase-1 --status pass|fail --summary "..."   (records a check that was not run here)
   riff wave park phase-1 --kind validation-failure --reason "Formal retry failed"
   riff wave review phase-1 --type functional --status pass --summary "Vertical outcome works" --evidence .riff-data/review.json
   riff wave decision phase-1 --note "Kept the verbatim quote; redaction happens at display" [--type functional|security|contract]
   riff wave risk phase-1 --kind crash-window|runtime-unverified|edge-case --severity MEDIUM --summary "..." --note "why it stays open" [--finding "review finding title"]
   riff wave complete phase-1 --commit HEAD
   riff wave complete phase-1 --commit HEAD --accept-risks --reason "owner decision"   (owner instruction only)
+  riff wave complete phase-1 --review FILE   (records the verdict of a background review)
+  riff wave complete phase-1 --best-attempt   (at the review round limit, when the run contract keeps the best attempt)
 
 Evidence and lifecycle:
   riff report --evidence .riff-data/verification.json
@@ -52,6 +58,7 @@ Evidence and lifecycle:
   riff improve decide --id ID --status taken|dismissed [--note REASON]
   riff finish --review FILE
   riff finish --check
+  riff finish --wait-reviews   (waits for the background reviews of the run)
   riff state import --from WORKTREE_PATH --phase phase-1 [--dry-run]
 
 Loop stop kinds: credentials-or-access, third-party-verification, destructive-target, validation-failure.

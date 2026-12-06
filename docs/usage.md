@@ -63,7 +63,7 @@ riff init
 
 Onboarding also records the project's own lint, type and test commands in `guardrails.json` (`riff guardrails record`; give your own list with `--file` and it wins). From then on every validation runs them, whatever command the agent picks. A check that was already red keeps its current findings as a baseline: only a new finding fails, and the old ones stay listed until fixed.
 
-The normal `riff init` and `riff resync` paths expose newly registered skills. A running session keeps the instructions it loaded earlier, so open a fresh session before using a newly exposed skill. No separate consumer migration is needed.
+`riff init` links the project to the RIFF version installed on your computer (see [installation](installation.md#download-and-install-riff-once)). The normal `riff init` and `riff resync` paths expose newly registered skills. A running session keeps the instructions it loaded earlier, so open a fresh session before using a newly exposed skill. No separate consumer migration is needed.
 
 ## Evolve an existing product
 
@@ -249,6 +249,17 @@ forms, Convex authorization and frontend components.
 ```
 
 `learn-stack` researches the relevant sources and saves version-aware conventions under `references/taste/stacks/`, linked from `taste.md`. Existing rules are merged conservatively. It does not require a source-shortlist approval in loop mode, change dependencies or deploy anything.
+
+## Move a project to a new version of RIFF
+
+Each project runs one installed version of RIFF, so updating RIFF changes nothing until you switch a project. In the project's Terminal, once no phase is active:
+
+```sh
+riff doctor
+riff use 0.6.0
+```
+
+`riff doctor` prints the version the project uses and the newer versions installed. `riff use` switches to the version you name and records it; it's refused while a phase is active. A project connected before installed versions existed moves with `riff relink --dry-run`, then `riff relink --apply`. See [Update RIFF](installation.md#update-riff).
 
 ## Find the less frequent tools
 

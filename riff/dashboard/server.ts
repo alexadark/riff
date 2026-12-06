@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { selectReadyPhase } from "../lib/phase-selection.mjs";
+import { stateDirFor } from "../lib/core/paths.mjs";
 import { dashboardPhaseDir as phaseDir, dashboardRoadmap as parseRoadmap, observationList, type DashboardPhase as RoadmapPhase, type DashboardRoadmap as Roadmap } from "../lib/dashboard.mjs";
 import { streamSSE } from "hono/streaming";
 import {
@@ -216,9 +217,9 @@ function lastModifiedMs(projectRoot: string): number | null {
     join(projectRoot, "ROADMAP.yaml"),
     join(projectRoot, "STATE.md"),
     join(projectRoot, ".planning"),
-    join(projectRoot, ".riff-codex-state", "state.json"),
-    join(projectRoot, ".riff-codex-state", "events.ndjson"),
-    join(projectRoot, ".riff-codex-state", "dashboard"),
+    join(projectRoot, stateDirFor(projectRoot), "state.json"),
+    join(projectRoot, stateDirFor(projectRoot), "events.ndjson"),
+    join(projectRoot, stateDirFor(projectRoot), "dashboard"),
     join(projectRoot, ".uxtest", "runs"),
   ];
   let latest: number | null = null;
@@ -244,11 +245,11 @@ function hasUxRuns(projectRoot: string): boolean {
 }
 
 function codexOperationalState(projectRoot: string): Record<string, unknown> | null {
-  const statePath = join(projectRoot, ".riff-codex-state", "state.json");
+  const statePath = join(projectRoot, stateDirFor(projectRoot), "state.json");
   if (!existsSync(statePath)) return null;
   try {
     const state = JSON.parse(readFileSync(statePath, "utf8")) as Record<string, any>;
-    const eventsPath = join(projectRoot, ".riff-codex-state", "events.ndjson");
+    const eventsPath = join(projectRoot, stateDirFor(projectRoot), "events.ndjson");
     const events = existsSync(eventsPath)
       ? readFileSync(eventsPath, "utf8")
           .split("\n")
@@ -600,7 +601,7 @@ app.post("/api/projects/:slug/observations/:id", async (c) => {
   if (guarded instanceof Response) return guarded;
   const body = guarded.body;
   const ctx = contexts.get(c.req.param("slug"));
-  if (!ctx || !existsSync(join(ctx.root, ".riff-codex-state", "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
+  if (!ctx || !existsSync(join(ctx.root, stateDirFor(ctx.root), "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
   try {
     if (![body.status, body.revision, body.note].every((value) => typeof value === "string")) return c.json({ error: "Status, revision and reason are required" }, 400);
     const result = execFileSync("node", [join(RESOLVED_FRAMEWORK_ROOT, "bin", "riff.mjs"), "observations", "review",
@@ -617,7 +618,7 @@ app.post("/api/projects/:slug/improvements/:id", async (c) => {
   if (guarded instanceof Response) return guarded;
   const body = guarded.body;
   const ctx = contexts.get(c.req.param("slug"));
-  if (!ctx || !existsSync(join(ctx.root, ".riff-codex-state", "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
+  if (!ctx || !existsSync(join(ctx.root, stateDirFor(ctx.root), "state.json"))) return c.json({ error: "RIFF project not found" }, 404);
   try {
     if (!["taken", "dismissed"].includes(body.status) || typeof body.note !== "string") return c.json({ error: "Status taken or dismissed and a note are required" }, 400);
     const result = execFileSync("node", [join(RESOLVED_FRAMEWORK_ROOT, "bin", "riff.mjs"), "improve", "decide",

@@ -27,7 +27,7 @@ const BASELINE = path.join(REPOSITORY, 'test', 'neutrality', 'baseline.json');
 const relative = (file) => path.relative(REPOSITORY, file).split(path.sep).join('/');
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// Splits on punctuation and camelCase so CLAUDE_SETTINGS, claudeAgents and riff-codex all yield the host word.
+// Splits on punctuation and camelCase so CLAUDE_SETTINGS, claudeAgents and codex-hooks all yield the host word.
 const words = (text) => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 export function modelIdentifiers(catalog = JSON.parse(readFileSync(CATALOG, 'utf8'))) {

@@ -15,9 +15,10 @@ This page keeps installation internals and contributor references out of the get
 | `docs/specs/run-contract.json` | Run contract: accesses, permissions given in advance, review policies and human gestures. Written by the planning skills, read by the CLI. |
 | `taste.md`, `taste/` | Shared project conventions, selective topic loading and frontend direction. |
 | `references/taste/stacks/` | Project-owned, source-backed stack research from `learn-stack`. |
-| `.riff-cli` | Symlink to the permanent checkout's `riff/` directory. Projects migrated from the old name keep `.riff-codex` as a compatibility link. |
-| `.claude/settings.local.json` | Claude Code: RIFF hooks merged with existing ones, `autoCompactWindow: 400000`, and the `riff` plugin enabled (resync removes the retired `riff-cockpit`). Machine-local, excluded from Git. |
-| `.agents/skills/riff-codex-*` | Codex: project-local links to the RIFF skills. |
+| `.riff-cli` | Symlink to an installed version, `<riff home>/versions/<version>/`. The RIFF home is `~/.riff`, or the folder named by `RIFF_HOME`. `riff init` and `riff resync` never point it at a working checkout. |
+| `.claude/settings.local.json` | Claude Code: RIFF hooks merged with existing ones, `autoCompactWindow: 400000`, the `riff` plugin enabled and its marketplace pointed at the installed version (resync removes the retired `riff-cockpit`). Machine-local, excluded from Git. |
+| `.agents/skills/riff-*` | Codex: project-local links to the RIFF skills, through `.riff-cli`. |
+| `.codex/agents/riff-*` | Codex: links to the generated agent files of the model profiles, through `.riff-cli`. |
 | `.codex/hooks.json` | Codex: RIFF hooks merged with existing Codex hooks. |
 | `.riff-data/config.json` | Project preferences, recorded Codex hook approval, and the optional `reviewers` setting. |
 | `.riff-data/state.json` | Current phase state, written only through the RIFF CLI. |
@@ -28,9 +29,9 @@ This page keeps installation internals and contributor references out of the get
 | `.riff-data/briefs/` | Worker briefs written by `riff brief make PHASE`. |
 | `.riff-data/MAP.md` | Reusable current-system map from `onboard`, when it was saved. |
 | `.riff-data/dashboard/phases/` | Derived explanations displayed by the dashboard. |
-| `.riff-data/backups/` | Backups made when `resync` moved an older `.riff-codex-state/`. |
+| `.riff-data/backups/` | Backups made when `resync` moved the state folder of an older installation. |
 
-Initialization excludes `.riff-data/`, `.riff-cli`, `.claude/settings.local.json` and generated `.uxtest/runs/` through Git's local `info/exclude`. It also installs Git `pre-commit` and `commit-msg` wrappers that chain existing hooks. The shared dashboard registry is at `~/.config/riff-dashboard/registry.json`.
+Initialization excludes `.riff-data/`, `.riff-cli`, `.claude/settings.local.json`, `.codex/hooks.json`, the skill and agent links and generated `.uxtest/runs/` through Git's local `info/exclude`. It also installs Git `pre-commit` and `commit-msg` wrappers that chain existing hooks. The shared dashboard registry is at `~/.config/riff-dashboard/registry.json`.
 
 ## Hosts
 
@@ -57,7 +58,7 @@ Git keeps one hooks folder for every linked worktree of a repository, and the `.
 
 The pre-commit scan reads filenames and content from the Git index. Unstaged edits or local deletions cannot hide content that would be committed. An index read failure blocks the commit. Private `.env` and `.env.*` files are rejected in any directory; `.example` templates are allowed but still scanned for secrets. Live Stripe secret and restricted keys are checked before tools, after edits, and before commits.
 
-The pre-tool guard recognizes ordinary force-push flags and table-drop commands, alongside its existing destructive patterns. Normal pushes and `--force-with-lease` retain their existing behavior. Path warnings compare complete directory boundaries, so a sibling named `riff-codex` isn't mistaken for `riff`. These are focused heuristic safeguards, not a shell sandbox or a complete secret scanner.
+The pre-tool guard recognizes ordinary force-push flags and table-drop commands, alongside its existing destructive patterns. Normal pushes and `--force-with-lease` retain their existing behavior. Path warnings compare complete directory boundaries, so a sibling named `riff-original` isn't mistaken for `riff`. These are focused heuristic safeguards, not a shell sandbox or a complete secret scanner.
 
 ## Terminal commands
 
@@ -69,8 +70,12 @@ Run these from an initialized application, unless noted otherwise.
 | `riff init --configure` | Revisit preferences. |
 | `riff init --check [--json]` | Check installation prerequisites without changing anything: linked worktrees and their uncommitted work, `core.hooksPath`, hooks to chain, a RIFF copy inside a plugin cache, and the files `init` will touch. Exits 1 on a blocking problem. Works before installation. |
 | `riff delivery [--merge standing\|ask\|none] [--deploy standing\|ask\|none]` | Print or set the project's merge and deployment policy (defaults: `merge=standing`, `deploy=ask`). Push follows `git config finish.push` and `finish.pushTo`, like `worktree-finish`. See the [Git delivery contract](../riff/references/git-delivery.md#merge-and-deployment-policy). |
-| `riff resync` | Refresh managed links, hooks and Claude Code settings; move an older `.riff-codex-state/` to `.riff-data/` when no phase is active. |
-| `riff doctor` | Check installation, configuration, hooks for both hosts, reviewer CLIs, dependencies, and state. |
+| `riff install` | Copy this RIFF into `<riff home>/versions/<version>/`. Idempotent; refuses to overwrite an installed version whose content differs. Works from any folder. |
+| `riff use VERSION` | Switch the project to an installed version, record it as `riff.version` in `.riff-data/config.json` and resync. Refused while a phase is active. |
+| `riff relink [PROJECT...] --dry-run\|--apply` | Move projects connected earlier to an installed version and the name riff: framework and state links, the state folder name, skill links, hook identifiers, the Claude marketplace path and the Git hook wrappers. `--apply` keeps a backup under `<riff home>/backups/relink/`, never edits state content, is idempotent and is refused while a phase is active. Projects of the original framework are left untouched. |
+| `riff relink --machine --dry-run` | Print the renames left on this machine as commands: the original framework's folder, this checkout, the hosted repository and its remotes. Runs none of them. |
+| `riff resync` | Refresh managed links, hooks and Claude Code settings without changing the project's version; move an older state folder to `.riff-data/` when no phase is active. |
+| `riff doctor` | Check installation, configuration, hooks for both hosts, reviewer CLIs, dependencies, and state. Prints the RIFF version in use and the newer versions installed, and warns when `.riff-cli` points at a working checkout. |
 | `riff doctor --record-hooks-approved` | Record actual prior approval of the current Codex hooks, then check setup. |
 | `riff status` | Print saved project progress. |
 | `riff discovery snapshot` | Inspect dossier coverage and its content digest. |
@@ -109,7 +114,7 @@ Run these from an initialized application, unless noted otherwise.
 | `riff dashboard --snapshot` | Print a dashboard data snapshot. |
 | `riff --help` | List mechanical commands, including internal wave operations. |
 
-`riff-codex` remains an alias of `riff`. The conversation skill `wave` builds; `riff next` decides the order of the steps. Terminal subcommands such as `riff wave sync` manage the state; they aren't a replacement for the conversation skill.
+A `riff` command run in a project delegates to the copy `.riff-cli` links to, so the version the project records is the one that runs; `install`, `use` and `relink` always run the copy you call. The conversation skill `wave` builds; `riff next` decides the order of the steps. Terminal subcommands such as `riff wave sync` manage the state; they aren't a replacement for the conversation skill.
 
 ## Roadmaps, reviews, and autonomy
 
@@ -155,7 +160,7 @@ A run groups the work of one build. The first `riff wave activate` opens it and 
 
 ## Coexisting with the original RIFF framework
 
-Both frameworks may share `PROJECT.md` and `ROADMAP.yaml` in an application. The original framework owns `.riff` and `.riff-state/`; this one owns `.riff-cli` and `.riff-data/`, plus the older `.riff-codex` and `.riff-codex-state/` names in projects that haven't been migrated yet. Only one should execute a given phase at a time.
+Both frameworks may share `PROJECT.md` and `ROADMAP.yaml` in an application. The original framework owns `.riff` and `.riff-state/`; this one owns `.riff-cli` and `.riff-data/`, plus the links and state folder of its earlier name in projects not yet relinked. Its hook identifiers start with `riff-managed-hook:` and its Git hook wrappers carry `# RIFF managed Git hook`, so neither is confused with the original framework's. Only one should execute a given phase at a time.
 
 Initialization never creates or replaces the original framework's paths. Old paths of this framework are migrated only when the framework link and configuration prove ownership by this checkout. Existing hooks are chained. Don't manually rename or overwrite them.
 

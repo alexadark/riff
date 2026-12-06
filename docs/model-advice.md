@@ -76,9 +76,9 @@ Model-advice preferences belong to one initialized RIFF project. The default is 
 Configure a project in its Terminal:
 
 ```sh
-riff-codex model-advice configure --mode local
-riff-codex model-advice configure --mode jev --allow-jev-summary
-riff-codex model-advice configure --mode off
+riff model-advice configure --mode local
+riff model-advice configure --mode jev --allow-jev-summary
+riff model-advice configure --mode off
 ```
 
 Switching to `local` or `off` revokes the persistent Jev-summary permission. A one-off Jev request also needs `--allow-jev-summary` unless that project already has the persistent opt-in.
@@ -90,7 +90,7 @@ Jev reads `OPENROUTER_API_KEY` from the agent's environment. Supply it through y
 RIFF stores the project's preference and last advice in its local state. It reuses unchanged results, including a provider failure or a result that still needs local advice, when the phase, structured constraints, and profile-policy version are unchanged. This prevents automatic paid retries. Ordinary file edits do not invalidate the result. Changed decision facts cause reevaluation; to deliberately refresh unchanged facts, such as after restoring credentials, supply a reason:
 
 ```sh
-riff-codex model-advice recommend --input advice.json --reason "Credentials restored"
+riff model-advice recommend --input advice.json --reason "Credentials restored"
 ```
 
 This reason does not reset a wave's correction or retry budget. If an earlier result needs a current-agent recommendation, add a valid `localAdvice` and use `--mode local`; RIFF can record that advice without a network call. In loop mode, a new recommendation creates no mandatory pause. The agent can continue with the current model when all ordinary RIFF gates allow it and report the recommendation separately.
@@ -110,10 +110,10 @@ The CLI is primarily for RIFF agents and integrations. `recommend` requires an i
 The complete [input and output contract](../riff/references/model-advice-input.md) also ships inside the plugin, so installed skills do not depend on this repository-level guide.
 
 ```sh
-riff-codex model-advice recommend --input advice.json
-riff-codex model-advice recommend --input - --mode local
-riff-codex model-advice recommend --input advice.json --mode jev --allow-jev-summary
-riff-codex model-advice show
+riff model-advice recommend --input advice.json
+riff model-advice recommend --input - --mode local
+riff model-advice recommend --input advice.json --mode jev --allow-jev-summary
+riff model-advice show
 ```
 
 `show` prints `{ "preference": ..., "advice": ..., "plan": ... }` for the project preference, last primary-only advice and last role plan. Command-line mode overrides are one-off. Unknown options are rejected.
@@ -168,10 +168,10 @@ Omitting `availableProfiles` means availability is unknown, not that every profi
 }
 ```
 
-Inspect the canonical portable catalogue from any folder with the RIFF checkout's direct Node path:
+Inspect the canonical portable catalogue from any folder with the direct Node path of an installed version:
 
 ```sh
-node /path/to/riff-codex/riff/bin/riff.mjs model-advice catalog
+node ~/.riff/versions/<version>/bin/riff.mjs model-advice catalog
 ```
 
 The command prints the canonical JSON grid from `riff/references/model-profiles.json`. Consumers should use that output instead of maintaining a second fixed model table.

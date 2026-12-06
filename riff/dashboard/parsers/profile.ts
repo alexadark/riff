@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
 import YAML from "yaml";
+import { stateDirFor } from "../../lib/core/paths.mjs";
 
 export type DashboardLevel = "technical" | "simple" | "eli5";
 export type DashboardLanguage = string;
@@ -70,12 +71,12 @@ export function loadProfile(_frameworkRoot: string): { profile: Record<string, a
 }
 
 export function resolveProjectConfig(projectRoot: string, _frameworkRoot: string): ProjectConfig {
-  const codex = join(projectRoot, ".riff-codex-state", "config.json");
+  const codex = join(projectRoot, stateDirFor(projectRoot), "config.json");
   if (existsSync(codex)) {
     try {
       const config = JSON.parse(readFileSync(codex, "utf8"));
       const level = ["technical", "simple", "eli5"].includes(config.preferences?.explanation) ? config.preferences.explanation : "simple";
-      return { level, language: config.language ?? "en", source: "riff-codex" };
+      return { level, language: config.language ?? "en", source: "riff" };
     } catch { /* fall through */ }
   }
   const local = join(projectRoot, ".planning", "profile.yaml");

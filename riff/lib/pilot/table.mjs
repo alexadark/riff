@@ -52,10 +52,10 @@ function eachActive(facts, check) {
 
 // ---------- The candidate of an active phase ----------
 
-const insidePath = (file, entry) => {
-  const owned = String(entry).replace(/^(\.\/)+/, '').replace(/\/+$/, '');
-  return file === owned || file.startsWith(`${owned}/`);
-};
+// A phase may own the whole tree, written `.`.
+const ownedPath = (entry) => String(entry).replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+const wholeTree = (entry) => ['', '.'].includes(ownedPath(entry));
+const insidePath = (file, entry) => wholeTree(entry) || file === ownedPath(entry) || file.startsWith(`${ownedPath(entry)}/`);
 
 // Files outside the owned paths that a contract decision recorded for the phase names (`riff wave decision PHASE
 // --type contract --note "..."`): the reason the phase needs them is recorded, so they belong to its candidate.
@@ -69,6 +69,13 @@ function scopePaths(facts, phase) {
   const active = activePhases(facts);
   if (!active.every((item) => item.owns?.length)) return ordered(facts.phases[phase.id].changed);
   return ordered([...new Set([...active.flatMap((item) => item.owns), ...(phase.allowedPaths ?? []), ...explained(facts, phase)])]);
+}
+
+// The paths `wave validate` is given. It refuses `.`: a phase that owns the whole tree declares the top-level
+// entries its candidate changed instead.
+function validationPaths(facts, phase) {
+  const scope = scopePaths(facts, phase);
+  return scope.some(wholeTree) ? ordered([...new Set(facts.phases[phase.id].changed.map((file) => file.split('/')[0]))]) : scope;
 }
 
 // Why the staged tree isn't a candidate of this phase yet, or null when it is one.
@@ -285,8 +292,9 @@ export const ROWS = [
       const reviewMissing = requiredTypes(facts, phase).some((type) => !reviewHolds(observed.reviews[type]));
       if (observed.validation.valid && !(reviewMissing && !observed.validation.exact)) return null;
       if (validationFailure(facts, phase) || !hasCandidate(facts, phase) || candidateProblem(facts, phase)) return null;
-      const command = ['wave', 'validate', phase.id, '--run', '--paths', JSON.stringify(scopePaths(facts, phase))];
-      if (!observed.verify.commands) return { phase: phase.id, command: null, reason: `No verify line of ${phase.id} is a command: run riff wave validate ${phase.id} --run --command '[...]' --paths '${JSON.stringify(scopePaths(facts, phase))}' with the check that proves it.` };
+      const paths = JSON.stringify(validationPaths(facts, phase));
+      const command = ['wave', 'validate', phase.id, '--run', '--paths', paths];
+      if (!observed.verify.commands) return { phase: phase.id, command: null, reason: `No verify line of ${phase.id} is a command: run riff wave validate ${phase.id} --run --command '[...]' --paths '${paths}' with the check that proves it.` };
       if (observed.verify.neverRed.length) return { phase: phase.id, command: null, reason: `Verify line(s) of ${phase.id} were never seen failing (${observed.verify.neverRed.join(', ')}): run ${['riff', ...command].join(' ')} --already-green REASON with why they could not fail before the work.` };
       return { phase: phase.id, command, reason: `Validate the staged candidate of ${phase.id}: RIFF runs its verify commands and guardrails.` };
     }),

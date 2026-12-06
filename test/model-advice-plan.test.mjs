@@ -109,7 +109,7 @@ test('CLI persists a separate role plan and wave instructions require advice bef
   try {
     execFileSync('git', ['init', '-q'], { cwd: directory });
     execFileSync(process.execPath, [cli, 'init', '--non-interactive'], { cwd: directory, env });
-    const stateFile = path.join(directory, '.riff-codex-state/state.json');
+    const stateFile = path.join(directory, '.riff-data/state.json');
     const state = JSON.parse(readFileSync(stateFile));
     state.phases = [{ id: 'test', status: 'active', attempts: 1 }];
     state.activeWave = { phase: 'test' };
@@ -129,7 +129,7 @@ test('CLI persists a separate role plan and wave instructions require advice bef
     const saved = JSON.parse(readFileSync(stateFile));
     for (const field of ['phases', 'activeWave', 'model', 'modelAdvice']) assert.deepEqual(saved[field], state[field]);
     assert.ok(!readFileSync(stateFile, 'utf8').includes('PRIVATE PLAN SENTINEL'));
-    assert.ok(!readFileSync(path.join(directory, '.riff-codex-state/events.ndjson'), 'utf8').includes('PRIVATE PLAN SENTINEL'));
+    assert.ok(!readFileSync(path.join(directory, '.riff-data/events.ndjson'), 'utf8').includes('PRIVATE PLAN SENTINEL'));
     assert.equal(JSON.parse(run(['model-advice', 'show']).stdout).plan.kind, 'wave-model-plan');
     assert.equal(JSON.parse(run(['wave', 'context', 'test']).stdout).modelAdvicePlan.phase, 'test');
     assert.equal(run(args, { ...input, phase: 'missing' }).status, 1);

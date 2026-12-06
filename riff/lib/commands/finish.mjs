@@ -20,6 +20,7 @@ import { localPath } from '../safety.mjs';
 export const usage = { lifecycle: [
     "riff finish --review FILE",
     "riff finish --check",
+    "riff finish --wait-reviews   (waits for the background reviews of the run)",
   ] };
 
 function acceptedPhasesText(state) {

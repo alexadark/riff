@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { run } from './core/cli.mjs';
-import { CODEX_STATE_DIR, STATE_DIR, stateDirFor } from './core/paths.mjs';
+import { STATE_DIR, stateDirFor } from './core/paths.mjs';
+import { OLD_STATE_DIR } from './install/migrate.mjs';
 
 export function inside(root, target) {
   const relative = path.relative(root, target);
@@ -12,7 +13,7 @@ export function localPath(root, value) {
   // After migration the old state name is only a compatibility link; write through the real directory.
   if (typeof value === 'string' && stateDirFor(root) === STATE_DIR) {
     const relative = path.relative(root, path.resolve(root, value));
-    if (relative === CODEX_STATE_DIR || relative.startsWith(`${CODEX_STATE_DIR}${path.sep}`)) value = STATE_DIR + relative.slice(CODEX_STATE_DIR.length);
+    if (relative === OLD_STATE_DIR || relative.startsWith(`${OLD_STATE_DIR}${path.sep}`)) value = STATE_DIR + relative.slice(OLD_STATE_DIR.length);
   }
   const target = path.resolve(root, value);
   if (!inside(root, target)) throw new Error(`path escapes project: ${value}`);
@@ -62,7 +63,7 @@ export function orphanFinding(root, file) {
   const base = path.basename(file);
   if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) return null;
   // Phase evidence and diagnostic scripts are run directly, not application modules.
-  if (/^(?:\.planning|\.riff-data|\.riff-codex-state|\.uxtest)\//.test(relative)) return null;
+  if (['.planning', STATE_DIR, OLD_STATE_DIR, '.uxtest'].some((folder) => relative.startsWith(`${folder}/`))) return null;
   if (/(?:^|\/)(?:index|routes?|pages?|app|scripts?|migrations?|seeds?|fixtures?|__tests__)(?:\/|\.)|\.(?:test|spec|config|d)\./i.test(relative)) return null;
   let added = false;
   try { added = /^(?:\?\?|A | A)/.test(run('git', ['status', '--short', '--', relative], { cwd: root })); } catch { /* advisory */ }

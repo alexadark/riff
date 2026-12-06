@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stateDirFor } from "../../lib/core/paths.mjs";
 
 /**
  * Parsed shape of `STATE.md`. Every field is optional because STATE.md is
@@ -49,7 +50,7 @@ const EMPTY_STATE: ProjectState = {
  * destructure safely.
  */
 export function parseProjectState(projectRoot: string): ProjectState | null {
-  const codexPath = join(projectRoot, ".riff-codex-state", "state.json");
+  const codexPath = join(projectRoot, stateDirFor(projectRoot), "state.json");
   if (existsSync(codexPath)) return parseCodexState(codexPath);
   const path = join(projectRoot, "STATE.md");
   if (!existsSync(path)) return null;

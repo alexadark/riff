@@ -27,6 +27,9 @@ export const usage = { wave: [
     "riff wave validate phase-1 --run --command '[\"npm\",\"test\"]' --paths '[\"src\",\"test\"]'",
     "riff wave validate phase-1 --rerun   (same command, paths and manifest as the last run, restaged)",
     "riff wave validate phase-1 --run ... --timeout-seconds 300   (default 60, or validation.runTimeoutSeconds)",
+    "riff wave validate phase-1 --expect-red   (before the work: runs the verify lines and records those seen failing)",
+    "riff wave validate phase-1 --run --already-green REASON   (why a verify line could not fail before the work)",
+    "riff wave validate phase-1 --status pass|fail --summary \"...\"   (records a check that was not run here)",
   ] };
 
 // `npm test` and `npm run test` run the same script, so a guardrail equal to the phase's command runs once.

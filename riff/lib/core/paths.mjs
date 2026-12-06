@@ -1,27 +1,25 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OLD_FRAMEWORK_DIR, OLD_STATE_DIR } from '../install/migrate.mjs';
 
 // The installed RIFF folder (riff/) and its CLI, two levels above this module.
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CLI_SCRIPT = path.join(PLUGIN_ROOT, 'bin', 'riff.mjs');
 export const STATE_DIR = '.riff-data';
-export const CODEX_STATE_DIR = '.riff-codex-state';
 
 function isRealDirectory(target) {
   try { return lstatSync(target).isDirectory(); } catch { return false; }
 }
 
-// A project keeps its pre-rename state directory until `riff resync` migrates it.
+// A project keeps the state directory of its old name until `riff resync` or `riff relink` moves it.
 export function stateDirFor(root) {
-  if (!isRealDirectory(path.join(root, STATE_DIR)) && isRealDirectory(path.join(root, CODEX_STATE_DIR))) return CODEX_STATE_DIR;
+  if (!isRealDirectory(path.join(root, STATE_DIR)) && isRealDirectory(path.join(root, OLD_STATE_DIR))) return OLD_STATE_DIR;
   return STATE_DIR;
 }
 
 export const FRAMEWORK_DIR = '.riff-cli';
-// Names used before the rename. Migrated projects keep them as compatibility links
-// so the dashboard, Codex hooks and skill text keep working during the transition.
-export const CODEX_FRAMEWORK_DIR = '.riff-codex';
+// Names of the original RIFF framework, whose projects are foreign and never changed.
 export const LEGACY_FRAMEWORK_DIR = '.riff';
 export const LEGACY_STATE_DIR = '.riff-state';
 
@@ -53,7 +51,23 @@ export function writeJson(file, value) {
 }
 
 export function frameworkDirFor(root) {
-  return stateDirFor(root) === STATE_DIR ? FRAMEWORK_DIR : CODEX_FRAMEWORK_DIR;
+  return stateDirFor(root) === STATE_DIR ? FRAMEWORK_DIR : OLD_FRAMEWORK_DIR;
+}
+
+// The RIFF folder a project runs: where its framework link resolves, an installed version or a working checkout.
+export function frameworkTarget(root) {
+  try { return realpathSync(path.join(root, frameworkDirFor(root))); } catch { return null; }
+}
+
+// The CLI of the RIFF copy the project around `start` links to, when it isn't the running one. It walks up to
+// the Git root by itself: hooks call the CLI on every tool call and a Git call would slow them down.
+export function linkedCli(start = process.cwd()) {
+  for (let dir = path.resolve(start); ; dir = path.dirname(dir)) {
+    let target = null;
+    try { target = realpathSync(path.join(dir, FRAMEWORK_DIR)); } catch { /* no link here */ }
+    if (target) return target !== realpathSync(PLUGIN_ROOT) && existsSync(path.join(target, 'bin', 'riff.mjs')) ? path.join(target, 'bin', 'riff.mjs') : null;
+    if (existsSync(path.join(dir, '.git')) || path.dirname(dir) === dir) return null;
+  }
 }
 
 export function pathsFor(root) {

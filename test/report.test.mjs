@@ -10,9 +10,9 @@ test.after(cleanup);
 test('verification report embeds real image bytes, escapes content and rejects stale or missing evidence', () => {
   const root = lifecycleFixture();
   const candidate = execFileSync('git', ['write-tree'], { cwd: root, encoding: 'utf8' }).trim();
-  const image = path.join(root, '.riff-codex-state/screen.png');
+  const image = path.join(root, '.riff-data/screen.png');
   writeFileSync(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4E8AAAAASUVORK5CYII=', 'base64'));
-  const file = path.join(root, '.riff-codex-state/verification.json');
+  const file = path.join(root, '.riff-data/verification.json');
   const manifest = { version: 1, candidate, title: 'Report <script>alert(1)</script>', steps: [{ name: 'Visual example', status: 'pass', observed: 'Fixture image attached', screenshot: image, viewport: '320 × 600' }, { name: 'External check', status: 'unverified', observed: 'Access unavailable' }] };
   writeJson(file, manifest);
   const output = runCli(root, 'report', '--evidence', file);

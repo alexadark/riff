@@ -1,25 +1,32 @@
 import path from 'node:path';
 import { quote, sha, shellQuote } from '../../core/cli.mjs';
 import { CLI_SCRIPT, LEGACY_FRAMEWORK_DIR, PLUGIN_ROOT } from '../../core/paths.mjs';
+import { OLD_HOOK_ID } from '../../install/migrate.mjs';
 
-export const HOOK_ID = 'riff-codex-hook:';
+export const HOOK_ID = 'riff-managed-hook:';
+// The original RIFF framework's identifier: its hooks are foreign unless that framework's install was RIFF's own.
 export const LEGACY_HOOK_ID = 'riff-hook:';
+
+// A hook entry RIFF manages, under this name or the old one: rewriting replaces both, so none runs twice.
+export function isManagedHook(command) {
+  return command.includes(HOOK_ID) || command.includes(OLD_HOOK_ID);
+}
 
 // Claude Code runs project hooks in every linked worktree of a session, for example a subagent
 // with worktree isolation, where the machine-local framework link is absent. Its commands
 // therefore resolve the CLI like the Git wrappers: this checkout, the main checkout, then the
-// absolute install path. Codex reads hooks only from the checkout's own .codex/hooks.json.
-export function sessionHookCliResolver(frameworkDir) {
+// RIFF copy the project links to. Codex reads hooks only from the checkout's own .codex/hooks.json.
+export function sessionHookCliResolver(frameworkDir, frameworkRoot = PLUGIN_ROOT) {
   return [
     `riff_cli="$(git rev-parse --show-toplevel 2>/dev/null)/${frameworkDir}/bin/riff.mjs";`,
     `[ -f "$riff_cli" ] || riff_cli="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")/${frameworkDir}/bin/riff.mjs";`,
-    `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs'))};`,
+    `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(frameworkRoot, 'bin', 'riff.mjs'))};`,
   ].join(' ');
 }
 
 export function desiredHooks(script = CLI_SCRIPT, host = 'codex') {
-  // A { frameworkDir } script asks for the worktree-aware resolver instead of a fixed path.
-  const cli = typeof script === 'object' ? `${sessionHookCliResolver(script.frameworkDir)} /usr/bin/env node "$riff_cli"` : `/usr/bin/env node ${quote(script)}`;
+  // A { frameworkDir, frameworkRoot } script asks for the worktree-aware resolver instead of a fixed path.
+  const cli = typeof script === 'object' ? `${sessionHookCliResolver(script.frameworkDir, script.frameworkRoot)} /usr/bin/env node "$riff_cli"` : `/usr/bin/env node ${quote(script)}`;
   const handler = (name, extra = {}) => ({
     type: 'command',
     command: `${cli} hook ${name} --id ${HOOK_ID}${name}`,
@@ -58,7 +65,7 @@ export function mergeHooks(existing, script = CLI_SCRIPT, removeLegacyCodexHooks
         ...group,
         hooks: (group.hooks ?? []).filter((hook) => {
           const command = String(hook.command ?? '');
-          return !command.includes(HOOK_ID) && !(removeLegacyCodexHooks && isLegacyCodexHook(command));
+          return !isManagedHook(command) && !(removeLegacyCodexHooks && isLegacyCodexHook(command));
         }),
       }))
       .filter((group) => group.hooks.length > 0);
@@ -71,12 +78,28 @@ export function mergeHooks(existing, script = CLI_SCRIPT, removeLegacyCodexHooks
   return result;
 }
 
+// What a hook configuration runs, for a relink plan: how many RIFF hooks, their identifiers and their CLI link.
+function describeHooks(config) {
+  const commands = Object.values(config?.hooks ?? {}).flat().flatMap((group) => group.hooks ?? []).map((hook) => String(hook.command ?? '')).filter(isManagedHook);
+  if (!commands.length) return 'no RIFF hook';
+  const ids = [...new Set(commands.map((command) => command.match(/--id ([a-z-]+:)/)?.[1]).filter(Boolean))];
+  const links = [...new Set(commands.map((command) => command.match(/(\.riff-[a-z]+)\/bin\/riff\.mjs/)?.[1]).filter(Boolean))];
+  return `${commands.length} hooks ${ids.join(', ')} through ${links.join(', ')}`;
+}
+
+// A relink action for a hook file: the identifier changes, or only the command that reaches the RIFF copy.
+export function hookAction(file, before, after) {
+  const from = describeHooks(before);
+  const to = describeHooks(after);
+  return { kind: from.split(' through ')[0] === to.split(' through ')[0] ? 'hook command' : 'hook identifier', path: file, from, to };
+}
+
 export function hooksHash(hooks) {
   const managed = [];
   for (const [eventName, groups] of Object.entries(hooks.hooks ?? {})) {
     for (const group of groups) {
       for (const hook of group.hooks ?? []) {
-        if (String(hook.command ?? '').includes(HOOK_ID)) managed.push([eventName, group.matcher ?? '', hook]);
+        if (isManagedHook(String(hook.command ?? ''))) managed.push([eventName, group.matcher ?? '', hook]);
       }
     }
   }

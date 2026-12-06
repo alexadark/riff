@@ -142,7 +142,7 @@ test('completing a phase sweeps the finished worktrees and leaves the dirty one'
   assert.match(output, new RegExp(`kept worktree ${busy}: uncommitted or untracked files`));
   const listed = git(root, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice(9));
   assert.deepEqual(listed, [root, busy]);
-  const stateDir = ['.riff-data', '.riff-codex-state'].find((dir) => { try { readFileSync(path.join(root, dir, 'state.json')); return true; } catch { return false; } });
+  const stateDir = ['.riff-data', '.riff-data'].find((dir) => { try { readFileSync(path.join(root, dir, 'state.json')); return true; } catch { return false; } });
   assert.equal(JSON.parse(readFileSync(path.join(root, stateDir, 'state.json'), 'utf8')).phases[0].status, 'completed');
 });
 

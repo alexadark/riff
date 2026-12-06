@@ -1,7 +1,17 @@
 import { copyFileSync, cpSync, existsSync, lstatSync, readdirSync, readlinkSync, renameSync, symlinkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { now } from '../core/cli.mjs';
-import { CODEX_STATE_DIR, ensureDir, FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, pathExists, PLUGIN_ROOT, readJson, STATE_DIR, stateDirFor } from '../core/paths.mjs';
+import { ensureDir, FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, pathExists, PLUGIN_ROOT, readJson, STATE_DIR, stateDirFor } from '../core/paths.mjs';
+
+// Names this framework used before it was called riff. Only the code that moves old installations names them:
+// this module, and the modules that import these constants to recognize and replace what they named.
+export const OLD_STATE_DIR = '.riff-codex-state';
+export const OLD_FRAMEWORK_DIR = '.riff-codex';
+export const OLD_HOOK_ID = 'riff-codex-hook:';
+export const OLD_SKILL_PREFIX = 'riff-codex-';
+export const OLD_GIT_HOOK_MARKER = '# RIFF Codex managed wrapper';
+// Where a wrapper of the old name recorded the hook it chains.
+export const OLD_CHAINED_HOOK_LINES = [/^# RIFF_CODEX_PREVIOUS_JSON=(.+)$/m, /^RIFF_CODEX_PREVIOUS=(.+)$/m];
 
 export function symlinkResolvesTo(link, expected) {
   try {
@@ -43,7 +53,7 @@ export function migrateLegacyInstall(root) {
     changes.push(`removed obsolete ${LEGACY_FRAMEWORK_DIR} Codex link`);
   }
 
-  if (!pathExists(state) && !pathExists(path.join(root, CODEX_STATE_DIR)) && pathExists(legacyState) && ownership.owned) {
+  if (!pathExists(state) && !pathExists(path.join(root, OLD_STATE_DIR)) && pathExists(legacyState) && ownership.owned) {
     if (lstatSync(legacyState).isSymbolicLink()) throw new Error('owned legacy state must be a real directory before migration');
     renameSync(legacyState, state);
     migratedState = true;
@@ -58,10 +68,10 @@ export function migrateLegacyInstall(root) {
 }
 
 // Move .riff-codex-state to .riff-data once no phase is running, after a full backup.
-// The old name stays as a link to the new directory until every reader uses the new names.
+// The old name stays as a link to the new directory until `riff relink` removes it.
 export function migrateCodexNames(root, migration) {
-  const previous = path.join(root, CODEX_STATE_DIR);
-  if (stateDirFor(root) !== CODEX_STATE_DIR) return migration;
+  const previous = path.join(root, OLD_STATE_DIR);
+  if (stateDirFor(root) !== OLD_STATE_DIR) return migration;
   const defer = (reason) => ({ ...migration, deferred: reason });
   const state = readJson(path.join(previous, 'state.json'), false);
   const active = state?.phases?.find((phase) => phase.status === 'active');
@@ -81,7 +91,7 @@ export function migrateCodexNames(root, migration) {
   const approved = config?.hooks?.approvedHash;
   return {
     ...migration,
-    changes: [...migration.changes, `${CODEX_STATE_DIR} -> ${STATE_DIR} (backup in ${path.join(STATE_DIR, path.relative(previous, backup))})`],
+    changes: [...migration.changes, `${OLD_STATE_DIR} -> ${STATE_DIR} (backup in ${path.join(STATE_DIR, path.relative(previous, backup))})`],
     migratedCodexState: true,
     preserveHookApproval: migration.preserveHookApproval || (typeof approved === 'string' && approved.length > 0 && approved === config?.managed?.hooksHash),
   };
@@ -89,5 +99,5 @@ export function migrateCodexNames(root, migration) {
 
 export function reportMigration(migration) {
   if (migration.changes.length) process.stdout.write(`Migrated existing RIFF installation: ${migration.changes.join(', ')}.\n`);
-  if (migration.deferred) process.stdout.write(`Kept ${CODEX_STATE_DIR}/ for now: ${migration.deferred}.\n`);
+  if (migration.deferred) process.stdout.write(`Kept ${OLD_STATE_DIR}/ for now: ${migration.deferred}.\n`);
 }

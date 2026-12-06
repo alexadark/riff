@@ -11,7 +11,7 @@ RIFF workflows produce the plain-language explanations before and after a phase;
 From any initialized RIFF project:
 
 ```bash
-riff-codex dashboard
+riff dashboard
 ```
 
 The command registers the current project in `~/.config/riff-dashboard/registry.json`, installs the dashboard's small Bun dependencies once, and reuses an existing dashboard only when it comes from the same RIFF build. It restarts stale same-build processes after dashboard source changes and selects the next available port instead of attaching to a different RIFF installation already using port 4000.
@@ -56,13 +56,13 @@ Projects of the original RIFF framework are read from:
 - `.planning/phases/**/EXPLAIN*.md`
 - `.uxtest/runs/**`
 
-RIFF projects are read from (since the rename, `.riff-codex-state` is a link to `.riff-data`):
+RIFF projects are read from:
 
 - `ROADMAP.yaml`
-- `.riff-codex-state/state.json`
-- `.riff-codex-state/events.ndjson`
-- `.riff-codex-state/dashboard/phases/<id>-<slug>/EXPLAIN.simple.md`
-- `.riff-codex-state/dashboard/phases/<id>-<slug>/EXPLAIN-POST.simple.md`
+- `.riff-data/state.json`
+- `.riff-data/events.ndjson`
+- `.riff-data/dashboard/phases/<id>-<slug>/EXPLAIN.simple.md`
+- `.riff-data/dashboard/phases/<id>-<slug>/EXPLAIN-POST.simple.md`
 
 The roadmap is read by the same code as the CLI (`riff/lib/roadmap.mjs`, through `dashboardRoadmap` in `riff/lib/dashboard.mjs`), so the dashboard and `riff status` show the same phases. A roadmap the CLI can't read shows no phases, and the server log gives the reason.
 

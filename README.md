@@ -17,9 +17,9 @@ You describe what you want. RIFF helps your coding agent keep a clear plan, buil
 
 RIFF runs in two coding tools, called hosts: Claude Code and Codex. Connecting a project sets it up for both, so you can switch hosts without reinstalling. The slogan comes from the original RIFF framework; here, the agent in your host coordinates the work and brings in extra help when it's useful.
 
-[Visual field manual](https://riff-codex-doc.vercel.app) · [Installation](docs/installation.md) · [Everyday use](docs/usage.md) · [Model advice](docs/model-advice.md) · [How it works](docs/how-it-works.md) · [Compare two versions](docs/evals.md)
+[Visual field manual](riff-documentation.html) · [Installation](docs/installation.md) · [Everyday use](docs/usage.md) · [Model advice](docs/model-advice.md) · [How it works](docs/how-it-works.md) · [Compare two versions](docs/evals.md)
 
-The visual manual is available online at [riff-codex-doc.vercel.app](https://riff-codex-doc.vercel.app).
+The visual manual is `riff-documentation.html` in this repository: open it in a browser.
 
 ## What RIFF does for you
 
@@ -79,7 +79,7 @@ As a guide, Luna fits bounded work, Sol fits well-scoped work with several conne
 ## What the latest update changes
 
 - **RIFF runs in Claude Code.** `riff init` now sets up a project for Claude Code and Codex together. In Claude Code, skills are called as `/riff:wave`, model profiles are installed as subagents, and RIFF's context is injected when a session starts, resumes, or restarts after `/clear` or a compaction. Compaction is set to 400,000 tokens for the project. See [installation](docs/installation.md#use-riff-in-claude-code).
-- **The command is now `riff`.** `riff-codex` remains an alias. Project state moves from `.riff-codex-state/` to `.riff-data/` on the next `riff resync`, with a backup.
+- **Projects run an installed version.** `riff install` copies RIFF into `~/.riff/versions/<version>/`, and each project links to one of those copies. Editing or updating your RIFF folder changes no project until you switch it with `riff use VERSION`. `riff relink` moves projects connected earlier, and the name riff is now used everywhere: the command, the skill links, the hooks and the state folder `.riff-data/`.
 - **Another model reviews the work.** `riff review run` has the configured reviewer of each review type attack each phase, dossier and final version read-only. The next configured reviewer runs only when one can't. The receipt names the reviewer that really ran. Security findings are corrected without stopping the wave; points that need an expert ship with a documented interim decision and are listed at the end. See [independent reviews](docs/installation.md#independent-reviews).
 - **Planning has a readiness gate.** New production application plans include a manifest of their contracts, diagrams and design references. A content-bound independent review must match that dossier before implementation begins. Existing projects aren't silently enrolled.
 - **Phases keep a durable checkpoint.** The host's own compaction stays in use; RIFF doesn't relaunch the host or claim to reset a conversation. Checkpoints and targeted reference loading support recovery without the previous chat.
@@ -92,9 +92,9 @@ As a guide, Luna fits bounded work, Sol fits well-scoped work with several conne
 
 ## Do existing projects need a refresh?
 
-**For this update, run `riff resync` and `riff doctor` once in each connected project**, after its active work finishes. This updates local installation files for both hosts, moves the project state to `.riff-data/` with a backup, and preserves the project brief, roadmap and preferences. If a phase is still active, `resync` waits to move the state and says so.
+**For this update, run `riff install` once in your RIFF folder, then `riff relink --dry-run` and `riff relink --apply` in each connected project**, after its active work finishes. This points the project at the installed version, renames its links, hooks and state folder to the name riff after a backup, and preserves the project brief, roadmap and preferences. It's refused while a phase is active. A project you don't relink keeps working as it is, and `riff doctor` warns that it still reads your RIFF folder directly.
 
-Projects linked to the same RIFF checkout already read its updated files; they don't each need a Git pull or a reinstall. Start a fresh session to load the updated skill instructions. A separately installed plugin or another checkout must be updated separately.
+Start a fresh session to load the updated skill instructions. Once every project is relinked, `riff relink --machine --dry-run` prints the folder and repository renames left to do on your computer; RIFF runs none of them.
 
 To use Claude Code, also register the plugin marketplace once per computer, as shown in [Install](#install). If a dashboard was already running, restart that dashboard process and reload the page to load server changes. See [Update RIFF](docs/installation.md#update-riff) for commands and hook approval details.
 
@@ -102,19 +102,20 @@ To use Claude Code, also register the plugin marketplace once per computer, as s
 
 You need **Git**, **Node.js 20 or newer** (which includes npm), **Bun** for the dashboard and the full installation check, and **Claude Code** or **Codex**. The repository is currently private, so your GitHub account needs access. The [installation guide](docs/installation.md) explains each requirement.
 
-**1. In Terminal, download RIFF once.** Keep this folder in place; your projects will use it.
+**1. In Terminal, download and install RIFF once.** `riff install` copies this version into `~/.riff/versions/<version>/`; your projects run that copy, not the folder you downloaded. Set `RIFF_HOME` to keep the copies elsewhere.
 
 ```sh
-git clone https://github.com/alexadark/riff-codex.git ~/riff-codex
-cd ~/riff-codex
+git clone https://github.com/alexadark/riff.git ~/riff
+cd ~/riff
 npm install
 npm link
+riff install
 ```
 
-**2. For Claude Code, register the plugin once per computer.** Skip this if you only use Codex.
+**2. For Claude Code, register the plugin once per computer,** at the version `riff install` printed. Skip this if you only use Codex.
 
 ```sh
-claude plugin marketplace add ~/riff-codex/riff
+claude plugin marketplace add ~/.riff/versions/0.5.0
 ```
 
 **3. In Terminal, connect your project to RIFF.** Replace the example path with your project's folder. It must already use Git; the guide includes the new-folder setup.
@@ -213,7 +214,7 @@ You can also open the dashboard from Terminal with `riff dashboard`. It normally
 
 | Guide | What it answers |
 | --- | --- |
-| [Visual field manual](https://riff-codex-doc.vercel.app) | See the whole workflow, explore the diagram, and copy starter commands. |
+| [Visual field manual](riff-documentation.html) | See the whole workflow, explore the diagram, and copy starter commands. |
 | [Installation](docs/installation.md) | What do I need? How do I connect a project in each host, set up reviews, update RIFF, or fix setup problems? |
 | [Everyday use](docs/usage.md) | What should I type for a new project, existing app, fix, or interruption? |
 | [Model advice](docs/model-advice.md) | How do I ask for advice, choose a mode, and understand what was actually selected? |

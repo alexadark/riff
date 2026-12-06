@@ -43,7 +43,7 @@ function fixture({ init = true, phases = ['a'] } = {}) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-lessons-')));
   roots.push(root);
   git(root, 'init', '-q');
-  write(root, '.gitignore', '.riff-cli\n.riff-data/\n.riff-codex\n.riff-codex-state\n.agents/\n.claude/\n.codex/\n.home/\n.uxtest/\n');
+  write(root, '.gitignore', '.riff-cli\n.riff-data/\n.agents/\n.claude/\n.codex/\n.home/\n.uxtest/\n');
   write(root, 'ROADMAP.yaml', { version: 1, project: { name: 'Fixture' }, phases: phases.map((id, index) => ({ id, title: id, outcome: 'Visible result', priority: 'P2', depends_on: index ? [phases[index - 1]] : [] })) });
   write(root, 'taste.md', LEGACY);
   write(root, 'src/total.mjs', 'export const total = (items) => items.reduce((sum, item) => sum + item);\n');

@@ -47,7 +47,7 @@ function fixture({ enrolled = true, phases = ['a'], unborn = false } = {}) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-delivery-cli-')));
   roots.push(root);
   git(root, 'init', '-q');
-  write(root, '.gitignore', '.fixture-home/\n.riff-codex\n.agents/\n.codex/\n');
+  write(root, '.gitignore', '.fixture-home/\n.riff-cli\n.agents/\n.codex/\n');
   write(root, 'README.md', 'baseline\n');
   write(root, 'PROJECT.md', 'Fixture contract\n');
   write(root, 'taste.md', 'Fixture conventions\n');
@@ -78,17 +78,17 @@ function candidate(root) {
   return tree;
 }
 function improvementPass(root, id = 'a') {
-  write(root, `.riff-codex-state/${id}-improvements.json`, []);
-  ok(root, 'improve', 'record', '--phase', id, '--file', `.riff-codex-state/${id}-improvements.json`);
+  write(root, `.riff-data/${id}-improvements.json`, []);
+  ok(root, 'improve', 'record', '--phase', id, '--file', `.riff-data/${id}-improvements.json`);
 }
 function checkpoint(root) {
   ok(root, 'wave', 'checkpoint', 'a', '--summary', 'Fixture feature verified', '--next', 'Consult ROADMAP.yaml and verify delivery');
 }
 function injectFinding(root, severity = 'LOW') {
   // Deliberately seed test state, never a real consumer's state.
-  const state = read(root, '.riff-codex-state/state.json');
+  const state = read(root, '.riff-data/state.json');
   state.securityFindings.push({ kind: 'fixture-warning', severity, summary: 'Synthetic lifecycle warning', phase: 'a', reviewedAt: new Date().toISOString() });
-  write(root, '.riff-codex-state/state.json', state);
+  write(root, '.riff-data/state.json', state);
   return JSON.parse(ok(root, 'observations', 'list')).find((item) => item.kind === 'fixture-warning');
 }
 test.after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -101,9 +101,9 @@ test('discovery enrollment gates activation, preserves review on snapshot, and i
   const legacy = fixture({ enrolled: false });
   ok(legacy, 'wave', 'activate', 'a');
   const root = fixture();
-  const review = read(root, '.riff-codex-state/state.json').discovery.review;
+  const review = read(root, '.riff-data/state.json').discovery.review;
   ok(root, 'discovery', 'snapshot');
-  assert.deepEqual(read(root, '.riff-codex-state/state.json').discovery.review, review);
+  assert.deepEqual(read(root, '.riff-data/state.json').discovery.review, review);
   ok(root, 'discovery', 'check');
   write(root, 'taste.md', 'Revised conventions\n');
   rejected(root, /stale/, 'wave', 'activate', 'a');
@@ -131,9 +131,9 @@ test('enrolled completion needs explicit handling of blocking observations; fina
   improvementPass(root);
   ok(root, 'wave', 'complete', 'a', '--commit', 'HEAD');
   rejected(root, /delivery review/, 'finish', '--check');
-  write(root, '.riff-codex-state/write.lock', { pid: process.pid });
+  write(root, '.riff-data/write.lock', { pid: process.pid });
   rejected(root, /busy/, 'finish', '--review', proof(root, 'delivery', tree));
-  rmSync(path.join(root, '.riff-codex-state/write.lock'));
+  rmSync(path.join(root, '.riff-data/write.lock'));
   ok(root, 'finish', '--review', proof(root, 'delivery', tree));
   ok(root, 'finish', '--check');
   const later = injectFinding(root);
@@ -187,12 +187,12 @@ test('failed unchanged attempts cannot turn into success through repeated review
   git(root, 'add', '--', 'README.md');
   rejected(root, /requires wave retry/, 'wave', 'validate', 'a', '--run', '--command', failCommand, '--paths', '["README.md"]');
   // Another phase of a batch validated since: the correction is still recorded against this phase's own failure.
-  const stateFile = path.join(root, '.riff-codex-state/state.json');
-  writeFileSync(stateFile, JSON.stringify({ ...read(root, '.riff-codex-state/state.json'), lastValidation: { phase: 'other', status: 'pass' } }));
+  const stateFile = path.join(root, '.riff-data/state.json');
+  writeFileSync(stateFile, JSON.stringify({ ...read(root, '.riff-data/state.json'), lastValidation: { phase: 'other', status: 'pass' } }));
   ok(root, 'wave', 'retry', 'a', '--reason', 'Correct fixture cause');
   checkpoint(root);
   ok(root, 'wave', 'resume');
-  assert.equal(read(root, '.riff-codex-state/state.json').phases[0].attempts, 1);
+  assert.equal(read(root, '.riff-data/state.json').phases[0].attempts, 1);
   write(root, 'README.md', 'feature\n');
   git(root, 'add', '--', 'README.md');
   rejected(root, /unchanged|correction/, 'wave', 'validate', 'a', '--run', '--command', failCommand, '--paths', '["README.md"]');

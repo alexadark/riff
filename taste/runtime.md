@@ -10,7 +10,7 @@ A failed HTTP probe does not prove a port is free: a stalled Bun process may sti
 
 ## Interrupted delivery
 
-Reuse candidate-bound validation and review evidence only while intact. Recover a committed phase through the normal completion gates; preserve dirty files and never manufacture a second commit to advance state. Evidence: the interrupted-delivery regression in `test/riff-codex.test.mjs`.
+Reuse candidate-bound validation and review evidence only while intact. Recover a committed phase through the normal completion gates; preserve dirty files and never manufacture a second commit to advance state. Evidence: the interrupted verified commit test in `test/wave.test.mjs`.
 
 ## Historical observations
 

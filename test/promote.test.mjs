@@ -21,7 +21,7 @@ test('production promotion requires reviews and incident capture remains append-
   const functional = proofFile(root, 'functional', candidate);
   assert.match(runCliFailure(root, 'promote', '--apply', '--architecture', architecture, '--roadmap', roadmap), /functional is required/);
   assert.match(runCli(root, 'promote', '--apply', '--architecture', architecture, '--roadmap', roadmap, '--functional', functional), /Scope promoted/);
-  const file = path.join(root, '.riff-codex-state/incident.json');
+  const file = path.join(root, '.riff-data/incident.json');
   writeJson(file, { id: 'incident-1', title: 'Fixture incident', severity: 'low', impact: 'Observed interruption', rootCause: 'Test condition', prevention: 'Regression check' });
   runCli(root, 'incident', 'log', '--evidence', file);
   const before = readFileSync(path.join(root, 'INCIDENTS.md'), 'utf8');

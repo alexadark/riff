@@ -29,7 +29,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { CLI, fixture, PLUGIN_ROOT } from './cli.mjs';
+import { CLI, fixture, PLUGIN_ROOT, testRiffHome } from './cli.mjs';
 
 export const HOSTS_DIR = path.join(PLUGIN_ROOT, 'lib', 'hosts');
 
@@ -81,6 +81,7 @@ function hostEnvironment(root, home, bin, names, extra) {
     ...env,
     HOME: home,
     RIFF_IDEAS_FILE: path.join(home, 'ideas.ndjson'),
+    RIFF_HOME: testRiffHome(),
     PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
     ...extra,
   };

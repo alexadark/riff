@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
-  readdirSync,
-  renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +22,21 @@ export const PLUGIN_ROOT = path.join(REPOSITORY, 'riff');
 
 export const roots = [];
 
+// A RIFF home set in the shell running the tests must never reach a test: each one names its own.
+delete process.env.RIFF_HOME;
+
+// One RIFF home per test process: `riff init` installs the running version there once, never in the real home.
+let riffHome = null;
+export function testRiffHome() {
+  if (!riffHome || !existsSync(riffHome)) {
+    riffHome = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-home-')));
+    roots.push(riffHome);
+  }
+  return riffHome;
+}
+
 export function fixture() {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-codex-test-')));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-test-')));
   roots.push(root);
   execFileSync('git', ['init', '-q'], { cwd: root });
   mkdirSync(path.join(root, '.home'), { recursive: true });
@@ -37,7 +47,7 @@ export function runCli(root, ...args) {
   return execFileSync(process.execPath, [CLI, ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, HOME: path.join(root, '.home'), CODEX_HOME: path.join(root, '.home', '.codex'), RIFF_IDEAS_FILE: path.join(root, '.home', 'ideas.ndjson') },
+    env: { ...process.env, HOME: path.join(root, '.home'), CODEX_HOME: path.join(root, '.home', '.codex'), RIFF_IDEAS_FILE: path.join(root, '.home', 'ideas.ndjson'), RIFF_HOME: testRiffHome() },
   });
 }
 
@@ -47,7 +57,7 @@ export function runCliFailure(root, ...args) {
   } catch (error) {
     return `${error.stderr ?? ''}${error.stdout ?? ''}`;
   }
-  assert.fail(`expected riff-codex ${args.join(' ')} to fail`);
+  assert.fail(`expected riff ${args.join(' ')} to fail`);
 }
 
 export function writeJson(file, value) {
@@ -73,26 +83,6 @@ export function baseState(phases = []) {
   };
 }
 
-// Rebuild the layout a project had before the rename: .riff-codex link and .riff-codex-state directory.
-export function preRenameProject(phases = []) {
-  const root = fixture();
-  runCli(root, 'init', '--project-root', root, '--non-interactive');
-  rmSync(path.join(root, '.riff-codex-state'));
-  rmSync(path.join(root, '.riff-cli'));
-  renameSync(path.join(root, '.riff-data'), path.join(root, '.riff-codex-state'));
-  for (const file of ['.codex/hooks.json', '.git/hooks/pre-commit', '.git/hooks/commit-msg', '.riff-codex-state/config.json']) {
-    writeFileSync(path.join(root, file), readFileSync(path.join(root, file), 'utf8').replaceAll('.riff-cli/', '.riff-codex/').replaceAll('.riff-data/', '.riff-codex-state/'));
-  }
-  for (const name of readdirSync(path.join(root, '.agents', 'skills'))) {
-    const link = path.join(root, '.agents', 'skills', name);
-    const target = readlinkSync(link).replace('.riff-cli/', '.riff-codex/');
-    rmSync(link);
-    symlinkSync(target, link);
-  }
-  writeJson(path.join(root, '.riff-codex-state', 'state.json'), baseState(phases));
-  return root;
-}
-
 export function invokeHook(root, name, input = {}, tool = 'Bash') {
   const result = spawnSync(process.execPath, [CLI, 'hook', name], {
     cwd: root, encoding: 'utf8',
@@ -115,12 +105,12 @@ export function linkedWorktree(root, name) {
 
 export function claudeHookCommand(root, eventName) {
   const settings = JSON.parse(readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8'));
-  return settings.hooks[eventName].flatMap((group) => group.hooks).find((hook) => hook.command.includes('riff-codex-hook:')).command;
+  return settings.hooks[eventName].flatMap((group) => group.hooks).find((hook) => hook.command.includes('riff-managed-hook:')).command;
 }
 
 export function lifecycleFixture(scope = 'production') {
   const root = fixture();
-  writeFileSync(path.join(root, '.gitignore'), '.riff-codex\n.agents/\n.codex/\n.home/\n');
+  writeFileSync(path.join(root, '.gitignore'), '.riff-cli\n.agents/\n.codex/\n.home/\n');
   writeFileSync(path.join(root, 'README.md'), '# Fixture\n');
   execFileSync('git', ['add', '--', '.gitignore', 'README.md'], { cwd: root });
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Fixture baseline'], { cwd: root });
@@ -136,7 +126,7 @@ export function roadmapFixture(root, phases) {
 export const fixturePhase = (id, priority = 'P2', depends_on = []) => ({ id, title: id, outcome: 'Visible result', priority, depends_on });
 
 export function improvementPass(root, id, proposals = []) {
-  const file = path.join(root, '.riff-codex-state', `${id}-improvements.json`);
+  const file = path.join(root, '.riff-data', `${id}-improvements.json`);
   writeJson(file, proposals);
   return runCli(root, 'improve', 'record', '--phase', id, '--file', file);
 }
@@ -144,7 +134,7 @@ export function improvementPass(root, id, proposals = []) {
 // A review artifact as `riff review run` leaves it: the file under the reviews folder and its hash noted
 // through the same function, so the record commands accept it unchanged.
 export function proofFile(root, type, candidate, status = 'pass') {
-  const file = path.join(root, '.riff-codex-state', 'reviews', `${type}-review.json`);
+  const file = path.join(root, '.riff-data', 'reviews', `${type}-review.json`);
   const runAt = new Date().toISOString();
   writeJson(file, { version: 1, candidate, type, status, summary: 'Fixture review', reviewer: { id: 'fresh-test-reviewer', independent: true }, evidence: ['README.md:1 inspected'], findings: [], reviewedBy: 'riff review run', runAt });
   noteWrittenArtifact(root, file, { type, candidate, runAt });

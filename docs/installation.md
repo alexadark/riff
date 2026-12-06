@@ -14,7 +14,7 @@ You need:
 - **Git**, which keeps a history of changes to your project.
 - **Node.js 20 or newer**, which runs RIFF's commands. Its installer includes **npm**.
 - **Bun**, which runs the local dashboard. RIFF's installation check also requires it.
-- **Access to the private GitHub repository** `alexadark/riff-codex`.
+- **Access to the private GitHub repository** `alexadark/riff`.
 - **The Codex CLI signed in to ChatGPT** (`codex login`), recommended even if you build in Claude Code. The catalog's default reviewer runs through it, so another model family reviews the work. Without it, [declare another reviewer](#independent-reviews) for the project.
 
 To see which tools are already installed, run these in Terminal:
@@ -31,32 +31,33 @@ codex login status
 
 A version number means the tool is available. If Terminal says a command cannot be found, install that tool before continuing. If GitHub refuses the download, check that you're signed in with an account that has access to the repository.
 
-## Download RIFF once
+## Download and install RIFF once
 
 In Terminal:
 
 ```sh
-git clone https://github.com/alexadark/riff-codex.git ~/riff-codex
-cd ~/riff-codex
+git clone https://github.com/alexadark/riff.git ~/riff
+cd ~/riff
 npm install
 npm link
+riff install
 ```
 
-`npm install` downloads what RIFF needs. `npm link` makes the `riff` command available on your computer. The older name `riff-codex` still works as an alias. There is no published npm package to install instead.
+`npm install` downloads what RIFF needs. `npm link` makes the `riff` command available on your computer. There is no published npm package to install instead.
 
-Keep `~/riff-codex` in place. Projects refer to that folder rather than receiving separate copies of RIFF. You can choose another permanent folder if you prefer.
+`riff install` copies this version of RIFF into `~/.riff/versions/<version>/`, for example `~/.riff/versions/0.5.0/`. Projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running `riff install` again changes nothing. It refuses to overwrite an installed version whose content differs: raise the version number instead. To keep the copies somewhere else, set the `RIFF_HOME` environment variable to that folder before running any `riff` command.
 
-If you already downloaded this repository, use its existing folder and run the last two commands there. You don't need a second copy.
+If you already downloaded this repository, use its existing folder and run the last three commands there. You don't need a second copy.
 
 ## Register the Claude Code plugin once
 
-Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, from the RIFF folder:
+Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the installed version:
 
 ```sh
-claude plugin marketplace add ~/riff-codex/riff
+claude plugin marketplace add ~/.riff/versions/0.5.0
 ```
 
-This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it. You can skip this step if you only use Codex.
+Replace `0.5.0` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses. You can skip this step if you only use Codex.
 
 ## Connect a project
 
@@ -80,10 +81,12 @@ RIFF asks about the project scope, conversation language, document language, exp
 
 Initialization connects the tools. It doesn't write your product plan or build your application yet. It creates:
 
-- `.riff-cli`, a link to your RIFF folder, and `.riff-data/`, the project's RIFF state. Both stay out of Git.
+- `.riff-cli`, a link to the installed version of RIFF (`~/.riff/versions/<version>`), and `.riff-data/`, the project's RIFF state. Both stay out of Git. If that version isn't installed yet, `init` installs it first.
 - Git hooks that check commits.
 - For Claude Code, `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 400,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
-- For Codex, `.codex/hooks.json` and the skill links under `.agents/skills/riff-codex-*`.
+- For Codex, `.codex/hooks.json`, the skill links under `.agents/skills/riff-*` and the agent links under `.codex/agents/riff-*`.
+
+Every hook command, skill link and plugin entry goes through `.riff-cli`. None of them holds a copy of a skill or any logic of its own.
 
 ## Check the installation
 
@@ -91,7 +94,7 @@ Initialization connects the tools. It doesn't write your product plan or build y
 riff doctor
 ```
 
-Read any `ERROR` or `WARN` line. A missing roadmap is normal before your first `start` or `onboard`. Later, `doctor` also checks the run contract, the reviewer budgets, and lists leftover linked worktrees with the reason each one stays (see [Worktrees](#worktrees)).
+`doctor` prints the RIFF version the project uses and the newer versions installed on your computer. Read any `ERROR` or `WARN` line. A missing roadmap is normal before your first `start` or `onboard`. Later, `doctor` also checks the run contract, the reviewer budgets, and lists leftover linked worktrees with the reason each one stays (see [Worktrees](#worktrees)).
 
 For Claude Code, `doctor` checks the hooks, the compaction setting, the plugin marketplace, and that `claude` is available. If it reports the marketplace missing, run the command from [Register the Claude Code plugin once](#register-the-claude-code-plugin-once).
 
@@ -175,7 +178,7 @@ See [worktree sweep](../riff/references/worktrees.md).
 
 A skill is a named instruction you choose in Codex, such as "start" or "wave." There are two ways Codex gets them:
 
-- **Project installation:** `riff init` adds the RIFF skills to the project. Open the project in a fresh Codex session, then select the relevant RIFF entry in the skill picker. The entries are stored under `.agents/skills/riff-codex-*`.
+- **Project installation:** `riff init` adds the RIFF skills to the project. Open the project in a fresh Codex session, then select the relevant RIFF entry in the skill picker. The entries are stored under `.agents/skills/riff-*`.
 - **Native RIFF plugin:** enabling the local plugin from this checkout's `riff/` folder supplies the exact `$riff:start`, `$riff:wave` and other `$riff:...` names. Its definition is in `riff/.codex-plugin/plugin.json`. `npm link` and `riff init` don't enable that plugin in Codex.
 
 If `$riff:wave` isn't recognized, use the project skill picker after reopening the session.
@@ -216,42 +219,60 @@ Use `--mode off` to disable advice. Switching to `local` or `off` revokes the pe
 
 ## Update RIFF
 
-Because your projects use the same RIFF folder, an update can affect all of them. Finish active work before updating.
+An update reaches a project only when you switch that project to the new version. A project in the middle of a phase keeps the RIFF it started with.
 
 In the RIFF folder, check for your own edits first:
 
 ```sh
-cd ~/riff-codex
+cd ~/riff
 git status
 ```
 
-If it reports a clean working tree, download the update:
+If it reports a clean working tree, download the update and install the new version beside the old ones:
 
 ```sh
 git pull --ff-only
 npm install
+riff install
 ```
 
-Then run the following once in each project using RIFF. It refreshes the installation files for both hosts and preserves the project brief, roadmap and preferences:
+Then, in each project, once no phase is active:
 
 ```sh
-riff resync
+riff use 0.6.0
 riff doctor
 ```
 
-Projects linked to that folder immediately read its updated files. Start a fresh session to load updated skill instructions; a running conversation may keep earlier ones. Restart an already-running dashboard and reload its page when an update changes the dashboard server.
+Replace `0.6.0` with the version `riff install` printed. `riff use` records the version in `.riff-data/config.json`, points `.riff-cli` at it and refreshes the installation files for both hosts. It preserves the project brief, roadmap and preferences, and it's refused while a phase is active. `riff doctor` lists the newer versions installed, so you can see which projects are behind.
 
-A different RIFF folder or another machine needs its own update. If Git reports local edits or refuses the update, keep those edits and resolve the reported issue before continuing.
+Start a fresh session to load updated skill instructions; a running conversation may keep earlier ones. Restart an already-running dashboard and reload its page when an update changes the dashboard server. Another machine needs its own update.
 
-### Projects connected before the rename
+`riff resync` refreshes a project's links and hooks without changing its version.
 
-Projects connected before RIFF was renamed have `.riff-codex` and `.riff-codex-state/`. When no phase is active, `riff resync` moves the state to `.riff-data/`, after a full backup in `.riff-data/backups/`, and adds the `.riff-cli` link. The old names stay as links so nothing breaks. If a phase is active, the move waits and `resync` says so; run it again once the phase is finished.
+### Projects connected before this version
+
+Projects connected before installed versions existed link to the downloaded folder, and older ones still carry the earlier name of RIFF in their framework link, state folder, skill links and hook identifiers. They keep working as they are, and `riff doctor` warns about each of these. Move them with `riff relink`, once no phase is active:
+
+```sh
+riff relink /path/to/project-one /path/to/project-two --dry-run
+riff relink /path/to/project-one /path/to/project-two --apply
+```
+
+Without a path it works on the current project. `--dry-run` lists every link, hook identifier, skill link, marketplace path and folder name it would change, and changes nothing. `--apply` makes those changes after a backup under `~/.riff/backups/relink/`. It never edits the content of the project's state, running it twice changes nothing the second time, and it's refused while a phase is active. Projects of the original RIFF framework, with `.riff` and `.riff-state/`, are left untouched.
+
+Once every project is relinked, print the steps left on your computer:
+
+```sh
+riff relink --machine --dry-run
+```
+
+It prints, as commands, how to rename the folder of the original framework, rename your RIFF folder, rename the hosted repository and update the remotes. RIFF runs none of them. Run them yourself when you're ready.
 
 ## Common setup problems
 
 | What you see | What to do |
 | --- | --- |
-| `riff: command not found` | Run `npm link` in the permanent RIFF folder, then reopen Terminal. |
+| `riff: command not found` | Run `npm link` in the RIFF folder, then reopen Terminal. |
 | GitHub access denied | Check the signed-in account and its access to the private repository. |
 | RIFF can't find a Git project | Enter your application's folder. For a new project, run `git init` there first. |
 | `/riff:wave` is missing in Claude Code | Run `riff doctor`. Register the marketplace if it's missing, then open a new session in the project. |
@@ -260,7 +281,8 @@ Projects connected before RIFF was renamed have `.riff-codex` and `.riff-codex-s
 | Bun is missing | Install Bun, then run `riff doctor` again. |
 | `riff doctor` warns about `reviewer codex` | Install the Codex CLI or run `codex login`, or [declare another reviewer](#independent-reviews). Until then, a review that reaches no reviewer fails and names each one it tried. |
 | `riff preflight` reports a missing access | Provide it (set the variable, sign the CLI in, start the service), then run `riff preflight` again. |
-| The framework folder can't be found | Restore it to its original location. See the [technical reference](technical-reference.md) before changing existing links. |
+| `riff doctor` warns about a working checkout | The project still links to the downloaded folder. Run `riff relink --dry-run`, then `riff relink --apply` once no phase is active. |
+| An installed version can't be found | Run `riff install` from a RIFF folder at that version, or switch the project with `riff use VERSION`. |
 
 ## System-managed hooks on macOS
 

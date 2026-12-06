@@ -39,7 +39,7 @@ Without RIFF state:
 
 `start` installs RIFF in a new project. In a repository that already has code, `onboard` owns the repository plumbing: it runs `riff init --check` first and installs only when nothing else is working on the repository.
 
-The install command is `node <RIFF source>/riff/bin/riff.mjs init --non-interactive --language <en|fr> --autonomy <loop|guided>`, with `--scope scratch` for a prototype. Without a terminal, `init` takes the defaults silently (language `en`, scope `production`, autonomy `loop`), so pass them explicitly.
+Install RIFF on the machine with `riff install`, which copies the running version into `<riff home>/versions/<version>/` (`~/.riff` unless `RIFF_HOME` is set) and changes nothing when it's already there. Then connect the project with `riff init --non-interactive --language <en|fr> --autonomy <loop|guided>`, with `--scope scratch` for a prototype; `.riff-cli` then links to that installed version, never to a working checkout. Without a terminal, `init` takes the defaults silently (language `en`, scope `production`, autonomy `loop`), so pass them explicitly. Switching a project to another installed version is `riff use VERSION`, and moving a project connected earlier is `riff relink`; both are refused while a phase is active.
 
 ## Subagents and workers
 

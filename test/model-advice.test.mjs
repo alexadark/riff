@@ -126,7 +126,7 @@ test('CLI integration preserves wave state, consent, projections and private inp
   try {
     execFileSync('git', ['init', '-q'], { cwd: directory });
     execFileSync(process.execPath, [cli, 'init', '--non-interactive'], { cwd: directory, env });
-    const stateFile = path.join(directory, '.riff-codex-state/state.json');
+    const stateFile = path.join(directory, '.riff-data/state.json');
     const readState = () => JSON.parse(readFileSync(stateFile, 'utf8'));
     const initial = readState();
     initial.phases = [{ id: 'test', status: 'active', attempts: 1 }];
@@ -146,7 +146,7 @@ test('CLI integration preserves wave state, consent, projections and private inp
     assert.deepEqual(readState().activeWave, base.activeWave);
     assert.deepEqual(readState().model, base.model);
     assert.ok(!readFileSync(stateFile, 'utf8').includes('PRIVATE INPUT SENTINEL'));
-    assert.ok(!readFileSync(path.join(directory, '.riff-codex-state/events.ndjson'), 'utf8').includes('PRIVATE INPUT SENTINEL'));
+    assert.ok(!readFileSync(path.join(directory, '.riff-data/events.ndjson'), 'utf8').includes('PRIVATE INPUT SENTINEL'));
     assert.equal(run(['model-advice', 'configure', '--mode', 'jev'], {}).status, 1);
     assert.equal(invoke('model-advice', 'configure', '--mode', 'jev', '--allow-jev-summary').allowJevSummary, true);
     assert.equal(JSON.parse(run(args, request).stdout).providerStatus, 'missing-key');
@@ -156,7 +156,7 @@ test('CLI integration preserves wave state, consent, projections and private inp
     assert.equal(run(args, brief({ phase: 'missing' })).status, 1);
     const hooks = readFileSync(path.join(directory, '.codex/hooks.json'), 'utf8');
     assert.ok(!hooks.includes('model-advice'));
-    assert.equal(realpathSync(path.join(directory, '.agents/skills/riff-codex-wave')), path.join(root, 'riff/skills/wave'));
+    assert.equal(realpathSync(path.join(directory, '.agents/skills/riff-wave')), path.join(realpathSync(path.join(directory, '.riff-cli')), 'skills/wave'));
     assert.deepEqual(invoke('model-advice', 'catalog'), catalog);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

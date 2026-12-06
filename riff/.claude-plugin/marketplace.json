@@ -1,17 +1,17 @@
 {
   "name": "riff",
   "owner": {
-    "name": "Alexandra Spalato"
+    "name": "RIFF"
   },
-  "description": "RIFF for Claude Code: product discovery, vertical roadmaps and waves",
+  "description": "RIFF: product discovery, vertical roadmaps and waves. The skills and hooks run from the installed copy of RIFF.",
   "plugins": [
     {
       "name": "riff",
       "source": ".",
       "version": "0.5.0",
-      "description": "RIFF skills (/riff:start, /riff:wave, /riff:quick...) and model-profile subagents",
+      "description": "RIFF: product discovery, vertical roadmaps and waves. The skills and hooks run from the installed copy of RIFF.",
       "author": {
-        "name": "Alexandra Spalato"
+        "name": "RIFF"
       },
       "skills": [
         "./skills/add-phase",

@@ -115,7 +115,7 @@ export function fixture() {
   git(root, 'init', '-q');
   for (const via of ['codex', 'claude', 'opencode']) { write(root, `.fixture-home/fake-${via}`, FAKE); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
   plan(root, {});
-  write(root, '.gitignore', '.fixture-home/\n.riff-codex\n.agents/\n.codex/\n.claude/\n');
+  write(root, '.gitignore', '.fixture-home/\n.riff-cli\n.agents/\n.codex/\n.claude/\n');
   write(root, 'README.md', 'baseline\n');
   write(root, 'PROJECT.md', 'Fixture contract\n');
   write(root, 'taste.md', 'Fixture conventions\n');

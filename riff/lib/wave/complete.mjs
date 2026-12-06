@@ -16,6 +16,8 @@ export const takesPhase = true;
 export const usage = { wave: [
     "riff wave complete phase-1 --commit HEAD",
     "riff wave complete phase-1 --commit HEAD --accept-risks --reason \"owner decision\"   (owner instruction only)",
+    "riff wave complete phase-1 --review FILE   (records the verdict of a background review)",
+    "riff wave complete phase-1 --best-attempt   (at the review round limit, when the run contract keeps the best attempt)",
   ] };
 
 export function completePhase(root, state, phase, commit) {

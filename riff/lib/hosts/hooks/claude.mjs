@@ -10,10 +10,19 @@ export const CLAUDE_PLUGINS = [`riff@${CLAUDE_MARKETPLACE}`];
 // Plugins RIFF once enabled and no longer ships; resync removes them from project settings.
 export const RETIRED_CLAUDE_PLUGINS = [`riff-cockpit@${CLAUDE_MARKETPLACE}`];
 
+// The marketplace entry of a project: the RIFF copy its framework link resolves to.
+function marketplaceEntry(frameworkRoot) {
+  return { source: { source: 'directory', path: frameworkRoot } };
+}
+
 export function mergeClaudeSettings(existing, script = CLI_SCRIPT) {
   const settings = existing ?? {};
   if (typeof settings !== 'object' || Array.isArray(settings)) throw new Error(`${CLAUDE_SETTINGS} root must be an object`);
   settings.hooks = mergeHooks({ hooks: settings.hooks }, script, false, false, 'claude').hooks;
+  if (script?.frameworkRoot) {
+    if (settings.extraKnownMarketplaces !== undefined && (typeof settings.extraKnownMarketplaces !== 'object' || Array.isArray(settings.extraKnownMarketplaces))) throw new Error(`${CLAUDE_SETTINGS} extraKnownMarketplaces must be an object`);
+    settings.extraKnownMarketplaces = { ...settings.extraKnownMarketplaces, [CLAUDE_MARKETPLACE]: marketplaceEntry(script.frameworkRoot) };
+  }
   settings.autoCompactWindow ??= CLAUDE_COMPACT_WINDOW;
   if (settings.enabledPlugins !== undefined && (typeof settings.enabledPlugins !== 'object' || Array.isArray(settings.enabledPlugins))) throw new Error(`${CLAUDE_SETTINGS} enabledPlugins must be an object`);
   settings.enabledPlugins ??= {};

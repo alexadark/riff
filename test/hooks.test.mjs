@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -12,7 +13,7 @@ import {
 import { homedir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { claudeHookCommand, cleanup, CLI, fixture, fixturePhase, gitCommit, invokeHook, lifecycleFixture, linkedWorktree, PLUGIN_ROOT, REPOSITORY, roadmapFixture, runCli } from './helpers/cli.mjs';
+import { claudeHookCommand, cleanup, CLI, fixture, fixturePhase, gitCommit, invokeHook, lifecycleFixture, linkedWorktree, REPOSITORY, roadmapFixture, runCli } from './helpers/cli.mjs';
 
 test.after(cleanup);
 
@@ -34,7 +35,7 @@ test('session start exposes portable taste guidance without modifying shared con
     assert.match(hook.additionalContext, /verify the rendered result in the browser/);
     assert.match(hook.additionalContext, /learn-stack skill/);
     for (const relative of ['references/taste.md', 'references/taste/frontend.md', 'references/taste/stacks/nowstack.md', 'skills/learn-stack/SKILL.md']) {
-      assert.equal(existsSync(path.join(root, '.riff-codex', relative)), true, relative);
+      assert.equal(existsSync(path.join(root, '.riff-cli', relative)), true, relative);
     }
     assert.equal(readFileSync(path.join(root, 'taste.md'), 'utf8'), taste);
     assert.equal(existsSync(path.join(root, 'taste')), false, 'init and session start do not bootstrap project taste');
@@ -86,7 +87,7 @@ test('Git hooks resolve the CLI from the main checkout in a linked worktree', ()
   assert.ok(existsSync(path.join(root, '.riff-data', 'state.json')), 'init creates the main checkout state');
   const hook = readFileSync(path.join(root, '.git', 'hooks', 'pre-commit'), 'utf8');
   assert.match(hook, /--git-common-dir/);
-  assert.ok(hook.includes(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs')), 'the wrapper keeps an absolute install path as a fallback');
+  assert.ok(hook.includes(path.join(realpathSync(path.join(root, '.riff-cli')), 'bin', 'riff.mjs')), 'the wrapper keeps the absolute path of the installed copy as a fallback');
 
   const main = gitCommit(root, '--allow-empty', '-m', 'Main checkout commit');
   assert.equal(main.status, 0, main.stderr);
@@ -116,7 +117,7 @@ test('Git hooks without any reachable CLI skip checkouts without state and block
   const worktree = linkedWorktree(root, 'offline');
   for (const name of ['pre-commit', 'commit-msg']) {
     const file = path.join(root, '.git', 'hooks', name);
-    writeFileSync(file, readFileSync(file, 'utf8').replaceAll(path.join(PLUGIN_ROOT, 'bin', 'riff.mjs'), path.join(root, 'missing-install', 'bin', 'riff.mjs')));
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll(path.join(realpathSync(path.join(root, '.riff-cli')), 'bin', 'riff.mjs'), path.join(root, 'missing-install', 'bin', 'riff.mjs')));
   }
   renameSync(path.join(root, '.riff-cli'), path.join(root, '.riff-cli-away'));
   try {
@@ -150,7 +151,7 @@ test('Claude Code session hooks resolve the CLI in a linked worktree without cre
   assert.equal(existsSync(path.join(worktree, '.riff-data')), false, 'session hooks never create state in a worktree without it');
 
   const settings = JSON.parse(readFileSync(path.join(root, '.claude', 'settings.local.json'), 'utf8'));
-  const postMatchers = settings.hooks.PostToolUse.filter((group) => group.hooks.some((hook) => hook.command.includes('riff-codex-hook:'))).map((group) => group.matcher);
+  const postMatchers = settings.hooks.PostToolUse.filter((group) => group.hooks.some((hook) => hook.command.includes('riff-managed-hook:'))).map((group) => group.matcher);
   assert.deepEqual(postMatchers, ['Edit|Write|MultiEdit|NotebookEdit|mcp__.*'], 'Claude Code Bash calls skip the post-edit hook');
 
   const main = runHook(root, 'SessionStart', { source: 'startup' });

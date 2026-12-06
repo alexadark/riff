@@ -40,7 +40,7 @@ function runCliFailure(root, ...args) {
   } catch (error) {
     return `${error.stderr ?? ''}${error.stdout ?? ''}`;
   }
-  assert.fail(`expected riff-codex ${args.join(' ')} to fail`);
+  assert.fail(`expected riff ${args.join(' ')} to fail`);
 }
 
 function writeJson(file, value) {
@@ -49,7 +49,7 @@ function writeJson(file, value) {
 }
 
 function stateFile(root) {
-  return path.join(root, '.riff-codex-state', 'state.json');
+  return path.join(root, '.riff-data', 'state.json');
 }
 
 test.after(() => {
@@ -94,7 +94,7 @@ phases:
   state.phases.find((phase) => phase.id === 'completed').validation = { phase: 'completed', status: 'pass', candidate: 'tree', evidence: { path: 'evidence.json', hash: 'hash' } };
   state.phases.find((phase) => phase.id === 'referenced').attempts = 1;
   writeJson(stateFile(root), state);
-  writeJson(path.join(root, '.riff-codex-state', 'receipts', 'referenced-functional.json'), { phase: 'referenced', status: 'pass', candidate: 'tree' });
+  writeJson(path.join(root, '.riff-data', 'receipts', 'referenced-functional.json'), { phase: 'referenced', status: 'pass', candidate: 'tree' });
 
   const beforeDrift = readFileSync(stateFile(root));
   writeFileSync(path.join(root, 'ROADMAP.yaml'), `version: 1
@@ -181,7 +181,7 @@ phases:
   const currentState = JSON.parse(readFileSync(stateFile(root), 'utf8'));
   currentState.reviews.functional = null;
   writeJson(stateFile(root), currentState);
-  unlinkSync(path.join(root, '.riff-codex-state', 'receipts', 'referenced-functional.json'));
+  unlinkSync(path.join(root, '.riff-data', 'receipts', 'referenced-functional.json'));
   const beforeRemoval = readFileSync(stateFile(root));
   writeFileSync(path.join(root, 'ROADMAP.yaml'), `version: 1
 project:
@@ -208,7 +208,7 @@ phases:
   const receiptState = JSON.parse(readFileSync(stateFile(root), 'utf8'));
   receiptState.phases.find((phase) => phase.id === 'referenced').attempts = 0;
   writeJson(stateFile(root), receiptState);
-  writeJson(path.join(root, '.riff-codex-state', 'receipts', 'referenced-functional.json'), { phase: 'referenced', status: 'pass', candidate: 'tree' });
+  writeJson(path.join(root, '.riff-data', 'receipts', 'referenced-functional.json'), { phase: 'referenced', status: 'pass', candidate: 'tree' });
   const beforeReceiptRemoval = readFileSync(stateFile(root));
   assert.match(runCliFailure(root, 'wave', 'sync'), /cannot remove referenced phase referenced/);
   assert.deepEqual(readFileSync(stateFile(root)), beforeReceiptRemoval);
@@ -235,12 +235,12 @@ phase-pending:
   runCli(root, 'wave', 'sync');
 
   const receipt = { phase: 'done', type: 'functional', status: 'pass', candidate: 'completed-tree', unknown: { keep: true } };
-  const receiptFile = path.join(root, '.riff-codex-state', 'receipts', 'done-functional.json');
+  const receiptFile = path.join(root, '.riff-data', 'receipts', 'done-functional.json');
   writeJson(receiptFile, receipt);
   const state = JSON.parse(readFileSync(stateFile(root), 'utf8'));
   const completed = state.phases.find((phase) => phase.id === 'done');
   completed.commit = 'completed-commit';
-  state.reviews.functional = { ...receipt, evidence: { path: '.riff-codex-state/receipts/done-functional.json', hash: 'fixture' } };
+  state.reviews.functional = { ...receipt, evidence: { path: '.riff-data/receipts/done-functional.json', hash: 'fixture' } };
   writeJson(stateFile(root), state);
   const receiptBytes = readFileSync(receiptFile);
 
@@ -323,7 +323,7 @@ phase-new:
   old.commit = 'historical-commit';
   old.validation = { status: 'pass', candidate: 'historical-tree' };
   writeJson(stateFile(root), state);
-  const receiptFile = path.join(root, '.riff-codex-state', 'receipts', 'old-functional.json');
+  const receiptFile = path.join(root, '.riff-data', 'receipts', 'old-functional.json');
   writeJson(receiptFile, { status: 'pass', candidate: 'historical-tree' });
   const receipt = readFileSync(receiptFile);
   const before = readFileSync(stateFile(root));
