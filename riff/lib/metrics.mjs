@@ -166,6 +166,45 @@ function unloggedReview(events) {
 
 const reviewsKnown = (run, context) => !run.events.some((event) => REVIEW_RECORD.test(event.type) && context.unloggedReview(event));
 
+// Reviews that ran in the background (P-022): a phase completed with them pending names their phase, type and tree.
+function backgroundReviews(events) {
+  const keys = new Set();
+  const phaseTypes = new Set();
+  for (const event of events) {
+    if (event.type !== 'phase_completed' || !Array.isArray(event.reviewPending?.types)) continue;
+    for (const type of event.reviewPending.types) {
+      keys.add(reviewKey(type, { phase: event.phase, candidate: event.reviewPending.tree }));
+      phaseTypes.add(`${type}\u0000${event.phase}`);
+    }
+  }
+  return {
+    // A log without background reviews keeps the figures it had before P-022: this one is left out.
+    any: keys.size > 0 || events.some((event) => event.type === 'review_wait'),
+    has: (event) => keys.has(reviewKey(reviewType(event), event)),
+    timedOut: (event) => phaseTypes.has(`${reviewType(event)}\u0000${event.phase}`),
+  };
+}
+
+// The milliseconds a review ran: from the `runAt` of its artifact to its `review_run` event; a timeout lasts its
+// limit. Null when unknown.
+function reviewSpan(event, context) {
+  if (event.type === 'review_timeout') return Number.isFinite(Number(event.minutes)) ? [time(event) - Number(event.minutes) * 60_000, time(event)] : null;
+  const started = Date.parse(context.artifact(event.artifact)?.runAt);
+  return Number.isFinite(started) ? [Math.min(started, time(event)), time(event)] : null;
+}
+
+// The length of the union of [start, end] spans, so reviews run side by side count once.
+function coveredMs(spans) {
+  let total = 0;
+  let reach = -Infinity;
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    if (end <= reach) continue;
+    total += end - Math.max(start, reach);
+    reach = end;
+  }
+  return total;
+}
+
 // Each figure of a run, in the order of D-009. A figure reads the run's events, or the whole selected
 // stream when it depends on what happened before (a pass, a failure) or after (the next activity).
 export const FIGURES = {
@@ -187,6 +226,23 @@ export const FIGURES = {
     }
     if (waiting?.run === run) return null;
     return Math.round(total / 1000);
+  },
+  // Time the build waited on reviews. A blocking review holds the build for its whole run (reviews side by side
+  // count once); one that runs in the background holds it only while `riff finish --wait-reviews` waits for it
+  // (`review_wait`). An unavailable review, or one whose artifact can't be read, makes the blocking figure unknown.
+  review_waiting_seconds(run, context) {
+    if (!reviewsKnown(run, context)) return null;
+    const spans = [];
+    let unknown = false;
+    for (const event of run.events) {
+      if (event.type === 'review_unavailable') { unknown = true; continue; }
+      if (event.type === 'review_run' ? context.background.has(event) : event.type !== 'review_timeout' || context.background.timedOut(event)) continue;
+      const span = reviewSpan(event, context);
+      if (span) spans.push(span);
+      else unknown = true;
+    }
+    const waited = run.events.filter((event) => event.type === 'review_wait' && event.background === true).reduce((sum, event) => sum + (Number(event.waited_ms) || 0), 0);
+    return { blocking: unknown ? null : Math.round(coveredMs(spans) / 1000), background: Math.round(waited / 1000) };
   },
   reviews(run, context) {
     if (!reviewsKnown(run, context)) return null;
@@ -265,13 +321,16 @@ export function projectMetrics(root, { since = null, until = null, label = root 
   if (!found) return { root: label, log_found: false, runs: [] };
   const selected = selectPeriod(events, { since, until });
   const { runs, stream } = groupRuns(selected);
-  const context = { stream, artifact: artifactReader(root), unloggedReview: unloggedReview(events) };
+  const context = { stream, artifact: artifactReader(root), unloggedReview: unloggedReview(events), background: backgroundReviews(events) };
   return {
     root: label,
     log_found: true,
     runs: runs.map((run) => {
       const entry = { id: run.id, bounded_by: run.bounded_by };
-      for (const [name, figure] of Object.entries(FIGURES)) entry[name] = figure(run, context);
+      for (const [name, figure] of Object.entries(FIGURES)) {
+        if (name === 'review_waiting_seconds' && !context.background.any) continue;
+        entry[name] = figure(run, context);
+      }
       Object.defineProperty(entry, 'label', { value: runLabel(run), enumerable: false });
       return entry;
     }),
@@ -314,6 +373,10 @@ export function totalMetrics(projects) {
     stops,
     questions: Object.values(stops).reduce((sum, value) => sum + value, 0),
     waiting_seconds: sumOrNull(runs.map((run) => run.waiting_seconds)),
+    ...(runs.some((run) => 'review_waiting_seconds' in run) ? { review_waiting_seconds: runs.some((run) => !run.review_waiting_seconds) ? null : {
+      blocking: sumOrNull(runs.map((run) => run.review_waiting_seconds.blocking)),
+      background: sumOrNull(runs.map((run) => run.review_waiting_seconds.background)),
+    } } : {}),
     reviews,
     reviews_repeated_after_pass: sumOrNull(runs.map((run) => run.reviews_repeated_after_pass)),
     dossier_reviews: sumOrNull(runs.map((run) => run.dossier_reviews)),
@@ -358,6 +421,8 @@ function figureLines(figures, indent) {
     for (const cause of STOP_CAUSES) lines.push(`  ${CAUSE_LABELS[cause]}: ${figures.stops[cause]}`);
   }
   lines.push(`Waiting time after stops: ${formatSeconds(figures.waiting_seconds)}`);
+  const onReviews = figures.review_waiting_seconds;
+  if (onReviews !== undefined) lines.push(`Waiting on reviews: ${onReviews ? `blocking ${formatSeconds(onReviews.blocking)}, background ${formatSeconds(onReviews.background)}` : 'unknown'}`);
   if (figures.reviews === null) lines.push('Reviews: unknown');
   else if (!figures.reviews.length) lines.push('Reviews: none');
   else {

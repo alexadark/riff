@@ -11,6 +11,7 @@ import { deferredEntries, finishCheckText, listLine } from '../deferred.mjs';
 import { checkTerminalPhaseEvidence, discoveryEnrolled, discoveryGate, pendingObservationError, proofVerdict, reviewArtifact } from '../gates.mjs';
 import { formatSeconds, projectMetrics, STOP_CAUSES } from '../metrics.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
+import { waitForBackgroundReviews } from '../review/background.mjs';
 import { readRunContract } from '../run-contract.mjs';
 import { closeOpenRun, currentRun } from '../run.mjs';
 import { localPath } from '../safety.mjs';
@@ -37,7 +38,8 @@ const NEEDED = {
 function phaseLine(phase, aside, byId) {
   const title = `${phase.id}${phase.title ? ` ${phase.title}` : ''}`;
   if (phase.status === 'completed') {
-    const at = phase.commit ? ` at ${phase.commit.slice(0, 12)}` : '';
+    // A review that failed in the background names the correction phase whose completion covers it.
+    const at = `${phase.commit ? ` at ${phase.commit.slice(0, 12)}` : ''}${phase.correction ? `; its ${phase.correction.type} review failed in the background, corrected by ${phase.correction.id}` : ''}`;
     if (phase.acceptance?.source === 'best-attempt') return `- ${title}: accepted as best attempt${at}, ${phase.acceptance.risks.length} open finding(s) kept as residual risks. Question: ${phase.acceptance.question}`;
     if (phase.acceptance) return `- ${title}: completed${at}, accepted by the owner with ${phase.acceptance.risks.length} residual risk(s): ${clip(phase.acceptance.reason, 200)}`;
     return `- ${title}: completed${at}`;
@@ -59,6 +61,7 @@ function figureLines(root, runId) {
   return [
     `- Stops that needed a human: ${known(stops)}${causes.length ? ` (${causes.join(', ')})` : ''}`,
     `- Waiting time after stops: ${formatSeconds(figures.waiting_seconds)}`,
+    ...(figures.review_waiting_seconds === undefined ? [] : [`- Waiting on reviews: ${figures.review_waiting_seconds ? `blocking ${formatSeconds(figures.review_waiting_seconds.blocking)}, background ${formatSeconds(figures.review_waiting_seconds.background)}` : 'unknown'}`]),
     `- Reviews: ${reviews ? `${reviews.count}, ${reviews.failed} failed` : 'unknown'}; repeated after a pass: ${known(figures.reviews_repeated_after_pass)}`,
     `- Phases completed: ${known(figures.phases_completed)}, without a failed validation or review: ${known(figures.phases_first_time)}`,
   ];
@@ -159,9 +162,11 @@ function cmdFinish(tokens) {
 
 // Recording a delivery review writes state under the lock. The check reads, then on success writes the final report
 // and its event, and closes the run under the lock.
+// `riff finish --wait-reviews` (review/background.mjs) waits for the background reviews of the run without the lock.
 export function main(tokens) {
   try {
-    if (!parseOptions(tokens).review) cmdFinish(tokens);
+    if (parseOptions(tokens).wait_reviews === true) waitForBackgroundReviews(gitRoot());
+    else if (!parseOptions(tokens).review) cmdFinish(tokens);
     else withLock(gitRoot(), () => cmdFinish(tokens));
   } catch (error) { fail(error.message); }
 }

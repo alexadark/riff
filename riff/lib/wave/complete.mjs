@@ -4,6 +4,7 @@ import { candidateTree } from '../core/git.mjs';
 import { activePhase, activePhases, addDecision, dependenciesComplete, inActiveWave, saveState, selectPhase, setActiveWave } from '../core/state.mjs';
 import { openDeferredFor, openedText, verifyLaterItems } from '../deferred.mjs';
 import { phaseProof, proofVerdict, requireEnrolledCompletionGates, requireImprovementPass, reviewTypesFor } from '../gates.mjs';
+import { recordBackgroundReview } from '../review/background.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { readRunContract } from '../run-contract.mjs';
 import { sweepAfterCompletion } from '../worktrees.mjs';
@@ -24,15 +25,19 @@ export function completePhase(root, state, phase, commit) {
   const commitTree = run('git', ['rev-parse', `${commit}^{tree}`], { cwd: root });
   if (run('git', ['rev-parse', commit], { cwd: root }) !== run('git', ['rev-parse', 'HEAD'], { cwd: root })) throw new Error('completion must refer to current HEAD');
   // A commit that differs from the validated and reviewed tree only in planning documents keeps that evidence.
-  const { tree, files, failure } = phaseProof(root, state, phase, commitTree);
+  const { tree, files, failure, pending } = phaseProof(root, state, phase, commitTree);
   if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `a passing ${failure.kind} receipt with intact evidence for the exact ${failure.kind === 'security' ? 'sensitive ' : ''}commit tree is required`);
   requireEnrolledCompletionGates(root, state, phase);
   requireImprovementPass(state, phase);
   if (files.length) phase.planningDifference = { tree, commit_tree: commitTree, files };
   else delete phase.planningDifference;
+  // A review running in the background (review_mode background) doesn't hold the completion: the phase keeps it as
+  // pending on the reviewed tree until `wave complete PHASE --review FILE` records its verdict.
+  if (pending.length) phase.reviewPending = { types: pending, tree, at: now() };
+  else delete phase.reviewPending;
   const bestAttempt = phase.acceptance?.source === 'best-attempt';
   if (bestAttempt) phase.acceptance.commit = run('git', ['rev-parse', commit], { cwd: root });
-  const note = [files.length ? ` with the evidence of ${tree.slice(0, 12)} (only planning documents changed: ${files.join(', ')})` : '', bestAttempt ? ` as best attempt with ${phase.acceptance.risks.length} open finding(s)` : ''].join('');
+  const note = [files.length ? ` with the evidence of ${tree.slice(0, 12)} (only planning documents changed: ${files.join(', ')})` : '', bestAttempt ? ` as best attempt with ${phase.acceptance.risks.length} open finding(s)` : '', pending.length ? ` with its ${pending.join(' and ')} review pending in the background` : ''].join('');
   markCompleted(root, state, phase, commit, note);
 }
 
@@ -46,7 +51,7 @@ export function markCompleted(root, state, phase, commit, note = '') {
   state.humanAction = null;
   state.validationNeeds = [];
   saveState(root, state);
-  event(root, 'phase_completed', { phase: phase.id, commit: phase.commit, ...(phase.acceptance ? { acceptedWithRisks: true } : {}) });
+  event(root, 'phase_completed', { phase: phase.id, commit: phase.commit, ...(phase.acceptance ? { acceptedWithRisks: true } : {}), ...(phase.reviewPending ? { reviewPending: { types: phase.reviewPending.types, tree: phase.reviewPending.tree } } : {}) });
   // The deferred checks open once the completion is recorded, before the next phase is chosen.
   const opened = openDeferredFor(root, state, phase);
   const next = selectPhase(state);
@@ -141,8 +146,16 @@ export function acceptBestAttempt(root, state, phase) {
   process.stdout.write(`${phase.id} accepted as best attempt: ${plan.restore.length ? `restored the candidate of ${rounds} (${plan.restore.join(', ')})` : `kept the staged candidate of ${rounds}`}, ${best.blocking} blocking finding(s) recorded as residual risks.\nQuestion for the final report: ${question}\nCommit the staged candidate, then complete it: riff wave complete ${phase.id} --commit HEAD\n`);
 }
 
+// `riff wave complete PHASE --review FILE` records the verdict of a background review (review/background.mjs).
+function recordPending(root, state, phase, file) {
+  const { receipt, correction } = recordBackgroundReview(root, state, phase, file);
+  const added = correction ? `Correction phase ${correction.id} appended to ROADMAP.yaml (${correction.done_when.length} done_when line(s))${correction.staged ? ' and staged' : ''}; riff next synchronizes it and has it committed.\n` : '';
+  process.stdout.write(`${receipt.type} review ${receipt.status} recorded for ${phase.id} at ${receipt.candidate}, reviewed in the background.\n${added}`);
+}
+
 export function main({ root, state, options, id, phase }) {
   if (options.best_attempt === true) { acceptBestAttempt(root, state, phase); return; }
+  if (typeof options.review === 'string') { recordPending(root, state, phase, options.review); return; }
   const commit = optionRequired(options, 'commit');
   if (phase.status === 'completed' && phase.commit === run('git', ['rev-parse', commit], { cwd: root })) { process.stdout.write(`${id} already completed.\n${openedText(openDeferredFor(root, state, phase))}`); return; }
   if (options.accept_risks === true) acceptPhase(root, state, phase, commit, options);

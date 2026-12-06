@@ -8,7 +8,7 @@ riff metrics [--project-root PATH]... [--since DATE] [--until DATE] [--json]
 
 - Without `--project-root` it reads the project of the current Git checkout. The option can repeat: each project gets its own block, followed by a total.
 - `--since` and `--until` take a date (`2026-11-28`, the whole day in UTC) or an ISO time. Events outside the period are left out before the runs are grouped.
-- `--json` prints the shape of data contract D-009 in `docs/specs/data-contracts.md`, with two additions: `period` (the bounds given) and `log_found` per project.
+- `--json` prints the shape of data contract D-009 in `docs/specs/data-contracts.md`, with three additions: `period` (the bounds given), `log_found` per project, and `review_waiting_seconds` per run when background reviews were used.
 
 ## How runs are found
 
@@ -44,6 +44,8 @@ Lines that aren't JSON and event names the command doesn't know are skipped.
 | other | any other value, or none |
 
 **Waiting time.** From a stop to the next activity: an event written by a RIFF command that moves the build again (activation or resume, validation, review, checkpoint, decision, completion, a new run). Hook events don't count, since they fire whether or not anyone answered. A stop that comes while the build is already waiting doesn't restart the clock, so two stops in a row aren't counted twice. The wait belongs to the run of the stop.
+
+**Waiting on reviews.** Shown only for runs that used background reviews (`review_mode: background`), as `review_waiting_seconds` (an addition to D-009): `blocking` is the union of the blocking review spans (artifact `runAt` to `review_run`) plus timeouts, unknown when a review was unavailable; `background` is the sum of `waited_ms` of the `review_wait` events that `riff finish --wait-reviews` writes. A run that never waited on a background review reports zero.
 
 **Reviews by reviewer and type.** One line per reviewer (`<via>:<model>`, without the effort) and review type: the number of reviews, the median and longest duration, and how many failed. A duration runs from the `runAt` of the review artifact to the `review_run` event. A failed review is a `review_run` with status `fail`, a `review_unavailable` (no reviewer answered) or a `review_timeout`; the last two have no reviewer and appear as "unknown reviewer". A timeout lasts its limit; an unavailable review has no known duration.
 

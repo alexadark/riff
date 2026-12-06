@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { sha } from '../core/cli.mjs';
+import YAML from 'yaml';
 import { receiptFor } from '../core/evidence.mjs';
 import { pathsFor, stateDirFor } from '../core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
-import { checkTerminalPhaseEvidence, discoveryGate, pendingObservationError, phaseProof, proofVerdict, requireValidation } from '../gates.mjs';
+import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requireValidation, reviewTypesFor } from '../gates.mjs';
 import { baseGuardrails } from '../guardrails.mjs';
-import { improvementPassError } from '../improvements.mjs';
 import { setAsidePhases } from '../phase-selection.mjs';
+import { artifactRecorded, backgroundEligible, backgroundJobFor, completedCorrection, correctionPhases, isBackgroundJob, jobEntries } from '../review/background.mjs';
 import { bestAttemptPlan, failedRounds, reviewLimits } from '../review/rounds.mjs';
 import { changedPlanFields, readRoadmap } from '../roadmap.mjs';
 import { readRunContract } from '../run-contract.mjs';
@@ -28,7 +28,9 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //   errors: [],              reasons the state, roadmap or run contract can't be read (row T-01)
 //   stateDir,                the state folder, relative to the project root
 //   state,                   the RIFF state as read
-//   roadmap: { changed, refused }  whether riff wave sync would change the phases, or refuses (T-05)
+//   roadmap: { changed, refused, generatedStaged }  whether riff wave sync would change the phases, or refuses (T-05);
+//                            with no phase active, the generated correction phases of a staged roadmap that is the
+//                            only staged change (the pilot has it committed before anything is activated)
 //   contract: null | { onReviewLimit, accessesForUnfinished }   the run contract, when the project has one
 //   discovery: { enrolled, error }   the result of the discovery gate (T-06)
 //   observationError,        in an enrolled project, the pending HIGH or CRITICAL observation that blocks completion
@@ -38,6 +40,8 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //                            open; session null when none is recorded), whether it is alive (process and heartbeat),
 //                            and who calls: 'self', 'other' or 'unknown' (riff/lib/run.mjs, callerOf) (T-02, T-08)
 //   jobs: []                 detached validations and reviews of the open run, see jobFacts (T-03, T-04)
+//   lostReviews: []          with no phase active, completed phases whose background review is pending without a job
+//                            that could still give its verdict: { phase, types } (T-04)
 //   git: { head, headTree, staged, unstaged }   HEAD, its tree, the staged tree, tracked files with unstaged changes
 //   maxFailedRounds,         the review round limit, as the review commands read it
 //   phases: { [id]: ... }    for each active phase, see activePhaseFacts
@@ -61,7 +65,7 @@ function resolve(root, revisions) {
 // `who` says who asks: `{ env }` for a command (the process environment by default), `{ payload }` for a host hook.
 export function readFacts(root, who = {}) {
   const stateDir = stateDirFor(root);
-  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, driver: null, jobs: [], git: null, maxFailedRounds: 2, phases: {}, pendingIntegration: [], end: null };
+  const facts = { errors: [], stateDir, state: null, roadmap: { changed: false, refused: null, generatedStaged: [] }, contract: null, discovery: { enrolled: false, error: null }, observationError: null, access: { state: 'unknown', missing: [] }, driver: null, jobs: [], lostReviews: [], git: null, maxFailedRounds: 2, phases: {}, pendingIntegration: [], end: null };
   try { facts.state = readState(root); }
   catch (error) { facts.errors.push(`RIFF state can't be read (${error.message}); run riff init`); }
   let roadmap = null;
@@ -91,17 +95,23 @@ function gatherFacts(root, facts, roadmap, who) {
   const bases = [...new Set(active.map((phase) => phase.baseCommit).filter(Boolean))];
   const [head, headTree, ...baseTrees] = resolve(root, ['HEAD', 'HEAD^{tree}', ...bases.map((base) => `${base}^{tree}`)]);
   facts.git = { head, headTree, staged: git(root, ['write-tree']), unstaged: lines(git(root, ['diff', '--name-only'])) };
-  facts.jobs = jobFacts(root, state, facts.git);
+  const jobs = listJobs(root);
+  facts.jobs = jobFacts(root, state, facts.git, jobs);
   const changed = new Map(bases.map((base, index) => [base, baseTrees[index] && facts.git.staged ? lines(git(root, ['diff', '--name-only', '--no-renames', baseTrees[index], facts.git.staged])) : []]));
   const retries = retryTimes(root);
+  const batch = active.map((phase) => phase.id);
   for (const phase of active) {
     const base = { tree: baseTrees[bases.indexOf(phase.baseCommit)] ?? null, changed: changed.get(phase.baseCommit) ?? [] };
-    facts.phases[phase.id] = activePhaseFacts(root, state, phase, facts.git, base, retries.get(phase.id) ?? null);
+    facts.phases[phase.id] = activePhaseFacts(root, state, phase, facts.git, base, retries.get(phase.id) ?? null, batch);
     // Only a run contract that keeps the best attempt needs the plan; it reads Git and the stored evidence.
     if (facts.contract?.onReviewLimit === 'best-attempt') facts.phases[phase.id].bestAttempt = bestAttemptFacts(root, state, phase, facts);
   }
   facts.pendingIntegration = pendingIntegration(root, state);
-  if (!active.length) facts.end = endFacts(root, state, facts.git);
+  if (!active.length) {
+    facts.roadmap.generatedStaged = generatedStaged(root, facts.git);
+    facts.lostReviews = lostReviews(root, state, jobs);
+    facts.end = endFacts(root, state, facts.git);
+  }
   return facts;
 }
 
@@ -116,37 +126,63 @@ function driverFacts(state, who) {
 }
 
 // The detached jobs of the open run (riff/lib/run.mjs), each as
-// { id, kind, phases, types, status, startedAt, recorded, record: null | { phase, type, text, argv } }.
+// { id, kind, phases, types, status, startedAt, background, recorded, record: null | { phase, type, text, argv } }.
 // `status` is 'running', 'finished' or 'failed'. A finished validation records itself. A finished review is
 // recorded when each artifact it printed was stored as evidence; `record` is the first that wasn't, with its
 // record command (argv null when the command holds placeholders to fill). A review of trees that are no longer the
 // staged tree and HEAD can't be recorded any more and counts as recorded.
-function jobFacts(root, state, { head, staged }) {
+// A background review (`riff review run --detach`, review/background.mjs) reviews a tree the build has since
+// committed and moved past: its verdict is recorded with `riff wave complete PHASE --review FILE`, bound to the tree
+// the job reviewed, whatever is staged now.
+function jobFacts(root, state, { head, staged }, jobs) {
   const run = state.runs?.current?.id;
   if (!run) return [];
-  return listJobs(root).filter((job) => job.run === run && ['validation', 'review'].includes(job.kind)).map((job) => {
-    const record = job.kind === 'review' && job.status === 'finished' && job.candidate === staged && job.head === head ? unrecordedReview(root, job) : null;
-    return { id: job.id, kind: job.kind, phases: job.phases ?? [], types: job.types ?? [], status: job.status, startedAt: job.started_at, recorded: !record, record };
+  return jobs.filter((job) => job.run === run && ['validation', 'review'].includes(job.kind)).map((job) => {
+    const background = isBackgroundJob(job);
+    let record = null;
+    if (job.kind === 'review' && job.status === 'finished') {
+      if (background) record = unrecordedBackground(root, job);
+      else if (job.candidate === staged && job.head === head) record = unrecordedReview(root, job);
+    }
+    return { id: job.id, kind: job.kind, phases: job.phases ?? [], types: job.types ?? [], status: job.status, startedAt: job.started_at, background, recorded: !record, record };
   });
 }
 
 function unrecordedReview(root, job) {
-  let output;
-  try { output = JSON.parse(readFileSync(path.join(job.dir, 'out'), 'utf8')); } catch { return null; }
-  for (const entry of Array.isArray(output?.reviews) ? output.reviews : [output]) {
-    if (typeof entry?.record !== 'string' || typeof entry.artifact !== 'string') continue;
-    // A record command stores the artifact as evidence under its hash (core/evidence.mjs): it was recorded once that
-    // file exists, even when a later round replaced the receipt.
-    const kind = entry.type === 'delivery' ? 'delivery' : ['functional', 'security'].includes(entry.type) && entry.phase ? `${entry.phase}-${entry.type}` : null;
-    if (!kind) continue;
-    let hash;
-    try { hash = sha(readFileSync(path.join(root, entry.artifact))); } catch { continue; }
-    if (existsSync(path.join(root, stateDirFor(root), 'evidence', `${kind}-${hash}.json`))) continue;
+  for (const entry of jobEntries(job)) {
+    if (typeof entry?.record !== 'string' || typeof entry.artifact !== 'string' || artifactRecorded(root, entry)) continue;
     const words = commandWords(entry.record);
     const placeholders = /'<[^']*>'/.test(entry.record);
     return { phase: entry.phase ?? null, type: entry.type, text: entry.record, argv: words?.[0] === 'riff' && !placeholders ? words.slice(1) : null };
   }
   return null;
+}
+
+function unrecordedBackground(root, job) {
+  const entry = jobEntries(job).find((item) => item?.phase && typeof item.artifact === 'string' && !artifactRecorded(root, item));
+  if (!entry) return null;
+  const argv = ['wave', 'complete', entry.phase, '--review', entry.artifact];
+  return { phase: entry.phase, type: entry.type, text: `riff ${argv.join(' ')}`, argv };
+}
+
+// Completed phases whose background review is pending while no job can give its verdict any more (it ended
+// without one, or its process died), unless a completed correction phase covers them.
+function lostReviews(root, state, jobs) {
+  return state.phases.filter((phase) => phase.status === 'completed' && phase.reviewPending?.types?.length).flatMap((phase) => {
+    const { types, tree } = phase.reviewPending;
+    const lost = types.filter((type) => !backgroundJobFor(root, phase, type, tree, jobs));
+    return lost.length && !completedCorrection(root, state, phase) ? [{ phase: phase.id, types: lost }] : [];
+  });
+}
+
+// The generated correction phases of a roadmap that RIFF appended and staged, when it is the only staged change.
+function generatedStaged(root, { headTree, staged, unstaged }) {
+  if (!headTree || !staged || staged === headTree || unstaged.includes('ROADMAP.yaml')) return [];
+  const files = lines(git(root, ['diff', '--name-only', '--no-renames', headTree, staged]));
+  if (files.length !== 1 || files[0] !== 'ROADMAP.yaml') return [];
+  let committed = [];
+  try { committed = (YAML.parse(git(root, ['show', 'HEAD:ROADMAP.yaml']) ?? '')?.phases ?? []).map((phase) => String(phase?.id)); } catch { /* not a phase list */ }
+  return correctionPhases(root).map((entry) => entry.id).filter((id) => !committed.includes(id));
 }
 
 // Splits a record command as a POSIX shell splits plain words: single quotes, double quotes and backslashes, no
@@ -244,14 +280,16 @@ function retryTimes(root) {
 //                          (never seen failing, not a guardrail of the base commit)
 //   validation: { exact, valid }     exact: valid for this exact staged tree, as a review requires;
 //                          valid: the gates' verdict for the staged tree
-//   reviews: { [type]: { valid, failedOnStaged, failedRounds } }   for functional and security
+//   reviews: { [type]: { valid, pending, failedOnStaged, failedRounds } }   for functional and security; `pending`:
+//                          running in the background for the staged tree (gates.mjs)
 //   stagedProof, headProof the first proof kind that fails for the staged tree and for HEAD's tree, or null
 //   retryAt,               when the targeted correction was last recorded, or null
 //   improvementNeeded,     the last open phase without its improvement pass
 //   bestAttempt,           with a run contract that keeps the best attempt: null, or what accepting it would do
 //                          (see bestAttemptFacts)
+//   background,            whether its reviews may run in the background (review/background.mjs, backgroundEligible)
 // }
-function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: baseTree, changed }, retryAt) {
+function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: baseTree, changed }, retryAt, batch) {
   const commands = classifyVerifyLines(root, phase.verify).filter((entry) => entry.argv);
   // Lines never seen failing count when they are guardrails of the base commit; Git is read only for those.
   let neverRed = phase.expectRed ? proofsFor(phase, commands, () => false, undefined).refused : [];
@@ -264,8 +302,10 @@ function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: base
   const reviews = {};
   for (const type of ['functional', 'security']) {
     const receipt = receiptFor(root, phase, type);
+    const verdict = proofVerdict(root, state, { kind: type, phase, tree: staged });
     reviews[type] = {
-      valid: proofVerdict(root, state, { kind: type, phase, tree: staged }).valid,
+      valid: verdict.valid,
+      pending: verdict.pending,
       failedOnStaged: receipt?.status === 'fail' && receipt.candidate === staged,
       failedRounds: failedRounds(phase, type),
     };
@@ -280,7 +320,8 @@ function activePhaseFacts(root, state, phase, { headTree, staged }, { tree: base
     stagedProof,
     headProof: !headTree ? 'validation' : headTree === staged ? stagedProof : phaseProof(root, state, phase, headTree).failure?.kind ?? null,
     retryAt,
-    improvementNeeded: improvementPassError(state, phase) !== null,
+    improvementNeeded: improvementPassMissing(state, phase) !== null,
+    background: backgroundEligible(root, state, phase, reviewTypesFor(phase), batch),
   };
 }
 

@@ -1,7 +1,7 @@
 import { fail, listModules, parseOptions } from '../core/cli.mjs';
 import { autonomyMode } from '../core/config.mjs';
 import { gitRoot } from '../core/git.mjs';
-import { withLock } from '../core/lock.mjs';
+import { withLockWithin } from '../core/lock.mjs';
 import { phaseById, readState } from '../core/state.mjs';
 
 const WAVE = new URL('../wave/', import.meta.url);
@@ -33,6 +33,10 @@ function cmdWave(tokens, subcommand) {
   } catch (error) { fail(error.message); }
 }
 
+// A wave command waits this long for a short state write of another process (a background review that ends, a
+// sign of life) before it reports that RIFF is busy. A long holder, such as a validation, still refuses it.
+const LOCK_WAIT_MS = 5_000;
+
 // A subcommand named explicitly may parse its own arguments (standalone) or skip the state lock (unlocked);
 // every other call, the default select included, runs under the lock.
 export async function main(tokens) {
@@ -41,6 +45,6 @@ export async function main(tokens) {
   try {
     if (named && subcommand?.standalone) subcommand.main(tokens.slice(1));
     else if (named && subcommand?.unlocked) cmdWave(tokens, subcommand);
-    else withLock(gitRoot(), () => cmdWave(tokens, subcommand));
+    else withLockWithin(gitRoot(), LOCK_WAIT_MS, () => cmdWave(tokens, subcommand));
   } catch (error) { fail(error.message); }
 }

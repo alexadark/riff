@@ -1,0 +1,55 @@
+# Background reviews
+
+Load this file when the run contract sets `review_mode: background`, when `riff next` answers `review-detached`, or when a phase shows a pending review or a correction phase.
+
+## The two modes
+
+`review_mode` in `docs/specs/run-contract.json` is `blocking` or `background`. Without the key the mode is `blocking`, and every review runs and is waited for before the commit, as it always did.
+
+With `background`, the functional review of a phase whose validation passed starts detached. The phase is committed and completed with its review pending, and `riff next` moves to the next ready phase while the review runs.
+
+## What stays blocking
+
+Background applies only to the functional review of an ordinary phase. These are always reviewed blocking, in both modes:
+
+- the security review of a sensitive phase, and the functional review that runs with it;
+- a batch that mixes a phase that may run in the background with one that may not;
+- the last open phase of the roadmap, since nothing else could be built while its review runs;
+- a generated correction phase, so a correction never produces another correction.
+
+Phases set aside don't count as open.
+
+## The steps
+
+1. The pilot answers `review-detached` with `riff review run --type functional --phase P --detach`. The command returns once each review has resolved its candidate, which is the staged tree.
+2. The pilot answers `commit`. The pre-commit hook lets the commit through and records the pending review in its event.
+3. `riff wave complete P` marks the phase completed with `reviewPending` (the review types and the tree), and the next phase is activated.
+4. When the review job ends and no phase is active, the pilot answers `record` with `riff wave complete P --review FILE`. The file must be the artifact `riff review run` recorded, for the tree in the pending mark.
+5. With nothing else ready and a background review still running, the pilot answers `wait` with `riff finish --wait-reviews`. It waits without holding the lock and writes a `review_wait` event with the time it waited.
+
+## Verdicts
+
+A passing review writes the receipt of the committed tree, marked `background: true` with its commit, and clears the pending mark.
+
+A failing review keeps its failed receipt and appends a correction phase to `ROADMAP.yaml`:
+
+- a new stable ID: the next number with the same prefix and width (`p08` gives `p13` in a twelve-phase roadmap), or `ID-fix` when the IDs have no number;
+- `depends_on` the reviewed phase, the same `owns` and `verify` lines;
+- the blocking findings as `done_when`, or the unmet criteria, or the review summary when the review named neither;
+- `generated: true` and `corrects: ID`.
+
+The phase is appended after the last one, and the existing text keeps its bytes, comments and quoting included. When the file has no block list of phases, RIFF rewrites it with the YAML library and says so in the `correction_phase_added` event (`written: rewritten`): comments may then be lost. RIFF stages the file, the pilot synchronizes the roadmap, answers `commit` for the staged roadmap, and the correction phase is built like any phase.
+
+A review job that ended without a verdict, with no job left to record, stops the pilot: a completed phase can't be reviewed again. `riff review status --phase ID` shows why it ended. The owner decides, and can add a correction phase with `corrects: ID` (add-phase skill), whose completion covers the tree.
+
+## The dossier review
+
+A generated correction phase doesn't make a passing dossier review stale. When RIFF appends one to a dossier whose snapshot was current, it moves the snapshot to the new digest and keeps an alias to the reviewed one (`state.discovery.generated`). Any other roadmap edit changes the digest again and the dossier needs a new review. A new passing dossier review drops the alias.
+
+## Finishing
+
+`riff finish --check` refuses while a committed tree has a pending review, or a failed background review whose correction phase isn't completed. Once the correction phase is completed, the failed tree counts as corrected. The final report lists correction phases like any phase, and names the correction on the line of the phase it corrects.
+
+## Metrics
+
+`riff metrics` reports `review_waiting_seconds` for runs that used background reviews: `blocking` is the time spent in blocking reviews, `background` is the time `riff finish --wait-reviews` waited. A run that never waited on a background review reports zero. Runs without background reviews don't show the figure.

@@ -23,7 +23,7 @@ function cmdStatus(tokens) {
       activePhases: data.activeWave ? data.activeWave.batch ?? [data.activeWave.phase] : [],
       next: data.nextReady ? { id: data.nextReady.id, title: data.nextReady.title ?? null } : null,
       humanAction: data.humanAction ?? null,
-      phases: readState(root).phases.map((phase) => ({ id: phase.id, title: phase.title ?? null, status: phase.status, ...(phase.acceptance ? { acceptedWithRisks: true } : {}) })),
+      phases: readState(root).phases.map((phase) => ({ id: phase.id, title: phase.title ?? null, status: phase.status, ...(phase.acceptance ? { acceptedWithRisks: true } : {}), ...(phase.reviewPending ? { reviewPending: phase.reviewPending.types } : {}), ...(phase.correction ? { correctedBy: phase.correction.id } : {}) })),
       findings: data.securityFindings.filter((finding) => finding.status === 'pending')
         .map((finding) => ({ id: finding.id, severity: finding.severity ?? null, summary: finding.summary ?? null, phase: finding.phase ?? null })),
       reviews: { functional: review(data.reviews.functional), security: review(data.reviews.security) },

@@ -30,6 +30,7 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 | `validate` | Run the command. When it is `null`, the reason gives the command to complete (a check to pass with `--command`, or `--already-green` with a reason). |
 | `review` | Run the command, then run each record command it prints, unchanged. |
 | `accept-best-attempt` | Run the command (`riff wave complete PHASE --best-attempt`): it restores the candidate with the fewest blocking findings and records each remaining one as a residual risk and one question for the final report. The next calls then name the commit and the completion. |
+| `review-detached` | Run the command: the review starts in the background and the command returns. Then commit and complete the phase as the next calls say; the verdict is recorded later with `riff wave complete PHASE --review FILE`, and `wait` then runs `riff finish --wait-reviews`. See background-reviews.md. |
 | `set-aside` | Run the command: the phase and every phase that depends on it are set aside. The run goes on with the other ready phases. |
 | `commit` | Commit the staged candidate. The pre-commit gate checks the same proof. |
 | `improve` | Write zero to three improvement proposals for the whole version as a JSON array in the file the command names (an empty array is valid), then run the command. |

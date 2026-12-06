@@ -1,4 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { fail, optionRequired, parseOptions, sha } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
 import { gitRoot } from '../core/git.mjs';
@@ -7,7 +9,7 @@ import { CLI_SCRIPT, pathsFor, readJson } from '../core/paths.mjs';
 import { reviewerConfig } from '../review/chain.mjs';
 import { REVIEW_TYPES } from '../review/prompt.mjs';
 import { REVIEW_READY, runSingleReview } from '../review/run.mjs';
-import { awaitJob, beginJob, detachedJob, JOB_ENV, latestJob, relayJob } from '../run.mjs';
+import { awaitJob, beginJob, detachedJob, JOB_ENV, latestJob, listJobs, relayJob } from '../run.mjs';
 
 export const usage = [
   "riff review run --type discovery|functional|security|delivery|functional,security [--phase ID[,ID...]|--quick] [--since REF] [--timeout-minutes 25]",
@@ -60,6 +62,19 @@ const gitOut = (root, args) => {
   return result.status === 0 ? result.stdout.trim() : null;
 };
 
+// --detach (a background review, riff/references/background-reviews.md): returns once every review of the job has
+// resolved what it judges (the job writes `ready`), so the phase can be committed and completed meanwhile. A job
+// that ended before that is handed over like a waited review when it failed, so its error shows at once.
+function startedOnly(root, job) {
+  let current = job;
+  while (current.status === 'running' && !existsSync(path.join(job.dir, 'ready'))) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    current = listJobs(root).find((entry) => entry.id === job.id) ?? current;
+  }
+  if (current.status !== 'running' && current.exit !== 0) { relayJob(current, `riff ${current.args.join(' ')}`); return; }
+  process.stdout.write(`${JSON.stringify({ status: 'started', job: job.id, phases: job.phases, types: job.types, candidate: job.candidate }, null, 2)}\n`);
+}
+
 // Runs the review in a detached job (riff/lib/run.mjs) and relays its output: the caller may die, the review goes
 // on. The same review of the same trees already running, or finished and not handed over, is joined.
 function detachedReview(root, tokens, options, types) {
@@ -67,6 +82,7 @@ function detachedReview(root, tokens, options, types) {
   const candidate = gitOut(root, ['write-tree']);
   const head = gitOut(root, ['rev-parse', '--verify', '-q', 'HEAD']);
   const job = detachedJob(root, { kind: 'review', key: sha(JSON.stringify(['review', tokens, candidate, head])), phases, types, candidate, head, args: ['review', ...tokens] });
+  if (options.detach === true) { startedOnly(root, job); return; }
   relayJob(awaitJob(root, job), `riff review ${tokens.join(' ')}`);
 }
 
@@ -98,6 +114,7 @@ async function cmdReview(tokens) {
   const config = readJson(pathsFor(root).config, false) ?? {};
   const minutes = options.timeout_minutes === undefined ? reviewerConfig(config).runTimeoutMinutes : Number(options.timeout_minutes);
   if (!(minutes > 0)) throw new Error('--timeout-minutes must be a positive number');
+  const jobDir = process.env[JOB_ENV];
   if (!beginJob()) { detachedReview(root, tokens, options, types); return; }
   const deadline = Date.now() + minutes * 60_000;
   const children = new Set();
@@ -115,6 +132,8 @@ async function cmdReview(tokens) {
     runs.push(child.finished);
     await child.started;
   }
+  // Every review has resolved what it judges: a caller started with --detach may move on.
+  writeFileSync(path.join(jobDir, 'ready'), `${new Date().toISOString()}\n`);
   const results = await Promise.all(runs);
   const outcomes = results.map((result) => {
     if (result.timedOut) {

@@ -9,6 +9,7 @@ import { DISCOVERY_MANIFEST, discoverySnapshot } from './delivery-contract.mjs';
 import { improvementPassError } from './improvements.mjs';
 import { setAsidePhases } from './phase-selection.mjs';
 import { writtenArtifact } from './review/artifact.mjs';
+import { completedCorrection, pendingReview } from './review/background.mjs';
 import { REVIEW_TYPES } from './review/prompt.mjs';
 import { inside, localPath } from './safety.mjs';
 
@@ -31,38 +32,66 @@ const blocking = (findings) => findings.some((finding) => BLOCKING.includes(Stri
  * - `kind` 'discovery': the stored dossier review, `tree` being the snapshot digest.
  * - `kind` 'delivery': the stored final delivery review, `tree` being the HEAD tree.
  *
- * Out: `{ valid, reason, tree, files, waived }`. `reason` says why the proof doesn't hold (null when it does),
- * `tree` is the tree whose proof was read, `files` the planning documents that differ from it, `waived` marks
- * an owner waiver.
+ * Background reviews (P-022, review/background.mjs) add two verdicts for a review type:
+ * - pending: the review of this tree runs in the background, or ended and isn't recorded yet. `valid` is false and
+ *   `pending` true. The commit (pre-commit hook) and the completion pass on it, the completion marking the phase
+ *   with its review pending; `riff finish --check` refuses it (checkTerminalPhaseEvidence); the dashboard, `riff
+ *   status` and the pilot read it as not valid, and the pilot as pending.
+ * - corrected: the review of this tree failed in the background and the generated correction phase that corrects
+ *   it is completed. `valid` is true and `corrected` names that phase. Until then the failure doesn't hold.
+ * The security review of a sensitive phase is never pending: background reviews are functional only.
+ * - `kind` 'discovery' also holds for a snapshot that differs from the reviewed one only by generated correction
+ *   phases RIFF appended (`state.discovery.generated`).
  *
- * It writes nothing; it reads the receipts, the evidence files they name and, for a planning difference, Git.
- * Recording new proof binds it to the exact candidate instead: see `requireValidation` and `reviewArtifact`.
+ * Out: `{ valid, reason, tree, files, waived, pending, corrected }`. `reason` says why the proof doesn't hold (null
+ * when it does), `tree` is the tree whose proof was read, `files` the planning documents that differ from it,
+ * `waived` marks an owner waiver, `pending` a review running in the background, `corrected` the completed
+ * correction phase of a failed background review (or null).
+ *
+ * It writes nothing; it reads the receipts, the evidence files they name, the detached jobs and, for a planning
+ * difference, Git. Recording new proof binds it to the exact candidate instead: see `requireValidation` and
+ * `reviewArtifact`.
  */
 export function proofVerdict(root, state, { kind, tree, phase = null }) {
   if (kind === 'discovery' || kind === 'delivery') {
     const receipt = kind === 'discovery' ? state.discovery?.review : state.deliveryReview;
-    const reason = storedReviewError(root, receipt, kind, tree);
-    return { valid: !reason, reason, tree, files: [], waived: false };
+    const generated = kind === 'discovery' ? state.discovery?.generated : null;
+    const reason = storedReviewError(root, receipt, kind, generated?.digest === tree ? generated.reviewed : tree);
+    return { valid: !reason, reason, tree, files: [], waived: false, pending: false, corrected: null };
   }
-  return phaseVerdict(root, phase, kind, evidenceTreeFor(root, state, phase, tree));
+  return phaseVerdict(root, state, phase, kind, evidenceTreeFor(root, state, phase, tree));
 }
 
 // Every proof a phase needs for `tree`, in gate order: the validation, then each required review type.
-// `failure` is the first verdict that doesn't hold, with its `kind`, or null; `tree` and `files` as above.
+// `failure` is the first verdict that doesn't hold and isn't pending, with its `kind`, or null; `pending` lists the
+// review types pending in the background; `tree` and `files` as above. A caller that delivers, rather than commits
+// or completes, refuses a pending review too.
 export function phaseProof(root, state, phase, tree) {
   const evidence = evidenceTreeFor(root, state, phase, tree);
+  const pending = [];
   for (const kind of ['validation', ...reviewTypesFor(phase)]) {
-    const verdict = phaseVerdict(root, phase, kind, evidence);
-    if (!verdict.valid) return { ...evidence, failure: { kind, ...verdict } };
+    const verdict = phaseVerdict(root, state, phase, kind, evidence);
+    if (verdict.pending) { pending.push(kind); continue; }
+    if (!verdict.valid) return { ...evidence, pending, failure: { kind, ...verdict } };
   }
-  return { ...evidence, failure: null };
+  return { ...evidence, pending, failure: null };
 }
 
-function phaseVerdict(root, phase, kind, { tree, files }) {
-  const result = (reason, waived = false) => ({ valid: !reason, reason, tree, files, waived });
+function phaseVerdict(root, state, phase, kind, { tree, files }) {
+  const result = (reason, extra = {}) => ({ valid: !reason, reason, tree, files, waived: false, pending: false, corrected: null, ...extra });
   if (kind === 'validation') return result(validationError(root, phase, tree));
-  if (waivedByAcceptance(phase, kind, tree)) return result(null, true);
-  return result(receiptError(root, receiptFor(root, phase, kind), kind, tree));
+  if (waivedByAcceptance(phase, kind, tree)) return result(null, { waived: true });
+  const receipt = receiptFor(root, phase, kind);
+  const error = receiptError(root, receipt, kind, tree);
+  if (!error) return result(null);
+  const background = receipt?.background === true && receipt.status === 'fail' && receipt.candidate === tree;
+  if (background || phase.reviewPending?.tree === tree) {
+    const corrected = completedCorrection(root, state, phase);
+    if (corrected) return result(null, { corrected });
+  }
+  if (background) return result(`its ${kind} review failed in the background and its correction phase ${phase.correction?.id ?? '(not added yet)'} is not completed`, { background: true });
+  if (pendingReview(root, state, phase, kind, tree)) return { ...result(`its ${kind} review runs in the background and is not recorded yet`), valid: false, pending: true };
+  return result(error);
 }
 
 function validationError(root, phase, tree) {
@@ -204,21 +233,32 @@ export function requireEnrolledCompletionGates(root, state, phase) {
   if (observationError) throw new Error(observationError);
 }
 
+// The improvement pass is due on the last open phase. Phases set aside for the run (a stop with a recorded blocker
+// kind and its dependents) don't count as open: a run that ends with some set aside still gets its pass.
+export function improvementPassMissing(state, phase) {
+  // The phase being completed no longer holds its dependents aside.
+  const aside = setAsidePhases(state.phases.map((item) => (item.id === phase.id ? { ...item, status: 'completed' } : item)));
+  return improvementPassError({ ...state, phases: state.phases.filter((item) => item.id === phase.id || !aside.has(item.id)) }, phase);
+}
+
 export function requireImprovementPass(state, phase) {
-  const error = improvementPassError(state, phase);
+  const error = improvementPassMissing(state, phase);
   if (error) throw new Error(error);
 }
 
 export const reviewTypesFor = (phase) => (phase.sensitive ? ['functional', 'security'] : ['functional']);
 
 // Every finished phase keeps its proof. Phases set aside for the run (a stop with a recorded blocker kind and its
-// dependents) may remain; any other unfinished phase refuses.
+// dependents) may remain; any other unfinished phase refuses. A review pending in the background refuses, and so
+// does one that failed there while its correction phase isn't completed.
 export function checkTerminalPhaseEvidence(root, state) {
   const aside = setAsidePhases(state.phases);
   if (state.phases.some((phase) => !TERMINAL_PHASE_STATES.has(phase.status) && !aside.has(phase.id))) throw new Error('unfinished phases remain');
   for (const phase of state.phases.filter((phase) => phase.status === 'completed')) {
-    const { failure } = phaseProof(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
+    const { failure, pending } = phaseProof(root, state, phase, run('git', ['rev-parse', `${phase.commit}^{tree}`], { cwd: root }));
+    if (failure?.background) throw new Error(`phase ${phase.id}: ${failure.reason}`);
     if (failure) throw new Error(failure.kind === 'validation' ? failure.reason : `phase ${phase.id} lacks intact ${failure.kind} evidence`);
+    if (pending.length) throw new Error(`phase ${phase.id}: its ${pending.join(' and ')} review runs in the background and is not recorded yet; wait for it (riff finish --wait-reviews), then record it as riff next says`);
     run('git', ['merge-base', '--is-ancestor', phase.commit, 'HEAD'], { cwd: root });
   }
 }

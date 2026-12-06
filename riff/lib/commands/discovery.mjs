@@ -28,6 +28,8 @@ function cmdDiscovery(tokens) {
       snapshotAt: same ? prior.snapshotAt : now(),
       review: same ? prior.review ?? null : null,
       ...(same && prior.lastReviewAttempt ? { lastReviewAttempt: prior.lastReviewAttempt } : {}),
+      // A snapshot that only adds RIFF's generated correction phases keeps the review of the dossier before them.
+      ...(same && prior.generated ? { generated: prior.generated } : {}),
       ...(prior?.failedRounds ? { failedRounds: prior.failedRounds } : {}),
       ...(prior?.lastPassCommit ? { lastPassCommit: prior.lastPassCommit, lastPassAt: prior.lastPassAt } : {}),
     };
@@ -65,6 +67,8 @@ function cmdDiscovery(tokens) {
   state.discovery.failedRounds = status === 'pass' ? 0 : (state.discovery.failedRounds ?? 0) + 1;
   // The next evolution is reviewed as a diff from the dossier accepted here.
   if (status === 'pass') {
+    // This review judged the snapshot itself: the alias to an earlier reviewed snapshot isn't needed anymore.
+    delete state.discovery.generated;
     // A dossier reviewed before the first commit has no commit to diff from yet.
     try { state.discovery.lastPassCommit = run('git', ['rev-parse', 'HEAD'], { cwd: root }); } catch { delete state.discovery.lastPassCommit; }
     state.discovery.lastPassAt = state.discovery.review.reviewedAt;

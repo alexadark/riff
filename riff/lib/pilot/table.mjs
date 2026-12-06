@@ -15,6 +15,11 @@ import { DRIVER_SILENCE_MS } from '../run.mjs';
 //
 // Who drives the run and which detached jobs it has come from the facts too (`driver`, `jobs`): the clock and the
 // processes are read there, so the table stays a pure function.
+//
+// Background reviews (P-022, riff/references/background-reviews.md): with `review_mode: background`, T-13 starts
+// the review of an eligible phase detached (`review-detached`) once, then the table moves on to the commit (T-16)
+// and the completion; a running background review is waited for (T-03) only when nothing else of the run is ready,
+// and its verdict is recorded (T-04) between phases, when no phase is active.
 
 const TERMINAL = new Set(['completed', 'skipped']);
 
@@ -52,13 +57,18 @@ const insidePath = (file, entry) => {
   return file === owned || file.startsWith(`${owned}/`);
 };
 
+// Files outside the owned paths that a contract decision recorded for the phase names (`riff wave decision PHASE
+// --type contract --note "..."`): the reason the phase needs them is recorded, so they belong to its candidate.
+const explained = (facts, phase) => facts.phases[phase.id].changed.filter((file) => (phase.decisions ?? [])
+  .some((decision) => decision.type === 'contract' && String(decision.note ?? '').includes(file)));
+
 // The paths a validation declares: the owned paths of every active phase when each declares some (a batch shares
-// one candidate), with the paths the phase's last validation declared (a batch member completed since); else the
-// files the candidate changed since the phase started.
+// one candidate), with the paths the phase's last validation declared (a batch member completed since) and the files
+// a contract decision explains; else the files the candidate changed since the phase started.
 function scopePaths(facts, phase) {
   const active = activePhases(facts);
   if (!active.every((item) => item.owns?.length)) return ordered(facts.phases[phase.id].changed);
-  return ordered([...new Set([...active.flatMap((item) => item.owns), ...(phase.allowedPaths ?? [])])]);
+  return ordered([...new Set([...active.flatMap((item) => item.owns), ...(phase.allowedPaths ?? []), ...explained(facts, phase)])]);
 }
 
 // Why the staged tree isn't a candidate of this phase yet, or null when it is one.
@@ -69,6 +79,7 @@ function candidateProblem(facts, phase) {
   if (!mine.length) return null;
   const scope = scopePaths(facts, phase);
   const outside = changed.filter((file) => !scope.some((entry) => insidePath(file, entry)));
+  // scopePaths holds the files a contract decision explains, so they are not outside.
   if (outside.length) return `the staged candidate changes files outside the owned paths of the active phases (${outside.slice(0, 10).join(', ')}): unstage them or record why the phase needs them`;
   return null;
 }
@@ -89,6 +100,12 @@ function validationFailure(facts, phase) {
 }
 
 const requiredTypes = (facts, phase) => reviewsFor(phase, facts).types;
+
+// A required review that holds for the staged tree, or that runs in the background for it.
+const reviewHolds = (review) => review.valid || review.pending === true;
+
+// Nothing of the run is ready besides waiting: no active phase, no ready phase, nothing to integrate or synchronize.
+const idle = (facts) => !activePhases(facts).length && !readyPhase(facts) && !facts.pendingIntegration.length && !facts.roadmap.changed;
 
 // Review types whose proof doesn't hold for the staged tree and whose round limit is reached.
 const typesAtLimit = (facts, phase) => requiredTypes(facts, phase).filter((type) => {
@@ -128,9 +145,13 @@ export const ROWS = [
     // In this version every detached job works on the active candidate or on the delivery, so nothing else of the
     // run is ready while one runs. Waiting starts nothing: the status command waits and prints the job's result.
     when: (facts) => {
-      const job = facts.jobs.find((entry) => entry.status === 'running');
+      // A background review holds nothing while the run has other work.
+      const job = facts.jobs.find((entry) => entry.status === 'running' && (!entry.background || idle(facts)));
       if (!job) return null;
       const [phase = null] = job.phases;
+      if (job.background) {
+        return { phase, command: ['finish', '--wait-reviews'], reason: `The ${job.types.join(' and ')} review of ${job.phases.join(', ')} runs in the background since ${job.startedAt}, and nothing else of the run is ready. Wait for it: the command waits for the background reviews of the run and records how long the build waited.` };
+      }
       const what = job.kind === 'validation' ? `validation of ${phase}` : `${job.types.join(' and ')} review${job.phases.length ? ` of ${job.phases.join(', ')}` : ''}`;
       const command = job.kind === 'validation' ? ['wave', 'validate', phase, '--status', '--wait'] : ['review', 'status', '--wait', ...(phase ? ['--phase', phase] : [])];
       return { phase, command, reason: `The ${what} started at ${job.startedAt} is still running detached, and nothing else of the run is ready meanwhile. Wait for it and don't start it again: the command waits for it to end and prints its result.` };
@@ -140,10 +161,16 @@ export const ROWS = [
     id: 'T-04',
     action: 'record',
     when: (facts) => {
-      const job = facts.jobs.find((entry) => entry.status === 'finished' && !entry.recorded);
-      if (!job) return null;
+      // A background verdict is recorded between phases: a failed one appends a correction phase to the roadmap.
+      const between = !activePhases(facts).length;
+      const job = facts.jobs.find((entry) => entry.status === 'finished' && !entry.recorded && (!entry.background || between));
+      if (!job) {
+        const [lost] = between ? facts.lostReviews ?? [] : [];
+        return lost ? stop(`The ${lost.types.join(' and ')} review of ${lost.phase}, which ran in the background, ended without a verdict (riff review status --phase ${lost.phase} shows why), and a completed phase can't be reviewed again. The owner decides: add a correction phase with corrects: ${lost.phase} (add-phase skill), whose completion covers it.`) : null;
+      }
       const { phase, type, text, argv } = job.record;
       const what = `${type} review${phase ? ` of ${phase}` : ''}`;
+      if (job.background) return { phase, command: argv, reason: `The ${what} ran in the background and finished: record its verdict on the tree it reviewed. A pass attaches the receipt; a failure appends a correction phase to ROADMAP.yaml. The review isn't run again.` };
       return { phase, command: argv, reason: argv
         ? `The detached ${what} finished and its result isn't recorded: record it with the command it printed, unchanged. The review isn't run again.`
         : `The detached ${what} finished and its result isn't recorded: fill the placeholders of its record command from its findings, then run it (${text}). The review isn't run again.` };
@@ -154,7 +181,10 @@ export const ROWS = [
     action: 'sync',
     when: (facts) => {
       if (facts.roadmap.refused) return stop(`ROADMAP.yaml changed in a way riff wave sync refuses: ${facts.roadmap.refused}`);
-      return facts.roadmap.changed ? { phase: null, command: ['wave', 'sync'], reason: 'ROADMAP.yaml differs from the phases RIFF holds: synchronize them before anything else.' } : null;
+      if (facts.roadmap.changed) return { phase: null, command: ['wave', 'sync'], reason: 'ROADMAP.yaml differs from the phases RIFF holds: synchronize them before anything else.' };
+      const [generated] = facts.roadmap.generatedStaged ?? [];
+      if (generated && !activePhases(facts).length) return { action: 'commit', phase: generated, command: null, reason: `ROADMAP.yaml holds the correction phase ${facts.roadmap.generatedStaged.join(', ')} that a failed background review appended, staged and synchronized: commit it alone before the next activation.` };
+      return null;
     },
   },
   {
@@ -251,7 +281,7 @@ export const ROWS = [
     action: 'validate',
     when: (facts) => eachActive(facts, (phase, observed) => {
       // A review binds to a validation of this exact tree; a planning-only difference is enough for the commit alone.
-      const reviewMissing = requiredTypes(facts, phase).some((type) => !observed.reviews[type].valid);
+      const reviewMissing = requiredTypes(facts, phase).some((type) => !reviewHolds(observed.reviews[type]));
       if (observed.validation.valid && !(reviewMissing && !observed.validation.exact)) return null;
       if (validationFailure(facts, phase) || !hasCandidate(facts, phase) || candidateProblem(facts, phase)) return null;
       const command = ['wave', 'validate', phase.id, '--run', '--paths', JSON.stringify(scopePaths(facts, phase))];
@@ -269,7 +299,7 @@ export const ROWS = [
         if (!observed.validation.exact || validationFailure(facts, phase)) return [];
         return requiredTypes(facts, phase).filter((type) => {
           const review = observed.reviews[type];
-          return !review.valid && !review.failedOnStaged && review.failedRounds < facts.maxFailedRounds;
+          return !reviewHolds(review) && !review.failedOnStaged && review.failedRounds < facts.maxFailedRounds;
         });
       };
       const needing = activePhases(facts).map((phase) => ({ phase, types: missing(phase) })).filter((entry) => entry.types.length);
@@ -277,6 +307,11 @@ export const ROWS = [
       // Phases of a batch that need the same reviews are reviewed in one call.
       const { types } = needing[0];
       const ids = needing.filter((entry) => entry.types.join() === types.join()).map((entry) => entry.phase.id);
+      // review_mode background: an eligible review starts detached once; its job then counts as pending.
+      if (ids.every((id) => facts.phases[id].background === true)) {
+        return { action: 'review-detached', phase: ids[0], command: ['review', 'run', '--type', types.join(','), '--phase', ids.join(','), '--detach'],
+          reason: `The candidate of ${ids.join(', ')} is validated and its ${types.join(' and ')} review runs in the background (review_mode background): start it without waiting. Then commit and complete the phase; RIFF records the verdict when the review ends.` };
+      }
       return { phase: ids[0], command: ['review', 'run', '--type', types.join(','), '--phase', ids.join(',')],
         reason: `The candidate of ${ids.join(', ')} is validated and needs its ${types.join(' and ')} review: run the reviewer, then record each artifact with the command it prints.` };
     },
@@ -320,7 +355,7 @@ export const ROWS = [
       if (!active.length || facts.git.staged === facts.git.headTree) return null;
       const proven = active.every((phase) => {
         const observed = facts.phases[phase.id];
-        return observed.stagedProof === null && observed.validation.valid && requiredTypes(facts, phase).every((type) => observed.reviews[type].valid);
+        return observed.stagedProof === null && observed.validation.valid && requiredTypes(facts, phase).every((type) => reviewHolds(observed.reviews[type]));
       });
       if (!proven) return null;
       const ids = active.map((phase) => phase.id);
