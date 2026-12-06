@@ -10,7 +10,7 @@ The profiles of a type are, in this order of precedence:
 2. `reviewers.chain`, the older single list, for every type without a role entry;
 3. the default of the catalog file, `reviewers.roles[type]` in `riff/references/model-profiles.json`.
 
-An empty list counts as no entry. A project that only has `reviewers.chain` keeps the same reviewers for every type as before. DeepSeek left the catalog default (decision DEC-012); a project can still declare it.
+An empty list counts as no entry. A project that only has `reviewers.chain` keeps the same reviewers for every type as before. A reviewer removed from the catalog default (decision DEC-012) can still be declared by a project.
 
 ```json
 {

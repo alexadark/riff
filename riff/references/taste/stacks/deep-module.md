@@ -8,7 +8,7 @@ paths:
 
 # Taste Reference - Deep Module Pattern
 
-> Apply when adding or refactoring server features under `app/lib/server/` (saas-starter, web-starter) or `app/server/services/`. The pattern is a project-specific override of "flat utility files" — not a default Claude assumes.
+> Apply when adding or refactoring server features under `app/lib/server/` (saas-starter, web-starter) or `app/server/services/`. The pattern is a project-specific override of "flat utility files" — not a default an agent assumes.
 
 ## Why deep modules
 

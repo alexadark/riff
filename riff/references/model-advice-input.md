@@ -59,7 +59,7 @@ Example with one role (add actual independent packages only when useful):
       "verification": "Existing unit checks",
       "lateErrorCost": "Local reversible change",
       "localAdvice": {
-        "profile": "astra_medium",
+        "profile": "<profile id>",
         "reason": "Bounded connected execution",
         "reconsiderWhen": "The integration contract changes"
       }

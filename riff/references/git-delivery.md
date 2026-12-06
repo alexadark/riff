@@ -39,9 +39,11 @@ Each project sets its delivery policy; `riff delivery` prints the effective valu
 
 - `merge` (`.riff-data/config.json` → `delivery.merge`, default `standing`): with `standing`, a change that is verified, reviewed and passing counts as approved for merging into its verified target base, without asking again. With `ask`, leave the PR or branch ready and ask once the concrete result is ready. With `none`, never merge.
 - `push` (Git configuration shared with `worktree-finish`): `git config --local finish.push false` keeps delivery local, with no push and no PR; `finish.pushTo <ref>` names the pushed branch instead of the target base. Without either, pushing the merged target base is allowed whenever merging is.
-- `deploy` (`delivery.deploy`, default `ask`): a deployment that the target base triggers on its own after a merge (CI/CD on that branch) is part of the merge. Any separate production deployment step (a deploy command, promoting a preview, a dashboard action) needs the owner's explicit approval for this change with `ask`, runs after the merge with `standing`, and never happens with `none`.
+- `deploy` (`delivery.deploy`, default `ask`, unless a run contract sets it, see below): a deployment that the target base triggers on its own after a merge (CI/CD on that branch) is part of the merge. Any separate production deployment step (a deploy command, promoting a preview, a dashboard action) needs the owner's explicit approval for this change with `ask`, runs after the merge with `standing`, and never happens with `none`.
 
-Change it with `riff delivery --merge standing|ask|none --deploy standing|ask|none`. With merging allowed:
+When the project has a run contract, its `permissions` override the deploy setting: `production_deploy` gives the deploy level, a stored `delivery.deploy` is ignored and `--deploy` is refused ([run contract](run-contract.md#permissions)). Merge and push keep their own settings.
+
+Change the policy with `riff delivery --merge standing|ask|none --deploy standing|ask|none`. With merging allowed:
 
 1. Complete the final gates above (whole-version verification, delivery review, `finish --check`) and mark the PR ready for review. A standalone quick change needs its own bounded checks and review instead.
 2. Wait for the required GitHub checks. Read them with the host's PR status tools, never a polling loop. Pending or failing checks block the merge.

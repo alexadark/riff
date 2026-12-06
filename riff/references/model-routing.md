@@ -1,6 +1,6 @@
 # RIFF model routing
 
-The primary model is the one the user selected; RIFF never switches it. This file says which role a delegated package has, how RIFF turns a role into a worker profile, and when not to delegate at all. It names roles only: the profile of each role for each host lives in the catalog, [model-profiles.json](model-profiles.json), under `roles.hosts`.
+The primary model is the one the user selected. RIFF never switches it: what this file and model advice say about models and effort is advice, applied by the owner or the host. This file says which role a delegated package has, how RIFF turns a role into a worker profile, and when not to delegate at all. It names roles only: the profile of each role for each host lives in the catalog, [model-profiles.json](model-profiles.json), under `roles.hosts`.
 
 ## When to delegate
 
@@ -46,8 +46,8 @@ The pilot asks routing for the reviews of a candidate. Reviews go to another mod
 
 ## Planning
 
-The `start` and `evolve` skills run in the primary session at medium effort for the interview and a light plan. For a complete production dossier, raise the session's effort while settling the data model, architecture and phase split, then the independent artifacts go to `whole-phase` workers.
+The `start` and `evolve` skills run in the primary session at medium effort for the interview and a light plan. For a complete production dossier, a higher session effort helps while settling the data model, architecture and phase split; suggest it to the owner, who changes it. The independent artifacts then go to `whole-phase` workers.
 
 ## Optional advice
 
-`riff model-advice` (`show`, `recommend`, `plan`, `configure`) stays available for an explicit advice request or a project that turned it on; its input contract is [model-advice-input.md](model-advice-input.md). A wave doesn't call it by default and never waits on it. Jev (OpenRouter) is called only with explicit consent to send the curated summary. Never send OpenAI execution through OpenRouter. An advice-only request returns the advice and stops before any work.
+`riff model-advice` (`show`, `recommend`, `plan`, `configure`) stays available for an explicit advice request or a project that turned it on; its input contract is [model-advice-input.md](model-advice-input.md). A wave doesn't call it by default, never waits on it, and it adds no pause in `loop` mode. Jev (OpenRouter) is called only with explicit consent to send the curated summary. Never send OpenAI execution through OpenRouter. An advice-only request returns the advice and stops before any work.

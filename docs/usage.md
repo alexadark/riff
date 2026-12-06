@@ -21,6 +21,18 @@ An independent reviewer checks the finished dossier and RIFF corrects defects be
 
 In default loop mode, RIFF makes conservative choices and records its assumptions. In guided mode, it asks about the current product decisions. Starting a project prepares the plan; it does not launch implementation.
 
+### What the build will need
+
+Before the dossier review, `start` writes the run contract, `docs/specs/run-contract.json`. It lists what the build needs from outside the repository (an environment variable, a logged-in CLI, a reachable URL, a local file) and which phases need each one. It also records the permissions you give in advance, what happens when a review doesn't converge, which paths need a security review, and the gestures only you can make, such as confirming an email or checking a result in production. `start` asks these questions once, in the same message as the summary. Preview deployment, additive database changes and production deployment are granted unless you withdraw them; a destructive operation is never granted in advance.
+
+`start` then runs `riff preflight`, which tests each access and lists the gestures due before launch. Provide what it reports missing: the run doesn't open while an access is missing. You can run it yourself in Terminal:
+
+```sh
+riff preflight
+```
+
+The format and the checks are in the [run contract reference](../riff/references/run-contract.md).
+
 Read the plan, correct anything that does not match your intent, then start:
 
 ```text
@@ -106,6 +118,10 @@ A wave chooses work whose prerequisites are complete. The agent builds it, check
 
 There is one active phase at a time. Substantial independent work inside it may run in parallel, with separate worktrees for writers. The agent checks the integrated result, preserves existing behavior and reuses suitable components. It handles dashboard observations at each phase and performs whole-version verification after the last phase. You do not need to act as the tester or approve every phase in loop mode.
 
+Under the hood, the agent asks `riff next --json` for the one next action of the run, does it, and asks again until the run ends. `riff next` reads the saved state and writes nothing; you can run `riff next` in Terminal to see what comes next. The actions are listed in [the pilot reference](../riff/references/pilot.md).
+
+Worktrees used for parallel work are removed with their branches once their work is merged and nothing is left uncommitted. Unmerged or uncommitted work stays. `riff worktree sweep --dry-run` shows what would be removed, and `riff doctor` lists leftover worktrees with the reason each stays ([worktree sweep](../riff/references/worktrees.md)).
+
 - **Loop**, the default: continue to the next ready step automatically.
 - **Guided**: pause between steps so you can direct what happens next.
 
@@ -113,7 +129,11 @@ To change this preference, run `riff init --configure` in your project's Termina
 
 ### How the reviews happen
 
-Each review comes from `riff review run`, which asks another model to attack the work read-only: GPT-6.1 Sol through the Codex CLI by default, then DeepSeek V4.1 Flash through opencode. It moves to the next reviewer only when one can't run, never because a review is negative. The agent corrects what the reviewer finds and records the result itself, without asking you. The dashboard shows which reviewer ran, labels a reviewer from the same model family as the builder, and notes any fallback.
+Each review comes from `riff review run`, which asks the configured reviewer of the review type to attack the work read-only. The defaults are in the [catalog](../riff/references/model-profiles.json), and a project changes them in its configuration ([reviewers](../riff/references/reviewers.md)). It moves to the next configured reviewer only when one can't run, never because a review is negative. The agent corrects what the reviewer finds and records the result itself, without asking you. The dashboard shows which reviewer ran, labels a reviewer from the same model family as the builder, and notes any fallback.
+
+A review gets two failed rounds per type by default. At that limit, with a run contract, RIFF keeps the best attempt: the candidate with the fewest blocking findings is completed, its open findings are recorded as residual risks, and the final report asks you one question about it. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way. In that case, with `on_review_limit: park`, or without a run contract, the phase is set aside with the phases that depend on it, and the run continues with the other ready phases.
+
+With `review_mode: background` in the run contract, the functional review of an ordinary phase runs in the background while the next phase is built. A failed background review adds a correction phase to the roadmap. Security reviews, the last open phase and correction phases are always reviewed before the commit. See [background reviews](../riff/references/background-reviews.md).
 
 A security finding never stops the wave. The agent corrects it and gets a new review. A point that needs a security expert's judgment rather than a code fix gets the most cautious interim decision that keeps the app working, written in its note, and `riff finish --check` lists it at the end. See [independent reviews](installation.md#independent-reviews) to change the reviewers.
 
@@ -165,6 +185,8 @@ Then:
 
 RIFF uses the saved progress to resume active work or select the next ready step. A recorded access or verification blocker must be resolved first. You do not need to rewrite the plan or mark progress yourself.
 
+Validations and reviews run in detached jobs. If the session is cut while one runs, the job keeps going, and the next session picks up its result instead of starting it again. In Terminal, `riff review status` and `riff wave validate PHASE --status` report such a job or print its result. One session drives a run at a time: while the driving session is alive and was active in the last 15 minutes, `riff next` stops in any other session and names it. `riff run status` shows the open run, and `riff run close` closes it.
+
 Each phase keeps a checkpoint with decisions, evidence pointers and the next action. The host keeps its own compaction; in Claude Code, RIFF sets it to 400,000 tokens and injects the active phase context again after a compaction or `/clear`. RIFF doesn't create a new session per phase or run an external relaunch loop. If the session stops, return with `/riff:wave`, in either host. A checkpoint is checked against current files before its evidence is reused.
 
 ## Make a small change
@@ -194,9 +216,24 @@ This adds a justified step to the plan. Use `/riff:wave` when you want RIFF to b
 
 ## Understand a pause
 
-In loop mode, ordinary product choices do not require a handoff. A real blocker can still stop work: missing access, a check that depends on an unavailable outside service, an unclear target for an authorized destructive action, or a failed check that could not be corrected. A security review finding never stops the wave: it's corrected, or, when it needs an expert, given a cautious documented interim decision and listed at the end.
+In loop mode, ordinary product choices do not require a handoff. A real blocker can still stop a phase: missing access, a check that depends on an unavailable outside service, an unclear target for an authorized destructive action, or a failed check that could not be corrected. In loop mode the phase is then set aside with the phases that depend on it, and the run goes on with the other ready phases; it ends when nothing is ready. A security review finding never stops the wave: it's corrected, or, when it needs an expert, given a cautious documented interim decision and listed at the end.
 
 RIFF records the reason rather than declaring the step complete. Check `/riff:status` for the next action. Uploading to GitHub, deploying, and publishing remain subject to your explicit instruction.
+
+A check that needs production, a third party or a gesture from you doesn't stop the run. A phase declares it under `verify_later` in the roadmap, and it goes to the deferred queue when the phase completes. Only the phases it names in `blocks` wait for it. When you have the evidence, close the entry in Terminal:
+
+```sh
+riff deferred list
+riff deferred resolve V-0001 --evidence FILE --status pass
+```
+
+The run can't finish while an entry is open or failed ([deferred checks](../riff/references/deferred.md)).
+
+## Read the final report
+
+When every phase is finished or set aside, `riff finish --check` writes the run's final report under `.riff-data/final-reports/` and prints its path. It has one line per phase (completed, accepted as best attempt with its question, accepted by you, or set aside with its cause), then the deferred queue, the gestures due at the end of the run, and the run's figures. The agent gives you this report with a short summary.
+
+`riff metrics` prints those figures at any time from the project's event log: stops that needed a human and how long they waited, reviews by reviewer and type, repeated reviews, and phases completed the first time. It calls no model and writes nothing. See [run metrics](metrics.md).
 
 ## Keep design and engineering conventions
 
@@ -222,5 +259,7 @@ forms, Convex authorization and frontend components.
 | Investigate an active application incident | `/riff:debug` |
 | Turn a prototype into a production project | `/riff:start` |
 | Request an exhaustive security audit, in Codex only | `$riff:deep-audit` |
+
+To check a reviewer before trusting it with real phases, [calibrate it](calibration.md): seven planted defects show whether it finds them at the right level.
 
 The former `map`, `incident` and `promote` skills are now part of `onboard`, `debug` and `start`. Some operations need additional installed tools or service access. The [technical reference](technical-reference.md) links to each workflow's actual rules.

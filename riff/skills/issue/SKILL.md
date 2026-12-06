@@ -5,7 +5,7 @@ description: Publish framed RIFF product outcomes as grouped GitHub issues on ex
 
 # Publish a RIFF GitHub issue
 
-`riff` means `node .riff-cli/bin/riff.mjs`. No RIFF command publishes to GitHub: everything here rests on you, and the project frame and roadmap stay the source of truth. Without RIFF state it runs in degraded mode (operating contract, "Without RIFF state"): say so in one line and skip the `riff` commands.
+Read `operating-contract.md` first; it defines `riff` and the shared rules. No RIFF command publishes to GitHub: everything here rests on you, and the project frame and roadmap stay the source of truth.
 
 ## Goal
 
@@ -19,7 +19,7 @@ Turn the outcomes the user named into one GitHub issue per coherent product outc
 
 ## Verify
 
-Read back each created or updated issue: title, repository, number and URL. Report this external change separately from any local RIFF work.
+Read back each created or updated issue: title, repository, number and URL. Report this external change apart from any local RIFF work.
 
 ## How to work
 

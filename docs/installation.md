@@ -15,7 +15,7 @@ You need:
 - **Node.js 20 or newer**, which runs RIFF's commands. Its installer includes **npm**.
 - **Bun**, which runs the local dashboard. RIFF's installation check also requires it.
 - **Access to the private GitHub repository** `alexadark/riff-codex`.
-- **The Codex CLI signed in to ChatGPT** (`codex login`), recommended even if you build in Claude Code. RIFF uses it to have another model family, GPT-6.1 Sol by default, review the work. Without it, reviews fall back to DeepSeek V4.1 Flash through [opencode](https://opencode.ai), which needs a provider that serves `venice/deepseek-v4-1-flash` in your opencode config.
+- **The Codex CLI signed in to ChatGPT** (`codex login`), recommended even if you build in Claude Code. The catalog's default reviewer runs through it, so another model family reviews the work. Without it, [declare another reviewer](#independent-reviews) for the project.
 
 To see which tools are already installed, run these in Terminal:
 
@@ -91,7 +91,7 @@ Initialization connects the tools. It doesn't write your product plan or build y
 riff doctor
 ```
 
-Read any `ERROR` or `WARN` line. A missing roadmap is normal before your first `start` or `onboard`.
+Read any `ERROR` or `WARN` line. A missing roadmap is normal before your first `start` or `onboard`. Later, `doctor` also checks the run contract, the reviewer budgets, and lists leftover linked worktrees with the reason each one stays (see [Worktrees](#worktrees)).
 
 For Claude Code, `doctor` checks the hooks, the compaction setting, the plugin marketplace, and that `claude` is available. If it reports the marketplace missing, run the command from [Register the Claude Code plugin once](#register-the-claude-code-plugin-once).
 
@@ -121,24 +121,55 @@ Read the project brief and roadmap it produces, then enter:
 
 ### Independent reviews
 
-When a phase, a dossier or the final version is ready, RIFF runs `riff review run`. It asks another model to attack the work read-only: GPT-6.1 Sol through the Codex CLI, then DeepSeek V4.1 Flash through opencode, moving to the next one only when a reviewer can't run (missing CLI, not signed in, quota). A negative review is never skipped. The agent corrects what the reviewer finds and records the result itself, without asking you. Each review takes about a minute.
+When a phase, a dossier or the final version is ready, RIFF runs `riff review run`. It asks the configured reviewer of the review type to attack the work read-only. The defaults are in the catalog, [`riff/references/model-profiles.json`](../riff/references/model-profiles.json); the catalog's default reviewer runs through the Codex CLI. RIFF moves to the next configured reviewer only when one can't run (missing CLI, not signed in, quota, timeout, a used budget). A negative review is never skipped. The agent corrects what the reviewer finds and records the result itself, without asking you.
 
 Security findings are corrected during the wave and never stop it. A point that needs a security expert's judgment rather than a code fix gets the most cautious interim decision that keeps the app working, documented in its note. Delivery isn't blocked: `riff finish --check` lists these points so you can show them to an expert when one is available.
 
 Reviews run the same way whichever host builds. A review files its result under `.riff-data/reviews/`, and the dashboard shows which reviewer ran, with a label when it comes from the same model family as the builder.
 
-`riff doctor` shows whether the reviewer CLIs of the chain (Codex, opencode) are available. To change the order, the models or the effort, add a `reviewers` object to `.riff-data/config.json`, for example:
+`riff doctor` shows whether the reviewer CLIs are available. To choose other reviewers, add a `reviewers` object to `.riff-data/config.json`. Each review type takes a list of profiles, tried in order:
 
 ```json
 "reviewers": {
-  "chain": [{ "via": "codex", "model": "gpt-6.1-sol" }, { "via": "opencode", "model": "venice/deepseek-v4-1-flash" }, { "via": "claude", "model": "opus" }],
-  "effort": { "default": "medium", "security": "high", "delivery": "high" }
+  "roles": {
+    "functional": [{ "via": "<cli>", "model": "<model>" }],
+    "security": [{ "via": "<cli>", "model": "<model>", "effort": "high" }]
+  }
 }
 ```
 
-The [technical reference](technical-reference.md#review-bridge) details the chain, the fallback rules and every setting.
+A profile with `"via": "command"` runs a reviewer program you declare, for a CLI RIFF doesn't know. A review written by a native subagent of your host isn't accepted: declare a reviewer route instead. [Reviewers](../riff/references/reviewers.md) has every setting, budgets and declared commands included. To check how a reviewer judges before you rely on it, [calibrate it](calibration.md).
 
 [Continue with the everyday guide](usage.md).
+
+## Before the first build
+
+Planning with `start` writes the run contract, `docs/specs/run-contract.json`: the accesses the build needs, the permissions you give in advance, and the gestures only you can make. Check those accesses from the project's Terminal:
+
+```sh
+riff preflight
+```
+
+It prints one line per access with its result and lists the gestures due before launch. It exits with an error while an access is missing, and the first activation of a run is refused until it passes. Provide what it names, then start the wave. See [run contract](../riff/references/run-contract.md).
+
+During a wave the agent follows `riff next`, which names the one next action and writes nothing. You can run it yourself to see what comes next:
+
+```sh
+riff next
+```
+
+Checks that need production, a third party or you go to the deferred queue (`riff deferred list`, `riff deferred resolve ID --evidence FILE --status pass|fail`) instead of stopping the run ([deferred checks](../riff/references/deferred.md)). At the end, `riff finish --check` writes the final report under `.riff-data/final-reports/`, and `riff metrics` prints the figures of each run ([run metrics](metrics.md)).
+
+## Worktrees
+
+Parallel work happens in linked Git worktrees. Once a worktree's work is merged and nothing in it is uncommitted, RIFF removes it and its branch when a phase completes. Unmerged or uncommitted work is never removed. To see or run the sweep by hand:
+
+```sh
+riff worktree sweep --dry-run
+riff worktree sweep
+```
+
+See [worktree sweep](../riff/references/worktrees.md).
 
 ## Use RIFF in Codex
 
@@ -227,7 +258,8 @@ Projects connected before RIFF was renamed have `.riff-codex` and `.riff-codex-s
 | RIFF skills are missing in Codex | Open a fresh Codex session in the initialized project and check the skill picker. |
 | Codex hook approval is pending | Review and approve in `/hooks`, then record the approval. |
 | Bun is missing | Install Bun, then run `riff doctor` again. |
-| `riff doctor` warns about `reviewer codex` | Install the Codex CLI or run `codex login`. Reviews still work through Claude meanwhile, labeled same-family. |
+| `riff doctor` warns about `reviewer codex` | Install the Codex CLI or run `codex login`, or [declare another reviewer](#independent-reviews). Until then, a review that reaches no reviewer fails and names each one it tried. |
+| `riff preflight` reports a missing access | Provide it (set the variable, sign the CLI in, start the service), then run `riff preflight` again. |
 | The framework folder can't be found | Restore it to its original location. See the [technical reference](technical-reference.md) before changing existing links. |
 
 ## System-managed hooks on macOS

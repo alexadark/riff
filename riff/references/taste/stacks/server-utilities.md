@@ -8,7 +8,7 @@ paths:
 
 # Taste Reference - Server Utilities (starter-shipped)
 
-> Apply when project descends from `saas-starter` or `web-starter` and edits anything under `app/lib/server/`. Each utility is project-specific code, not a default Claude knows.
+> Apply when project descends from `saas-starter` or `web-starter` and edits anything under `app/lib/server/`. Each utility is project-specific code, not a default an agent knows.
 
 ## Barrel import (single entry point)
 

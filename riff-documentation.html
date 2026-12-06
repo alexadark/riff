@@ -670,7 +670,7 @@ find it later, and read the ingredients while cooking.</pre><span class="copy-st
 <li>Node.js 20 or newer, with npm included. These run and install RIFF.</li>
 <li>Bun, which runs the dashboard and is required by the full setup check.</li>
 <li>A GitHub account with access to the private <code>alexadark/riff-codex</code> repository.</li>
-<li>Recommended, even if you build in Claude Code: the Codex CLI signed in to ChatGPT with <code>codex login</code>. It runs the default reviewer, GPT-6.1 Sol. Without it, reviews fall back to DeepSeek V4.1 Flash through opencode, when opencode is installed with a provider that serves it.</li>
+<li>Recommended, even if you build in Claude Code: the Codex CLI signed in to ChatGPT with <code>codex login</code>. The catalog's default reviewer runs through it. Without it, <a href="#reviews" data-section-link="reviews">declare another reviewer</a> for the project.</li>
 </ul>
 <p>In Terminal, <code>git --version</code>, <code>node --version</code>, <code>npm --version</code>, <code>bun --version</code>, <code>claude --version</code>, <code>codex --version</code> and <code>codex login status</code> tell you whether those tools are available. Install any missing tool before continuing.</p>
 <h3 class="subhead">2. Download RIFF</h3>
@@ -731,11 +731,19 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 </div>
 </div>
 <div class="flow-connections">
-<div><h3 class="subhead">5 fails → correction → check again</h3><p>A formal failed check permits a focused correction and one repeat. If it still fails, RIFF records a blocker instead of completing the phase.</p></div>
+<div><h3 class="subhead">5 fails → correction → check again</h3><p>A formal failed check permits a focused correction and one repeat. If it still fails, the phase is set aside with the phases that depend on it, and the run goes on with the other ready phases.</p></div>
 <div><h3 class="subhead">7 → 3: the work loop</h3><p>Loop mode selects the next ready phase, even after updating a draft PR. Guided mode pauses between phases. After the last phase, RIFF verifies the connected whole version and completes the final review.</p></div>
 <div class="display-path"><h3 class="subhead">Brief + roadmap + progress ⇢ dashboard</h3><p>The dashboard reads the planned work, saved state, and short explanations of intended and verified results. Completed phases and blockers both appear there.</p><p>This is a one-way display path. The dashboard doesn't start an agent, run a phase, or change the plan.</p></div>
 </div>
 </div>
+<h3 class="subhead">Before the first build: the run contract</h3>
+<p>Planning writes <code>docs/specs/run-contract.json</code>. It lists what the build needs from outside the repository (an environment variable, a logged-in CLI, a reachable URL, a local file) and which phases need each one, the permissions given in advance, what to do when a review doesn't converge, the paths that need a security review, and the gestures only you can make. Preview deployment, additive database changes and production deployment are granted unless you withdraw them; a destructive operation is never granted in advance.</p>
+<div class="command"><div class="command-bar"><span>In your project's Terminal</span><button class="copy-button" type="button" data-copy="preflight-code">Copy</button></div><pre id="preflight-code">riff preflight</pre><span class="copy-status" role="status"></span></div>
+<p><code>riff preflight</code> tests each access and lists the gestures due before launch. The first activation of a run is refused while an access is missing. <a href="riff/references/run-contract.md">Run contract reference</a>.</p>
+<h3 class="subhead">How the agent knows the next step</h3>
+<p>During a run, the agent asks <code>riff next --json</code> for the one next action, does it, and asks again. The answer names the <code>riff</code> command to run and why; for building or fixing it also names the kind of work, the worker profile of the current host and the path of the phase brief. <code>riff next</code> reads the saved state and writes nothing: the command it names does the writing. <a href="riff/references/pilot.md">The actions of riff next</a>.</p>
+<h3 class="subhead">Checks that wait: the deferred queue</h3>
+<p>A check that needs production, a third party or a gesture from you doesn't stop the run. A phase declares it under <code>verify_later</code> in the roadmap, and it joins the deferred queue when the phase completes. Only the phases it names in <code>blocks</code> wait for it. Close an entry with <code>riff deferred resolve ID --evidence FILE --status pass|fail</code>; <code>riff deferred list</code> shows the queue. The run can't finish while an entry is open or failed. <a href="riff/references/deferred.md">Deferred checks</a>.</p>
 <h3 class="subhead">What makes a phase ready</h3>
 <p>Each phase lists earlier work it needs. Search may need saved recipes first. RIFF does not bypass that requirement because search has a higher priority. Among phases that are ready, it chooses the highest priority; roadmap order breaks a tie.</p>
 <p>Priorities run from P0, an immediate critical blocker, through P1, a high-priority outcome, to P2, normal planned work, and P3, optional work. A blocked phase can leave independent work free to continue.</p>
@@ -771,6 +779,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <p>RIFF's automatic checks and dashboard are software tools, not extra AI teammates. The original “band of six” slogan is retained as RIFF's signature; it doesn't prescribe an agent count.</p>
 <h3 class="subhead">When work can happen in parallel</h3>
 <p>Separate research or review tasks may run alongside implementation when useful. Editing assignments need explicit, separate ownership so two agents do not overwrite the same work. The coordinating task still owns integration and the final judgment. Parallel work is optional, not a quota.</p>
+<p>A worker gets its brief from <code>riff brief make PHASE</code> and hands back one JSON report, which <code>riff brief check FILE</code> validates. Writers work in linked Git worktrees. Once a worktree's work is merged and nothing in it is uncommitted, RIFF removes it and its branch when a phase completes; unmerged or uncommitted work stays. <code>riff worktree sweep --dry-run</code> shows what would be removed. <a href="riff/references/worktrees.md">Worktree sweep</a>.</p>
 <h3 class="subhead">Optional model advice</h3>
 <p>Ask for advice in ordinary language through the RIFF workflow you already use: “Before continuing this phase, advise which model and reasoning effort fit it. Report the advice separately, do not change models, and continue when the normal RIFF gates allow it.” No new skill is required.</p>
 <div class="table-wrap"><table><thead><tr><th>Profile family</th><th>When it tends to fit</th></tr></thead><tbody>
@@ -808,8 +817,10 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <ol>
 <li>The agent can correct ordinary errors while building the feature.</li>
 <li>Once a formal RIFF check fails, the workflow permits one focused correction and one repeat of that failed check.</li>
-<li>If the correction still fails, the phase is recorded as blocked from completion. Independent ready work may continue.</li>
+<li>If the correction still fails, the phase is set aside with the phases that depend on it. The run goes on with the other ready phases and ends when nothing is ready.</li>
 </ol>
+<h3 class="subhead">When a review doesn't converge</h3>
+<p>Each review type gets two failed rounds by default. At that limit, with a run contract, RIFF keeps the best attempt: the candidate with the fewest blocking findings is completed, its open findings are recorded as residual risks, and the final report asks you one question about it. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way. In that case, with <code>on_review_limit: park</code>, or without a run contract, the phase is set aside with its dependents. Completing a phase with accepted risks by hand stays your decision alone.</p>
 <h3 class="subhead">Other reasons loop mode stops</h3>
 <ul>
 <li>Required credentials or access are missing.</li>
@@ -825,7 +836,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <section id="reviews" class="panel" role="tabpanel" aria-labelledby="tab-reviews" tabindex="0">
 <div class="section-head"><span class="section-num">№ 06</span><h2 class="section-title">Independent reviews</h2></div>
 <p class="lede">The agent that builds a phase doesn't judge it alone. RIFF asks a model from another family to attack the work, read-only, and records which reviewer actually ran.</p>
-<p>When a phase, a dossier or the final version is ready, the agent runs <code>riff review run</code>. The reviewer receives the phase criteria and the diff, reads the repository itself without changing anything, and is asked to contest the approach and its assumptions, not only to look for bugs. A review takes about a minute.</p>
+<p>When a phase, a dossier or the final version is ready, the agent runs <code>riff review run</code>. The reviewer receives the phase criteria and the diff, reads the repository itself without changing anything, and is asked to contest the approach and its assumptions, not only to look for bugs.</p>
 <div class="command"><div class="command-bar"><span>Run by the agent, in Terminal</span><button class="copy-button" type="button" data-copy="review-code">Copy</button></div><pre id="review-code">riff review run --type functional --phase phase-2</pre><span class="copy-status" role="status"></span></div>
 <div class="table-wrap"><table><thead><tr><th>Type</th><th>What it reviews</th><th>Recorded with</th></tr></thead><tbody>
 <tr><td><code>discovery</code></td><td>The whole planning dossier, after <code>riff discovery snapshot</code>.</td><td><code>riff discovery review --evidence FILE</code></td></tr>
@@ -835,32 +846,33 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 </tbody></table></div>
 <p>A quick change outside any phase uses <code>--quick</code>. That review is advisory: the agent fixes what it finds, and no receipt is recorded.</p>
 <h3 class="subhead">Who reviews</h3>
-<div class="table-wrap"><table><thead><tr><th>Order</th><th>Reviewer</th><th>Runs through</th></tr></thead><tbody>
-<tr><td>1</td><td><span class="badge b-codex">GPT-6.1 Sol</span></td><td>The Codex CLI, as <code>codex exec</code> in a read-only sandbox, with no saved session.</td></tr>
-<tr><td>2</td><td><span class="badge b-haiku">DeepSeek V4.1 Flash</span></td><td>The opencode CLI, as <code>opencode run --standalone</code> with a dedicated RIFF agent that can only read, list and search files (no shell, no edit, no <code>.env</code>), the session archived. The model is <code>venice/deepseek-v4-1-flash</code>, so opencode needs the Venice provider set up.</td></tr>
-</tbody></table></div>
-<p>Effort is medium by default and high for security and delivery reviews; opencode takes no effort setting and runs the model's default. RIFF moves to the next reviewer only when one can't run: the CLI is missing or not signed in, the model isn't available on your plan, a quota or rate limit is reached, the call times out, or its output still doesn't match the expected format after one retry. <strong>A negative review is never a reason to try another reviewer.</strong></p>
-<p>The builder's model family comes from the host. A reviewer from that family, such as a Claude reviewer you add to the chain of a Claude Code project, is labeled <strong>same family</strong>, in the review record and on the dashboard, so you can see that the second opinion came from the same kind of model.</p>
+<p>Each review type has a list of reviewer profiles, tried in order: <code>reviewers.roles</code> in the project's <code>.riff-data/config.json</code>, else <code>reviewers.chain</code>, else the default of the catalog, <a href="riff/references/model-profiles.json">model-profiles.json</a>. The catalog's default reviewer runs through the Codex CLI, read-only, with no saved session. A profile can also name a reviewer program the project declares, with <code>"via": "command"</code>.</p>
+<p>RIFF moves to the next profile only when one can't run: the CLI is missing or not signed in, the model isn't available, a quota or a budget is used up, the call times out, or its output still doesn't match the expected format after one retry. <strong>A negative review is never a reason to try another reviewer.</strong></p>
+<p>The builder's model family comes from the host. A reviewer from that family is labeled <strong>same family</strong>, in the review record and on the dashboard, so you can see that the second opinion came from the same kind of model.</p>
 <h3 class="subhead">From review to receipt</h3>
 <ol>
-<li>RIFF checks that the candidate is frozen and that a new review is allowed. A review that failed can't be repeated on the unchanged candidate, and a dossier gets three failed rounds at most before RIFF records a blocker.</li>
+<li>RIFF checks that the candidate is frozen and that a new review is allowed. A review that failed can't be repeated on the unchanged candidate, and each review type gets two failed rounds by default.</li>
 <li>The reviewer returns a verdict, its evidence and its findings. A HIGH or CRITICAL finding always makes the verdict a failure, whatever the model chose.</li>
-<li>RIFF writes the artifact to <code>.riff-data/reviews/</code>, with the reviewer that ran, such as <code>codex:gpt-6.1-sol@high</code> or <code>opencode:venice/deepseek-v4-1-flash@default</code>, its CLI version, the reviewers skipped and why.</li>
+<li>RIFF writes the artifact to <code>.riff-data/reviews/</code>, with the reviewer that ran, its CLI version, the reviewers skipped and why.</li>
 <li>RIFF prints the command that records the review. The agent runs it itself, corrects what the reviewer found, and asks for a new review of the corrected candidate. You aren't asked to approve anything.</li>
 </ol>
-<p>If no reviewer in the chain can run, the agent uses a fresh subagent that didn't write the code and says so in its summary.</p>
+<p>If no configured reviewer can run, the command fails and names each one it tried. A review written by a native subagent isn't accepted: declare a reviewer route in the configuration and run the review again.</p>
+<h3 class="subhead">Reviews in the background</h3>
+<p>With <code>review_mode: background</code> in the run contract, the functional review of an ordinary phase runs while the next phase is built. The phase is committed and completed with its review pending; the verdict is recorded later with <code>riff wave complete PHASE --review FILE</code>, and <code>riff finish --wait-reviews</code> waits for the last ones. A failed background review adds a correction phase to the roadmap. Security reviews, the last open phase and correction phases are always reviewed before the commit. <a href="riff/references/background-reviews.md">Background reviews</a>.</p>
 <h3 class="subhead">Security findings during a wave</h3>
 <p>A security finding never stops the wave. The agent corrects it, reviews again on the new candidate, and marks the earlier observation resolved. A plain code defect is always corrected.</p>
-<div class="note"><p>Some points need a security expert's judgment rather than a code fix: a threat model, a compliance requirement, a cryptographic or infrastructure choice, a configuration outside the repository. The agent records them as <code>expert_review</code>, applies the most cautious interim decision that keeps the app working, such as denying by default or narrowing access, and writes that decision in the note. These points don't block phases or delivery. Later reviewers are told about them, and <code>riff finish --check</code> lists them with their interim decisions for the final report. A finding that survives three corrections also goes to the expert, with its history.</p></div>
+<div class="note"><p>Some points need a security expert's judgment rather than a code fix: a threat model, a compliance requirement, a cryptographic or infrastructure choice, a configuration outside the repository. The agent records them as <code>expert_review</code>, applies the most cautious interim decision that keeps the app working, such as denying by default or narrowing access, and writes that decision in the note. These points don't block phases or delivery. Later reviewers are told about them, and <code>riff finish --check</code> lists them with their interim decisions for the final report. A finding that survives the round limit and needs expert judgment also goes to the expert, with its history.</p></div>
 <h3 class="subhead">Check and adjust the reviewers</h3>
-<p><code>riff doctor</code> shows whether the CLIs in the chain (Codex, opencode, Claude if you add it) are available, and whether Codex is signed in, without calling a model. A warning on <code>reviewer codex</code> means reviews will fall back to DeepSeek until you install the Codex CLI or run <code>codex login</code>.</p>
-<p>To change the order, the models, the effort or the time limit, add a <code>reviewers</code> object to <code>.riff-data/config.json</code>. Without it, the defaults above apply; <code>init</code> and <code>resync</code> don't write one.</p>
+<p><code>riff doctor</code> shows whether the reviewer CLIs are available, without calling a model, and what is left of each reviewer budget.</p>
+<p>To choose other reviewers, add a <code>reviewers</code> object to <code>.riff-data/config.json</code>, with a list of profiles per review type. Without it, the catalog defaults apply; <code>init</code> and <code>resync</code> don't write one.</p>
 <div class="command"><div class="command-bar"><span>In .riff-data/config.json</span><button class="copy-button" type="button" data-copy="reviewers-config">Copy</button></div><pre id="reviewers-config">"reviewers": {
-  "chain": [{ "via": "codex", "model": "gpt-6.1-sol" }, { "via": "opencode", "model": "venice/deepseek-v4-1-flash" }, { "via": "claude", "model": "opus" }],
-  "effort": { "default": "medium", "security": "high", "delivery": "high" },
-  "timeoutSeconds": 1200
+  "roles": {
+    "functional": [{ "via": "&lt;cli&gt;", "model": "&lt;model&gt;" }],
+    "security": [{ "via": "&lt;cli&gt;", "model": "&lt;model&gt;", "effort": "high" }]
+  }
 }</pre><span class="copy-status" role="status"></span></div>
-<p>The <a href="docs/technical-reference.md#review-bridge">technical reference</a> details the exact CLI calls and every setting.</p>
+<p>To see how a reviewer judges before you rely on it, <a href="docs/calibration.md">calibrate it</a>: seven planted defects show whether it finds them, and at which level.</p>
+<p><a href="riff/references/reviewers.md">Reviewers</a> lists every setting, budgets and declared reviewer commands included; the <a href="docs/technical-reference.md#reviews">technical reference</a> summarizes them.</p>
 </section>
 
 <section id="commands" class="panel" role="tabpanel" aria-labelledby="tab-commands" tabindex="0">
@@ -894,14 +906,21 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <tr><td><code>riff doctor</code></td><td>Check the installation for both hosts and the reviewer CLIs, without recording new approval.</td></tr>
 <tr><td><code>riff resync</code></td><td>Refresh the managed links, hooks and Claude Code settings after an update, and migrate older state.</td></tr>
 <tr><td><code>riff status</code></td><td>Read saved project progress.</td></tr>
+<tr><td><code>riff next</code></td><td>Show the one next action of the run. Writes nothing.</td></tr>
+<tr><td><code>riff preflight</code></td><td>Test the accesses of the run contract and list the gestures due before launch.</td></tr>
 <tr><td><code>riff review run --type discovery|functional|security|delivery [--phase ID|--quick]</code></td><td>Run the independent reviewer and print the command that records its result. The agent normally runs it.</td></tr>
+<tr><td><code>riff review status</code>, <code>riff wave validate PHASE --status</code></td><td>Report a detached review or validation, or print its result once it ended.</td></tr>
+<tr><td><code>riff run status</code>, <code>riff run close</code></td><td>Show or close the open run.</td></tr>
+<tr><td><code>riff deferred list</code>, <code>riff deferred resolve ID --evidence FILE --status pass|fail</code></td><td>Show the deferred queue and resolve an entry.</td></tr>
+<tr><td><code>riff metrics</code></td><td>Print the figures of each run from the event log. Writes nothing.</td></tr>
+<tr><td><code>riff worktree sweep [--dry-run]</code></td><td>Remove finished worktrees and their merged branches, and list what stays.</td></tr>
 <tr><td><code>riff observations list</code></td><td>List technical and security observations, including <code>expert_review</code> points.</td></tr>
-<tr><td><code>riff finish --check</code></td><td>Verify local completion and list security points waiting for an expert.</td></tr>
+<tr><td><code>riff finish --check</code></td><td>Verify local completion, list security points waiting for an expert, and write the run's final report.</td></tr>
 <tr><td><code>riff dashboard</code></td><td>Open the shared local dashboard, normally on port 4000.</td></tr>
 <tr><td><code>riff dashboard --snapshot</code></td><td>Print the dashboard's data snapshot.</td></tr>
 <tr><td><code>riff --help</code></td><td>List the available terminal operations.</td></tr>
 </tbody></table></div>
-<p><code>riff-codex</code> still works as an alias of <code>riff</code>. Terminal wave operations manage RIFF's records. The conversation skill wave coordinates the actual build. There is no <code>riff next</code> command.</p>
+<p><code>riff-codex</code> still works as an alias of <code>riff</code>. Terminal wave operations manage RIFF's records. The conversation skill wave coordinates the actual build, one <code>riff next</code> action at a time.</p>
 </section>
 
 <section id="progress" class="panel" role="tabpanel" aria-labelledby="tab-progress" tabindex="0">
@@ -919,10 +938,14 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <p>Read what is active or blocked. Once a real blocker is cleared, continue with the same wave command:</p>
 <div class="command"><div class="command-bar"><span>Then, in Claude Code</span><button class="copy-button" type="button" data-copy="resume-wave">Copy</button></div><pre id="resume-wave">/riff:wave</pre><span class="copy-status" role="status"></span></div>
 <p>In Codex, use <code>$riff:status</code> and <code>$riff:wave</code>. The saved state is the same in both hosts, so you can resume in the other one. RIFF resumes active work or chooses the next ready phase. You don't need to recreate the plan or edit a progress file yourself.</p>
+<h3 class="subhead">After a cut</h3>
+<p>Validations and reviews run in detached jobs. If the session is cut while one runs, the job keeps going and the next session collects its result instead of starting it again. One session drives a run at a time: while the driving session is alive and was active in the last 15 minutes, <code>riff next</code> stops in any other session and names it. <code>riff run status</code> shows the open run.</p>
+<h3 class="subhead">The final report and metrics</h3>
+<p>When every phase is finished or set aside, <code>riff finish --check</code> writes one final report per run under <code>.riff-data/final-reports/</code>: one line per phase (completed, accepted as best attempt with its question, accepted by you, or set aside with its cause), then the deferred queue, the gestures due at the end of the run, and the run's figures. <code>riff metrics</code> prints those figures at any time: stops that needed a human and how long they waited, reviews by reviewer and type, and phases completed the first time. It calls no model and writes nothing. <a href="docs/metrics.md">Run metrics</a>.</p>
 <h3 class="subhead">Long sessions and compaction</h3>
 <p>Each phase keeps a checkpoint with decisions, evidence pointers and the next action. The host compacts the conversation when it grows. In Claude Code, RIFF sets compaction at 400,000 tokens for the project instead of the default near the full context, and <code>riff doctor</code> warns when the setting is missing or higher. After a compaction or a <code>/clear</code>, a hook injects the active phase, its checkpoint and the next action again, read from the saved state. RIFF doesn't start a new session per phase or relaunch a stopped one.</p>
 <h3 class="subhead">What the dashboard reads</h3>
-<p>The shared dashboard is a local Bun application. It reads registered projects, their plans, and saved progress. It also shows explanations written before a phase and updated with verified results after completion. It doesn't call Codex or Claude, use an AI API, or execute a wave. For the functional and security reviews, it shows the reviewer that ran, a <strong>same model family</strong> label when the reviewer shares the builder's family, and any fallback.</p>
+<p>The shared dashboard is a local Bun application. It reads registered projects, their plans, and saved progress. It also shows explanations written before a phase and updated with verified results after completion. It doesn't call Codex or Claude, use an AI API, or execute a wave. It writes project state only through two RIFF commands: observation triage and improvement decisions. For the functional and security reviews, it shows the reviewer that ran, a <strong>same model family</strong> label when the reviewer shares the builder's family, and any fallback.</p>
 <p>The usual address is <code>http://127.0.0.1:4000</code>. This documentation page is a separate manual; it is not the live project dashboard.</p>
 <h3 class="subhead">Resume the same delivery</h3>
 <p>Wave checkpoints preserve the phase context, next action, and references. On resume, RIFF reconciles the actual branch, remote head, and PR identity before continuing. It reuses the same open PR for the same change and never automatically reopens a closed PR. A completed local phase does not imply its PR was merged.</p>
@@ -940,16 +963,23 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <li><a href="riff/references/discovery.md">Discovery and readiness</a><span>Complete version planning, design handoff, and independent review.</span></li>
 <li><a href="riff/references/evolution.md">Product evolution</a><span>Brownfield prerequisites, impact analysis, and roadmap preservation.</span></li>
 <li><a href="riff/references/git-delivery.md">Branches and pull requests</a><span>One PR across waves, publication, resume, and final readiness.</span></li>
-<li><a href="riff/lib/review-bridge.mjs">Review bridge</a><span>The reviewer chain, fallback rules, and artifact format behind <code>riff review run</code>.</span></li>
-<li><a href="riff/references/evidence.md">Candidate evidence</a><span>Validation, review artifacts, and the records each gate expects.</span></li>
+<li><a href="riff/references/reviewers.md">Reviewers</a><span>Reviewer profiles per review type, fallback rules, budgets and declared reviewer commands behind <code>riff review run</code>.</span></li>
+<li><a href="riff/references/pilot.md">The pilot</a><span>The actions of <code>riff next</code> and the rules that choose them.</span></li>
+<li><a href="riff/references/run-contract.md">Run contract</a><span>Accesses, permissions, review policies and human gestures; what <code>riff preflight</code> tests.</span></li>
+<li><a href="riff/references/deferred.md">Deferred checks</a><span>The deferred queue, its entries and how to resolve them.</span></li>
+<li><a href="riff/references/background-reviews.md">Background reviews</a><span>Reviews that run while the next phase is built, and correction phases.</span></li>
+<li><a href="riff/references/worktrees.md">Worktree sweep</a><span>Which worktrees and branches RIFF removes, and which stay.</span></li>
+<li><a href="docs/metrics.md">Run metrics</a><span>The figures <code>riff metrics</code> prints and how they are counted.</span></li>
+<li><a href="docs/calibration.md">Calibrate a reviewer</a><span>Planted defects that show how a reviewer judges.</span></li>
+<li><a href="riff/references/evidence.md">Candidate evidence</a><span>Validation, review artifacts, best attempt, phases set aside, and the final report.</span></li>
 <li><a href="docs/installation.md">Installation guide</a><span>Prerequisites, both hosts, independent reviews, hook approval, updates, and setup problems.</span></li>
 <li><a href="docs/usage.md">Everyday use</a><span>Examples for new ideas, existing applications, small changes, and fixes.</span></li>
 <li><a href="docs/model-advice.md">Model advice</a><span>Optional advice modes, privacy controls, natural-language use, and advanced CLI input.</span></li>
 <li><a href="docs/how-it-works.md">How it works</a><span>The project flow, who does what, and what completion means.</span></li>
-<li><a href="docs/technical-reference.md">Technical reference</a><span>File locations, host differences, terminal commands, the review bridge, and coexistence with the original RIFF framework.</span></li>
+<li><a href="docs/technical-reference.md">Technical reference</a><span>File locations, host differences, terminal commands, reviews, runs, and coexistence with the original RIFF framework.</span></li>
 <li><a href="riff/references/operating-contract.md">Operating contract</a><span>Phase selection, autonomy, retries, reviews, and completion rules.</span></li>
 <li><a href="riff/references/project-framing.md">Project framing</a><span>When a larger project needs more detail about users, data, rights, and integrations.</span></li>
-<li><a href="riff/references/model-routing.md">Model routing</a><span>The model and effort policy for different kinds of work.</span></li>
+<li><a href="riff/references/model-routing.md">Model routing</a><span>Roles for different kinds of work, when to delegate, and worker briefs.</span></li>
 <li><a href="riff/references/security.md">Security boundary</a><span>Sensitive changes, findings, the required review, and expert deferral.</span></li>
 <li><a href="riff/references/dashboard.md">Dashboard contract</a><span>How readable phase explanations are produced and displayed.</span></li>
 <li><a href="riff/dashboard/README.md">Dashboard setup</a><span>The standalone dashboard's configuration and operation.</span></li>

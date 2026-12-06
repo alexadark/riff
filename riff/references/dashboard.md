@@ -1,6 +1,6 @@
 # Dashboard projection contract
 
-The dashboard is an independent application. Roadmap and wave state remain read-only. Observation triage is its only project-state write: it invokes the locked RIFF observations CLI, never a model, SDK, agent CLI or wave command.
+The dashboard is an independent application. Roadmap and wave state remain read-only. It writes project state in two places only, each through the locked RIFF CLI: observation triage (`observations review`) and improvement decisions (`improve decide`). It never calls a model, SDK, agent CLI or wave command. The deferred queue is resolved only with `riff deferred resolve` ([deferred checks](deferred.md)).
 
 RIFF producers write derived display artifacts under `.riff-data/dashboard/phases/<id>-<slug>/`, where `<slug>` is the phase title converted to lowercase kebab-case:
 
@@ -13,11 +13,11 @@ Legacy RIFF projects keep their existing `.planning/phases/**/EXPLAIN*.md` artif
 
 ## End-of-work observation triage
 
-The implementing agent owns technical triage. Before freezing each phase candidate, run `node .riff-cli/bin/riff.mjs observations list` and handle pending HIGH and CRITICAL observations; they block completion. Triage the lower ones once, before whole-version completion. Do not ask the user to judge whether a technical warning is valid.
+The implementing agent owns technical triage. Before freezing each phase candidate, run `node .riff-cli/bin/riff.mjs observations list` and handle the pending ones; which of them block is in the [operating contract](operating-contract.md#observations-at-completion). Fix confirmed in-scope problems. Triage the lower ones once, before whole-version completion. Do not ask the user to judge whether a technical warning is valid. A subagent hands its triage decisions to the main agent, which records them.
 
 When you triage an observation, record `false_positive` only with a concrete explanation of why the detector does not apply; record `resolved` only after verifying the correction. Include inspected paths and the relevant check or evidence in the note. Repair confirmed problems within the authorized task, then refresh affected validation and reviews if the candidate changed. Never bulk-dismiss a backlog or treat age, repetition, or a passing unrelated review as proof of resolution.
 
-Keep unverifiable or out-of-scope findings `pending`, with a current-revision decision explaining the impact, why it cannot be corrected here, and a concrete next action. A nonblocking pending item does not stop phase completion; it stays listed for the final report. Confirmed HIGH or CRITICAL findings remain blocking until verified correction or a justified false-positive decision; moving them to a follow-up phase cannot bypass the gate. Final verification must also account for remaining observations.
+Keep unverifiable or out-of-scope findings `pending`, with a current-revision decision explaining the impact, why it cannot be corrected here, and a concrete next action. A nonblocking pending item stays listed for the final report. A blocking one stays blocking until a verified correction or a justified false-positive decision; moving it to a follow-up phase cannot bypass the gate. Final verification must also account for remaining observations.
 
 Escalate only a real access, authorization or destructive-action boundary under the operating contract. Triage is part of the active task, not a background scheduler or a new approval ceremony. Existing projects without discovery enrollment retain their CLI behavior, while the agent follows this per-phase discipline.
 

@@ -11,7 +11,8 @@ This page keeps installation internals and contributor references out of the get
 | `PROJECT.md` | Shared product brief, vocabulary, constraints, and scope. |
 | `docs/specs/readiness.json` | Explicit complete-discovery enrollment, artifact coverage and content digest inputs. |
 | Dossier paths indexed by `PROJECT.md` | Stories, ASCII wireframes, design/tokens, data/architecture, Mermaid sources, risks and verification contracts. |
-| `ROADMAP.yaml` | Shared phases, explicit priorities, prerequisites, and exclusions. |
+| `ROADMAP.yaml` | Shared phases, explicit priorities, prerequisites, and exclusions. Deferred checks are declared per phase under `verify_later`. |
+| `docs/specs/run-contract.json` | Run contract: accesses, permissions given in advance, review policies and human gestures. Written by the planning skills, read by the CLI. |
 | `taste.md`, `taste/` | Shared project conventions, selective topic loading and frontend direction. |
 | `references/taste/stacks/` | Project-owned, source-backed stack research from `learn-stack`. |
 | `.riff-cli` | Symlink to the permanent checkout's `riff/` directory. Projects migrated from the old name keep `.riff-codex` as a compatibility link. |
@@ -23,6 +24,8 @@ This page keeps installation internals and contributor references out of the get
 | `.riff-data/events.ndjson` | Short append-only event stream. |
 | `.riff-data/receipts/` | Validation and review evidence tied to the reviewed Git tree. |
 | `.riff-data/reviews/` | Review artifacts written by `riff review run`, before the agent records them. |
+| `.riff-data/final-reports/` | One final report per run, written by `riff finish --check`. |
+| `.riff-data/briefs/` | Worker briefs written by `riff brief make PHASE`. |
 | `.riff-data/MAP.md` | Reusable current-system map from `onboard`, when it was saved. |
 | `.riff-data/dashboard/phases/` | Derived explanations displayed by the dashboard. |
 | `.riff-data/backups/` | Backups made when `resync` moved an older `.riff-codex-state/`. |
@@ -73,7 +76,23 @@ Run these from an initialized application, unless noted otherwise.
 | `riff discovery snapshot` | Inspect dossier coverage and its content digest. |
 | `riff discovery review --evidence FILE` | Record an independent discovery review for that digest. |
 | `riff discovery check` | Verify current dossier and review integrity. |
-| `riff review run --type discovery\|functional\|security\|delivery [--phase ID\|--quick]` | Run the reviewer chain read-only on the current candidate, write the artifact to `.riff-data/reviews/`, and print the command that records it. |
+| `riff next [--json]` | Print the one next action of the run, with the `riff` command to run, a reason, and for a build or fix the role, profile and brief path. Writes nothing. See [the pilot](../riff/references/pilot.md). |
+| `riff preflight` | Test every access of the run contract for unfinished phases, one line each, and list the human gestures due before launch. Exits non-zero when an access is missing. See [run contract](../riff/references/run-contract.md). |
+| `riff review run --type discovery\|functional\|security\|delivery\|functional,security [--phase ID[,ID...]\|--quick] [--since REF] [--timeout-minutes 25]` | Run the configured reviewers read-only on the current candidate, write the artifact to `.riff-data/reviews/`, and print the command that records it. The work runs in a detached job; `--detach` returns once each review has resolved its candidate (background reviews). |
+| `riff review status [--phase ID] [--wait]` | Report the last detached review, or print its result once it ended. |
+| `riff wave validate PHASE --status [--wait]` | Report the last detached validation of the phase, or print its result once it ended. |
+| `riff wave validate PHASE --expect-red` | Run the verify commands of the frozen contract before the work and record which fail. See [verify lines](../riff/references/verify.md). |
+| `riff wave complete PHASE --best-attempt` | At the review round limit with a run contract: restore the candidate with the fewest blocking findings and record its open findings as residual risks. |
+| `riff wave complete PHASE --review FILE` | Record the verdict of a background review of a completed phase. |
+| `riff finish --wait-reviews` | Wait, without holding the lock, for the background reviews of the open run. |
+| `riff run status [--json]` | Show the open run, its review counts and its skipped reviewer profiles; `--json` prints the whole run record. |
+| `riff run close` | Close the open run. |
+| `riff deferred list` | List the deferred queue. |
+| `riff deferred resolve V-0001 --evidence FILE --status pass\|fail` | Resolve a deferred entry with an evidence file; RIFF stores its path and SHA-256. |
+| `riff metrics [--project-root PATH]... [--since DATE] [--until DATE] [--json]` | Print run figures from the event log and review artifacts. Calls no model, writes nothing. See [run metrics](metrics.md). |
+| `riff worktree sweep [--dry-run]` | Remove finished linked worktrees and their merged branches; list what stays and why. |
+| `riff brief make PHASE` | Write the worker brief of a phase to `.riff-data/briefs/PHASE.md`. |
+| `riff brief check FILE` | Validate a worker report and record its missing facts for the final report. |
 | `riff observations list` | List technical and security observations with their status. |
 | `riff guardrails detect [--json]` | Show the lint, type and test commands the project already has (package scripts, Makefile, CI), without writing anything. |
 | `riff guardrails record [--file FILE] [--timeout-seconds N]` | Write `guardrails.json` from detection or from the user's list, which wins. Runs each once: one already red keeps its findings as a baseline. See [evidence](../riff/references/evidence.md#project-guardrails). |
@@ -85,12 +104,12 @@ Run these from an initialized application, unless noted otherwise.
 | `riff wave context [phase-id]` | Read phase references, checkpoint and candidate freshness. |
 | `riff wave checkpoint phase-id --summary TEXT --next TEXT` | Persist a phase recovery checkpoint through the CLI. |
 | `riff finish --review FILE` | Record the independent review of whole-version verification. |
-| `riff finish --check` | Verify local completion and, for enrolled projects, final delivery evidence. Lists `expert_review` security points with their interim decisions. |
+| `riff finish --check` | Verify local completion and, for enrolled projects, final delivery evidence. Lists `expert_review` security points with their interim decisions. When it passes, writes the final report and closes the run. |
 | `riff dashboard` | Start or attach to the shared local dashboard. |
 | `riff dashboard --snapshot` | Print a dashboard data snapshot. |
 | `riff --help` | List mechanical commands, including internal wave operations. |
 
-`riff-codex` remains an alias of `riff`. The conversation skill `wave` orchestrates building. Terminal subcommands such as `riff wave sync` manage its state; they aren't a replacement for the conversation skill. There is no `riff next` command.
+`riff-codex` remains an alias of `riff`. The conversation skill `wave` builds; `riff next` decides the order of the steps. Terminal subcommands such as `riff wave sync` manage the state; they aren't a replacement for the conversation skill.
 
 ## Roadmaps, reviews, and autonomy
 
@@ -102,29 +121,37 @@ Ready work is selected by priority after its prerequisites are complete. Review 
 
 `evolve` is the conversation skill for product changes that need a current-system impact analysis or several interacting roadmap changes. It checks the installed and onboarded prerequisites, reuses onboarding map findings while checking affected areas for drift, challenges the need, and updates only affected specifications and future phases. It preserves completed and active phase contracts, repoints dependencies before synchronization, and ends at planning readiness. It never activates a wave. A legacy bounded evolution does not silently enroll an existing project; a complete-version request follows the full discovery contract, and an enrolled changed dossier needs a fresh discovery review and check. Use only supported lifecycle states when replacing or deferring pending work.
 
-## Review bridge
+## Reviews
 
-`riff review run` is implemented in [`riff/lib/review-bridge.mjs`](../riff/lib/review-bridge.mjs), with prompt templates and the output schema in [`riff/references/review-prompts/`](../riff/references/review-prompts/).
+`riff review run` is implemented under [`riff/lib/review/`](../riff/lib/review/), with prompt templates and the output schema in [`riff/references/review-prompts/`](../riff/references/review-prompts/). The reviewer rules are in [reviewers](../riff/references/reviewers.md) and the artifact rules in [evidence](../riff/references/evidence.md#fresh-review-artifact).
 
-- **Candidate.** `functional` and `security` review the staged tree of the active phase, or the phase named by `--phase`. `--quick` reviews a staged change outside any phase; the result is advisory and prints no record command. `discovery` reviews the dossier digest from `discovery snapshot`. `delivery` reviews the committed `HEAD` tree with a clean worktree.
-- **Chain.** By default: `codex:gpt-6.1-sol`, then `opencode:venice/deepseek-v4-1-flash`. Codex runs as `codex exec --ignore-user-config -s read-only --ephemeral --output-schema`; opencode (`RIFF_REVIEW_OPENCODE_BIN` or `opencode`) runs as `opencode run --standalone -m <model> --agent riff-review --format json --archived` in the project root. The `riff-review` agent is defined through `OPENCODE_CONFIG_CONTENT`: every tool is denied except read (`.env` files excluded), grep, glob and list. The built-in `plan` agent isn't used because it only denies edits and keeps the shell allowed; `--standalone` is needed because the background service ignores the caller's inline config; the schema is appended to the prompt and the verdict is the last `text` event of the JSONL stream, an `error` event counting as unavailability. opencode takes no effort: its ID ends in `@<variant>` (`-m model#variant`) or `@default`, and the family comes from the model ID (`deepseek`, `qwen`, `kimi`...) unless the entry sets `family`. A `claude` entry runs as `claude -p --no-session-persistence --tools Read,Grep,Glob --json-schema`. Effort is `medium`, `high` for `security` and `delivery`.
-- **Fallback.** The next reviewer runs only on real unavailability: CLI missing, not logged in, model unavailable, quota or rate limit, timeout, or an error. Output that doesn't match the schema is retried once, then counts as unavailable. A negative review never triggers the next reviewer.
-- **Verdict.** A HIGH or CRITICAL finding forces `fail`. The bridge refuses a run on a candidate whose last review of that type failed, and stops a dossier after three failed rounds.
-- **Artifact.** `.riff-data/reviews/<type>-<candidate>-<time>.json`, with `reviewer.id` such as `codex:gpt-6.1-sol@high`, `family`, `sameFamily`, the CLI version, and `skipped` reviewers with their reasons. The printed command (`riff wave review ...`, `riff discovery review --evidence FILE` or `riff finish --review FILE`) is run by the agent; the bridge records nothing itself.
-- **Same family.** The builder's family comes from the host running the command (`anthropic` under Claude Code, `openai` under Codex), or from `reviewers.builderFamily`. The dashboard labels a same-family review.
+- **Candidate.** `functional` and `security` review the staged tree of the active phase, or the phases named by `--phase`. `--quick` reviews a staged change outside any phase; the result is advisory and prints no record command. `discovery` reviews the dossier digest from `discovery snapshot`. `delivery` reviews the committed `HEAD` tree with a clean worktree.
+- **Reviewers.** The profiles of a review type come from `reviewers.roles[type]` in `.riff-data/config.json`, else `reviewers.chain`, else the catalog default in [`model-profiles.json`](../riff/references/model-profiles.json). A profile names a reviewer CLI RIFF knows (`via`) and a model, or `"via": "command"` for a program the project declares.
+- **Fallback.** The next profile runs only when one can't: CLI missing, not logged in, quota, model unknown, timeout, output malformed twice, an earlier timeout in the open run, or a used budget. A negative review never triggers the next profile. When every profile is skipped, the command fails and lists each one with its reason. A review artifact written by a native subagent is refused; declare a reviewer route instead.
+- **Verdict.** A HIGH or CRITICAL finding forces `fail`. A failed review can't be repeated on an unchanged candidate. Each review type gets two failed rounds by default (`reviewers.maxFailedRounds`).
+- **Artifact.** `.riff-data/reviews/`, with the reviewer that ran, the requested model, the CLI version, the route, the prompt fingerprint and the profiles skipped with their reasons. The agent runs the printed record command (`riff wave review ...`, `riff discovery review --evidence FILE` or `riff finish --review FILE`); a record command accepts only an artifact whose hash `riff review run` recorded.
+- **Same family.** The builder's family comes from the host running the command, or from `reviewers.builderFamily`. The dashboard labels a same-family review.
 - **Security deferral.** Phase-scoped findings already marked `expert_review` are passed to the reviewer so they aren't reported again unless the candidate makes them worse.
 
-Optional settings in `.riff-data/config.json`. Without a `reviewers` key, the defaults apply; `init` and `resync` don't write one.
+Optional settings go under `reviewers` in `.riff-data/config.json`; without the key the catalog defaults apply, and `init` and `resync` don't write one. The shape, with per-type profiles, budgets and effort, is in [reviewers](../riff/references/reviewers.md#choosing-the-profiles-of-a-review-type). `riff doctor` checks that each reviewer CLI answers `--version`, without calling a model, and prints one line per budget.
 
-```json
-"reviewers": {
-  "chain": [{ "via": "codex", "model": "gpt-6.1-sol" }, { "via": "opencode", "model": "venice/deepseek-v4-1-flash" }, { "via": "claude", "model": "opus" }],
-  "effort": { "default": "medium", "security": "high", "delivery": "high" },
-  "timeoutSeconds": 1200
-}
-```
+To see how a reviewer judges before trusting it, [calibrate it](calibration.md): `node test/calibration/run.mjs` plays seven planted defects against the first functional reviewer of the project and reports which it found and at which level. `--dry` plays them with a stand-in, without a model call.
 
-`riff doctor` checks that each CLI in the chain answers `--version`, and that Codex is logged in, without calling a model.
+## Runs
+
+A run groups the work of one build. The first `riff wave activate` opens it and a passing `riff finish --check` or `riff run close` closes it.
+
+- **Run contract.** `docs/specs/run-contract.json` lists the accesses each phase needs, the permissions granted in advance (`preview_deploy`, `additive_database_change`, `production_deploy`, all `true` by default), `on_review_limit` (`best-attempt` by default, or `park`), `review_mode` (`blocking` by default, or `background`), `sensitive_paths` and the human gestures. A project without it behaves as before. When it exists it is the only source of deployment permissions for `riff delivery`. See [run contract](../riff/references/run-contract.md).
+- **Preflight.** `riff preflight` tests each access. The activation that opens a run is refused while any access of an unfinished phase is missing; an activation inside an open run tests its own phase's accesses.
+- **Pilot.** `riff next --json` returns one action (`sync`, `preflight`, `activate`, `expect-red`, `build`, `validate`, `review`, `commit`, `complete`, `final-report`, `stop` and the others in [the pilot](../riff/references/pilot.md)) with the command to run and a reason. The same state and files always give the same action. A `build` or `fix` action also carries a role (`whole-phase` or `bounded-change`), the worker profile of the current host for that role, and the brief path; roles map to profiles in the catalog ([model routing](../riff/references/model-routing.md)).
+- **Round limit.** With `on_review_limit: best-attempt`, `riff wave complete PHASE --best-attempt` restores the candidate with the fewest blocking findings, records each remaining one as a residual risk and one question for the final report, and the phase completes. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way. Then, with `park`, or without a run contract, `riff next` returns `set-aside`: the phase and its dependents are parked for the run, and the run goes on. The owner-only `--accept-risks` completion stays available. See [evidence](../riff/references/evidence.md#best-attempt).
+- **Deferred queue.** A phase's `verify_later` items open entries when it completes. A phase named in `blocks` of an open or failed entry isn't selectable. `riff finish --check` refuses while an entry is open or failed. See [deferred checks](../riff/references/deferred.md).
+- **Background reviews.** With `review_mode: background`, the functional review of an ordinary phase runs detached while the phase is committed and completed. A failing verdict appends a correction phase with `generated: true` and `corrects: ID`. See [background reviews](../riff/references/background-reviews.md).
+- **Resume after a cut.** `riff wave validate --run` and `riff review run` work in a detached job and wait for it; a cut caller leaves the job running. The run records its driver session and a heartbeat; `riff next` stops in another session while the driver is alive and was active in the last 15 minutes. A command that can't tell its session is never refused.
+- **Final report.** A passing `riff finish --check` writes `.riff-data/final-reports/<run>.md`: one line per phase, the deferred queue, the end-of-run gestures and the figures of `riff metrics` for the run. See [evidence](../riff/references/evidence.md#final-delivery-evidence).
+- **Metrics.** `riff metrics` reads the event log and the review artifacts and prints, per run, the stops that needed a human with their waiting time, reviews by reviewer and type, repeated reviews, dossier reviews and phases completed the first time. A figure the log can't give is `unknown`, never 0. See [run metrics](metrics.md).
+- **Worktree sweep.** `riff wave complete` runs the sweep after saving a completion; `riff worktree sweep` runs it by hand. It removes a linked worktree with nothing uncommitted whose branch is merged into the main checkout's branch, then deletes that branch; nothing is forced. See [worktree sweep](../riff/references/worktrees.md).
+- **Worker briefs.** `riff brief make PHASE` writes the brief of a phase from the template and the state. The worker hands back one JSON object; `riff brief check FILE` validates it and records its missing facts, which the final report lists.
 
 ## Coexisting with the original RIFF framework
 
@@ -134,7 +161,7 @@ Initialization never creates or replaces the original framework's paths. Old pat
 
 ## Dashboard
 
-The dashboard is a separate Bun application. It reads registered projects and their display files; it doesn't invoke Codex, Claude, an AI API, or wave commands. Its status view shows who reviewed the functional and security work, labels a same-family reviewer, and notes any fallback. Its default address is `http://127.0.0.1:4000`.
+The dashboard is a separate Bun application. It reads registered projects and their display files; it doesn't invoke Codex, Claude, an AI API, or wave commands. It writes project state only through two RIFF commands: observation triage (`riff observations review`) and improvement decisions (`riff improve decide`). The deferred queue is resolved from Terminal. Its status view shows who reviewed the functional and security work, labels a same-family reviewer, and notes any fallback. Its default address is `http://127.0.0.1:4000`.
 
 Read the [dashboard README](../riff/dashboard/README.md) and [projection contract](../riff/references/dashboard.md) for configuration and display-file rules.
 
@@ -147,8 +174,11 @@ Read the [dashboard README](../riff/dashboard/README.md) and [projection contrac
 - [Frontend taste](../riff/references/taste/frontend.md): required design skills and rendered acceptance.
 - [NowStack](../riff/references/taste/stacks/nowstack.md): starter conventions and version-aware evidence.
 - [Security](../riff/references/security.md): sensitive boundaries, required review, and `expert_review` deferral.
-- [Evidence](../riff/references/evidence.md): review artifacts and the review bridge as their normal source.
-- [Model routing](../riff/references/model-routing.md): when and how to use additional agents.
+- [Evidence](../riff/references/evidence.md): validation, review artifacts, best attempt, phases set aside and the final report.
+- [Reviewers](../riff/references/reviewers.md): reviewer profiles per review type, runs, budgets and declared reviewer commands.
+- [Model routing](../riff/references/model-routing.md): roles, when to delegate, worker briefs.
+- [Pilot](../riff/references/pilot.md): the actions of `riff next`.
+- [Run contract](../riff/references/run-contract.md), [deferred checks](../riff/references/deferred.md), [background reviews](../riff/references/background-reviews.md) and [worktree sweep](../riff/references/worktrees.md).
 - [Start](../riff/skills/start/SKILL.md), [onboard](../riff/skills/onboard/SKILL.md), [evolve](../riff/skills/evolve/SKILL.md) and [wave](../riff/skills/wave/SKILL.md): core workflows.
 - [Quick](../riff/skills/quick/SKILL.md), [debug](../riff/skills/debug/SKILL.md), and [add phase](../riff/skills/add-phase/SKILL.md): everyday changes.
 - [Status](../riff/skills/status/SKILL.md) (summary or dashboard), [learn stack](../riff/skills/learn-stack/SKILL.md), [issue](../riff/skills/issue/SKILL.md) and [deep audit](../riff/skills/deep-audit/SKILL.md) (Codex only): less frequent workflows.

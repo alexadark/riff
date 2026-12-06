@@ -1,4 +1,4 @@
 interface:
   display_name: "RIFF Deep Audit"
-  short_description: "Route an exhaustive audit to Codex Security"
+  short_description: "Route an exhaustive audit to the host security scanner"
   default_prompt: "Use $deep-audit through $riff:deep-audit for this audit."

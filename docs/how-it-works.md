@@ -11,11 +11,11 @@ Imagine you ask for an app that saves recipes.
 1. **Describe the result.** You want to save a recipe and find it when cooking.
 2. **Design the committed version.** `PROJECT.md` indexes the stories, wireframes, design references, data model, architecture, decisions and verification criteria. RIFF checks risky assumptions with bounded probes.
 3. **Review the plan.** `ROADMAP.yaml` connects useful phases to stories. The finished dossier, including visual references for a UI application, receives an independent review before implementation.
-4. **Build the next ready step.** The wave skill (`/riff:wave` in Claude Code, `$riff:wave` in Codex) asks the agent to implement the highest-priority step whose prerequisites are complete.
+4. **Build the next ready step.** The wave skill (`/riff:wave` in Claude Code, `$riff:wave` in Codex) asks the agent to implement the highest-priority step whose prerequisites are complete. Before the first step, `riff preflight` tests the accesses the run contract lists. During the run, the agent asks `riff next` for each next action instead of deciding the order itself.
 5. **Check and review it.** Saving a recipe should produce a recipe you can retrieve. The evidence should match the promised result. `riff review run` then asks a model from another family to attack the change read-only. Sensitive changes also need a focused security review.
 6. **Save the result.** RIFF records completion and the reviewed code is saved in a local Git commit. The dashboard can show the result.
 7. **Continue.** Loop mode moves to the next ready step. Guided mode pauses between steps.
-8. **Verify the whole version.** The agent checks connected journeys on the integrated result and obtains an independent final review. Any remaining in-scope correction follows the phase validation path.
+8. **Verify the whole version.** The agent checks connected journeys on the integrated result and obtains an independent final review. Any remaining in-scope correction follows the phase validation path. `riff finish --check` then writes the run's final report.
 
 For an existing application, the path is explicit: install RIFF, onboard the baseline, evolve a requested product change when it needs reconsideration, then wave the reviewed plan. `onboard` maps the current system, saves that map for reuse, and describes existing capabilities without inventing retrospective phases. `evolve` checks the current code, data and access boundaries, challenges the need, supports related requests, and revises only affected future contracts. It preserves completed and active phase contracts and stops at planning readiness; it never activates a wave.
 
@@ -39,7 +39,7 @@ flowchart TD
     Verify -->|Pass| Commit[Save reviewed code in Git]
     Verify -->|Fail| Repair[Focused correction and another check]
     Repair -->|Pass| Commit
-    Repair -->|Still fails| Block[Record the blocker]
+    Repair -->|Still fails| Block[Keep the best attempt, or set the step aside]
     Commit --> State
     Block --> State
     State -->|More ready work in loop mode| Wave
@@ -59,7 +59,7 @@ Solid arrows show the working cycle. Dotted arrows show information being displa
 | You | Set the goal, correct the direction, and authorize publication when wanted. |
 | Your host's agent | Claude Code or Codex. Understand the request, build the change, use tools, and coordinate useful help. |
 | Reviewer | Another model, run read-only by `riff review run`, that attacks each phase, dossier and final version. |
-| RIFF | Keep the plan, readiness rules, checks, and saved progress consistent. |
+| RIFF | Keep the plan, readiness rules, checks, and saved progress consistent. `riff next` names each next step of a run. |
 | Project brief | Explain what the product should do and its boundaries. |
 | Roadmap | List useful steps, their priorities, and what must happen first. |
 | Checks and review | Supply evidence that the changed behavior meets the request. |
@@ -88,15 +88,19 @@ A local result also has a specific scope: it does not prove that an outside serv
 
 ## Who reviews the work
 
-The agent that wrote the code never reviews it alone. `riff review run --type discovery|functional|security|delivery` builds an adversarial prompt from the phase criteria and the diff, then runs a reviewer read-only on the frozen candidate. It tries a chain in order: GPT-6.1 Sol through the Codex CLI, then DeepSeek V4.1 Flash through opencode. It moves on only when a reviewer can't run (CLI missing, not signed in, model unavailable, quota, timeout, or output that stays invalid after one retry). A negative review is a result, never a reason to try the next reviewer.
+The agent that wrote the code never reviews it alone. `riff review run --type discovery|functional|security|delivery` builds an adversarial prompt from the phase criteria and the diff, then runs the configured reviewer of that review type read-only on the frozen candidate. The defaults are in the catalog, and a project can declare its own ([reviewers](../riff/references/reviewers.md)). It moves to the next configured reviewer only when one can't run (CLI missing, not signed in, model unavailable, quota, timeout, or output that stays invalid after one retry). A negative review is a result, never a reason to try the next reviewer.
 
-The bridge writes the review to `.riff-data/reviews/` and prints the command that records it. The agent runs that command itself, so the receipt names the reviewer that actually ran, the reviewers skipped and why, and whether it belongs to the same model family as the builder. A HIGH or CRITICAL finding always fails the review, and a failed review can't be repeated on an unchanged candidate. A dossier gets three failed rounds at most before RIFF records a blocker.
+`riff review run` writes the review to `.riff-data/reviews/` and prints the command that records it. The agent runs that command itself, so the receipt names the reviewer that actually ran, the reviewers skipped and why, and whether it belongs to the same model family as the builder. A HIGH or CRITICAL finding always fails the review, and a failed review can't be repeated on an unchanged candidate. Each review type gets two failed rounds by default.
+
+With `review_mode: background` in the run contract, the functional review of an ordinary phase runs while the next phase is built; a failed one adds a correction phase ([background reviews](../riff/references/background-reviews.md)).
 
 Security findings are corrected during the wave and reviewed again; they don't stop it. A point that needs a security expert's judgment, such as a threat model or an infrastructure choice, is recorded as `expert_review` with the most cautious interim decision that keeps the app working. It doesn't block phases or delivery, later reviewers are told about it, and `riff finish --check` lists it for the final report.
 
 ## What happens when a check fails
 
-During building, the agent can correct ordinary errors. Once RIFF records a formal failed check, the workflow permits a focused correction and one repeat of that check. If it still fails, RIFF records the blocker. Independent ready work may continue when that blocker does not affect it.
+During building, the agent can correct ordinary errors. Once RIFF records a formal failed check, the workflow permits a focused correction and one repeat of that check. If it still fails, the phase is set aside, with the phases that depend on it, and the run goes on with the other ready phases.
+
+When a review reaches its round limit and the project has a run contract, RIFF keeps the best attempt by default: the candidate with the fewest blocking findings is completed, and the final report asks you one question about its open findings. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way; that phase is set aside instead. A check that needs production, a third party or you goes to the [deferred queue](../riff/references/deferred.md) rather than stopping the run.
 
 The saved state is managed by RIFF's commands. Do not edit the progress files manually to make a step look complete.
 
@@ -105,6 +109,8 @@ The saved state is managed by RIFF's commands. Do not edit the progress files ma
 `PROJECT.md` and `ROADMAP.yaml` live with your application. Local progress, check and review records, and short dashboard explanations live in `.riff-data/`.
 
 Checkpoints record the candidate, evidence and next action; the dossier preserves lasting decisions. The agent reloads only the current phase's relevant references. The host's own compaction manages conversation size. In Claude Code, RIFF sets compaction at 400,000 tokens for the project, and a hook injects the active phase, its checkpoint and the next action again after a compaction or `/clear`. RIFF doesn't clear the conversation, start a new session for every phase, or automatically relaunch a stopped process.
+
+Validations and reviews run in detached jobs. If a session is cut while one runs, the job goes on and the next session collects its result. One session drives a run at a time.
 
 That local state is excluded from Git. It supports returning to the same working folder; it is not a cloud backup or a promise that another computer will automatically resume the identical session.
 

@@ -26,12 +26,12 @@ The visual manual is available online at [riff-codex-doc.vercel.app](https://rif
 - **Plans the committed version.** A product brief indexes stories, journeys, data and architecture contracts, wireframes, design references, risk checks and acceptance criteria.
 - **Breaks the work into useful steps.** Each step should produce something you can try.
 - **Builds and checks.** The agent implements a step, checks it, and gets an independent review before recording it as complete.
-- **Has another model review the work.** `riff review run` asks a model from another family, GPT-6 Astra by default, to attack each phase, dossier and final version read-only.
+- **Has another model review the work.** `riff review run` asks the configured reviewer of each review type, a model from another family, to attack each phase, dossier and final version read-only. The defaults live in the [catalog](riff/references/model-profiles.json); a project changes them in its configuration ([reviewers](riff/references/reviewers.md)).
 - **Remembers progress.** You can return later, in either host, and continue the same project.
 - **Keeps useful conventions.** Project taste and stack research guide implementation; frontend work uses design skills and rendered browser checks. See [taste and learn-stack](docs/usage.md#keep-design-and-engineering-conventions).
 - **Shows where things stand.** A local dashboard displays the plan, completed work, reviews, and anything blocked.
 
-You still need Claude Code or Codex installed and signed in. The Codex CLI is recommended in both cases, since it runs the default reviewer.
+You still need Claude Code or Codex installed and signed in. The Codex CLI is recommended in both cases, since the catalog's default reviewer runs through it.
 
 ## How the work flows
 
@@ -46,7 +46,7 @@ flowchart TD
     Check -->|Fail| Fix[Try a focused correction]
     Fix --> CheckAgain[Check again]
     CheckAgain -->|Pass| Save
-    CheckAgain -->|Still fails| Stop[Record the blocker]
+    CheckAgain -->|Still fails| Stop[Keep the best attempt, or set the step aside]
     Save -->|More ready work| Pick
     Save -->|All phases complete| Final[Whole-version checks and independent review]
     Final -->|Pass| Done[Verified local result]
@@ -80,7 +80,7 @@ As a guide, Luna fits bounded work, Sol fits well-scoped work with several conne
 
 - **RIFF runs in Claude Code.** `riff init` now sets up a project for Claude Code and Codex together. In Claude Code, skills are called as `/riff:wave`, model profiles are installed as subagents, and RIFF's context is injected when a session starts, resumes, or restarts after `/clear` or a compaction. Compaction is set to 400,000 tokens for the project. See [installation](docs/installation.md#use-riff-in-claude-code).
 - **The command is now `riff`.** `riff-codex` remains an alias. Project state moves from `.riff-codex-state/` to `.riff-data/` on the next `riff resync`, with a backup.
-- **Another model reviews the work.** `riff review run` has GPT-6.1 Sol attack each phase, dossier and final version read-only through the Codex CLI, with DeepSeek V4.1 Flash through opencode as the fallback when Sol can't run. The receipt names the reviewer that really ran. Security findings are corrected without stopping the wave; points that need an expert ship with a documented interim decision and are listed at the end. See [independent reviews](docs/installation.md#independent-reviews).
+- **Another model reviews the work.** `riff review run` has the configured reviewer of each review type attack each phase, dossier and final version read-only. The next configured reviewer runs only when one can't. The receipt names the reviewer that really ran. Security findings are corrected without stopping the wave; points that need an expert ship with a documented interim decision and are listed at the end. See [independent reviews](docs/installation.md#independent-reviews).
 - **Planning has a readiness gate.** New production application plans include a manifest of their contracts, diagrams and design references. A content-bound independent review must match that dossier before implementation begins. Existing projects aren't silently enrolled.
 - **Phases keep a durable checkpoint.** The host's own compaction stays in use; RIFF doesn't relaunch the host or claim to reset a conversation. Checkpoints and targeted reference loading support recovery without the previous chat.
 - **Parallel work has boundaries.** Independent implementation packages use separate worktrees inside one active phase. The primary agent integrates and verifies the assembled result. Independent reviews can run in parallel on a frozen candidate.
@@ -135,7 +135,7 @@ riff doctor
 - **Claude Code:** start a new session in the project. Claude Code installs the RIFF plugin on the first session, and the hooks are already declared in `.claude/settings.local.json`.
 - **Codex:** start a fresh session so it finds the installed RIFF skills. If `riff doctor` reports system-managed hooks, reload Codex configuration; no individual hook approval is required. Otherwise, open `/hooks`, review and approve RIFF's automatic checks, then record that approval in the project's terminal with `riff doctor --record-hooks-approved`. This records your approval and checks the setup; it doesn't approve anything for you.
 
-**5. Recommended: sign the Codex CLI in to ChatGPT** with `codex login`, even if you build in Claude Code. It runs the default reviewer. Without it, reviews fall back to DeepSeek V4.1 Flash through [opencode](https://opencode.ai), when opencode is installed with a provider that serves it.
+**5. Recommended: sign the Codex CLI in to ChatGPT** with `codex login`, even if you build in Claude Code. The catalog's default reviewer runs through it. Without it, declare another reviewer for the project, as the [installation guide](docs/installation.md#independent-reviews) shows; otherwise `riff review run` fails and names the reviewer it tried.
 
 ## Start using it
 
@@ -179,6 +179,22 @@ riff init                       # Terminal, once for this project
 
 `onboard` inspects the current system and, when the map will be reused, saves it as `.riff-data/MAP.md`. It records the existing behavior as a baseline; it doesn't invent historical delivery phases. If the application is already onboarded, use `evolve` directly for a product change that needs reconsideration or affects more than one future phase. Evolve analyzes the current code, data and access boundaries, preserves completed and active phase contracts, and ends at planning readiness. It never starts a wave itself.
 
+## How a run goes
+
+A wave is a run of the roadmap, driven by the CLI. These are the parts you'll meet:
+
+- **Run contract and preflight.** During planning, `start` writes `docs/specs/run-contract.json`: the accesses each phase needs (environment variables, logged-in CLIs, reachable URLs, local files), the permissions given in advance, what to do when a review doesn't converge, and the gestures only you can make. `riff preflight` tests every access and lists the gestures due before launch; the run doesn't start while an access is missing. See [run contract](riff/references/run-contract.md).
+- **`riff next`.** The agent asks `riff next --json` for the one next action, does it, and asks again. The command reads the state and writes nothing; the command it names does the writing. See [the pilot](riff/references/pilot.md).
+- **Deferred queue.** A check that needs production, a third party or you is declared under `verify_later` in the roadmap. It goes to a queue instead of stopping the run. `riff deferred list` shows it and `riff deferred resolve ID --evidence FILE --status pass|fail` closes an entry. See [deferred checks](riff/references/deferred.md).
+- **Review round limit.** A review gets two failed rounds per type by default. At the limit, with a run contract, RIFF keeps the best attempt by default: the candidate with the fewest blocking findings is completed with its open findings listed as one question for you. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way. Then, or with `on_review_limit: park`, or without a run contract, the phase is set aside with the phases that depend on it, and the run goes on with the rest.
+- **Background reviews.** With `review_mode: background` in the run contract, the functional review of an ordinary phase runs while the next phase is built. A failed one adds a correction phase to the roadmap. See [background reviews](riff/references/background-reviews.md).
+- **Resume after a cut.** Validations and reviews run in detached jobs, so a cut session leaves them running. `riff review status` and `riff wave validate PHASE --status` report them or hand over their result. One session drives a run at a time; `riff run status` shows the open run.
+- **Final report and metrics.** `riff finish --check` writes one final report per run in `.riff-data/final-reports/`: one line per phase, the deferred queue, your end-of-run gestures and the run's figures. `riff metrics` prints those figures from the event log at any time. See [run metrics](docs/metrics.md).
+- **Workers and roles.** For a build or a fix, `riff next` names the kind of work (a role) and the worker profile of your host for it. `riff brief make PHASE` writes the worker's brief, and `riff brief check FILE` validates its report. See [model routing](riff/references/model-routing.md).
+- **Worktree sweep.** Once a phase's worktree is merged and clean, RIFF removes it and its branch. `riff worktree sweep --dry-run` shows what would go. See [worktree sweep](riff/references/worktrees.md).
+
+To check a reviewer before you trust it, [calibrate it](docs/calibration.md) against seven planted defects.
+
 ## What to ask next
 
 | You want to… | Claude Code | Codex |
@@ -203,5 +219,7 @@ You can also open the dashboard from Terminal with `riff dashboard`. It normally
 | [Model advice](docs/model-advice.md) | How do I ask for advice, choose a mode, and understand what was actually selected? |
 | [How it works](docs/how-it-works.md) | Who does what? Where does the plan live? How do checks, reviews and progress connect? |
 | [Technical reference](docs/technical-reference.md) | Which files, checks, and internal rules power RIFF? |
+| [Run metrics](docs/metrics.md) | How long did a run wait, which reviewers ran, how many phases passed the first time? |
+| [Calibrate a reviewer](docs/calibration.md) | Does a reviewer find planted defects at the right level? |
 
 Already using the original RIFF framework, with its `.riff` and `.riff-state/` folders? Both can share the same project brief and roadmap. Use only one of them to work on a given step at a time. [See the coexistence details](docs/technical-reference.md#coexisting-with-the-original-riff-framework).

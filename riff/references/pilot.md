@@ -28,10 +28,10 @@ The loop is: call `riff next --json`, do the action, call it again. Don't skip a
 | `build` | Build the phase until each `done_when` line holds, then stage the complete candidate with `git add`. For a batch, follow the batch rules of the operating contract: one worker per phase, one shared candidate. The reason also names a staging problem to fix, such as unstaged edits or files outside the owned paths. |
 | `fix` | When there is a command, run it first: it records the one targeted correction of a failed validation. Then correct the failure the reason names and stage the fix. |
 | `validate` | Run the command. When it is `null`, the reason gives the command to complete (a check to pass with `--command`, or `--already-green` with a reason). |
-| `review` | Run the command, then run each record command it prints, unchanged. |
+| `review` | Run the command, then each record command it prints, unchanged ([fresh review artifact](evidence.md#fresh-review-artifact)). |
 | `accept-best-attempt` | Run the command (`riff wave complete PHASE --best-attempt`): it restores the candidate with the fewest blocking findings and records each remaining one as a residual risk and one question for the final report. The next calls then name the commit and the completion. |
 | `review-detached` | Run the command: the review starts in the background and the command returns. Then commit and complete the phase as the next calls say; the verdict is recorded later with `riff wave complete PHASE --review FILE`, and `wait` then runs `riff finish --wait-reviews`. See background-reviews.md. |
-| `set-aside` | Run the command: the phase and every phase that depends on it are set aside. The run goes on with the other ready phases. |
+| `set-aside` | Run the command: the phase and every phase that depends on it are set aside ([phases set aside](evidence.md#phases-set-aside)). |
 | `commit` | Commit the staged candidate. The pre-commit gate checks the same proof. |
 | `improve` | Write zero to three improvement proposals for the whole version as a JSON array in the file the command names (an empty array is valid), then run the command. |
 | `complete` | Run the command. It also removes finished worktrees. |
@@ -53,7 +53,7 @@ The rules are a table, tried in order; the first that holds gives the action. Th
 6. When every phase is finished, the delivery is reviewed, then `final-report` names `riff finish --check`.
 7. Anything else stops with the facts read.
 
-Budgets come from where the commands read them. A failed validation allows one targeted correction (`riff wave retry`). A failed review allows another round until the round limit of the review configuration (two by default). At the limit, a run contract with `on_review_limit: best-attempt` keeps the best attempt: the candidate with the fewest blocking findings is restored, completed as accepted with open findings, and the final report asks one question. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way. In that case, with `on_review_limit: park`, or without a run contract, the phase is set aside with `riff wave park --kind validation-failure`, together with the phases that depend on it.
+Budgets come from where the commands read them. A failed validation allows one targeted correction (`riff wave retry`). A failed review allows another round up to the round limit ([review rounds](evidence.md#review-rounds-decisions-and-convergence)). At the limit, the run contract's `on_review_limit` chooses between the [best attempt](evidence.md#best-attempt) and [setting the phase aside](evidence.md#phases-set-aside).
 
 Who does a `build` or `fix` and which reviews a phase needs come from `riff/lib/routing.mjs`: a functional review always, and a security review for a sensitive phase.
 

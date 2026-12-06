@@ -89,6 +89,7 @@ The independent discovery review artifact has this existing version 1 shape:
   "candidate": "<digest>",
   "type": "discovery",
   "status": "pass",
+  "summary": "<observed state of the dossier>",
   "reviewer": { "id": "<independent-reviewer>", "independent": true },
   "evidence": ["<path-or-attestation>"],
   "findings": []

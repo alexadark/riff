@@ -1,6 +1,6 @@
 # Stack taste index
 
-Read only entries matching the actual repository and current behavior. Versions and project rules win over this baseline. Prefer a project's `references/taste/stacks/INDEX.md` for its researched conventions, including existing Claude references. Follow these links explicitly; no path-based autoload is assumed, and frontmatter `paths:` in these files is not a loader.
+Read only entries matching the actual repository and current behavior. Versions and project rules win over this baseline. Prefer a project's `references/taste/stacks/INDEX.md` for its researched conventions, including references an earlier host setup left there. Follow these links explicitly; no path-based autoload is assumed, and frontmatter `paths:` in these files is not a loader.
 
 | File | Read when |
 | --- | --- |

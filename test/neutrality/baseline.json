@@ -1,7 +1,5 @@
 {
   "riff/dashboard/parsers/profile.ts": 6,
-  "riff/dashboard/parsers/roadmap.test.ts": 6,
-  "riff/dashboard/parsers/roadmap.ts": 13,
   "riff/dashboard/parsers/state.ts": 6,
   "riff/dashboard/README.md": 8,
   "riff/dashboard/server.ts": 9,
@@ -17,21 +15,9 @@
   "riff/lib/install/preflight.mjs": 13,
   "riff/lib/install/sync.mjs": 14,
   "riff/lib/managed-hooks.mjs": 2,
-  "riff/lib/review/chain.mjs": 20,
+  "riff/lib/review/chain.mjs": 3,
   "riff/lib/review/output.mjs": 1,
   "riff/lib/roadmap.mjs": 7,
   "riff/lib/safety.mjs": 5,
-  "riff/lib/wave/context.mjs": 3,
-  "riff/references/evidence.md": 6,
-  "riff/references/model-advice-input.md": 1,
-  "riff/references/model-routing.md": 6,
-  "riff/references/operating-contract.md": 4,
-  "riff/references/taste.md": 1,
-  "riff/references/taste/stacks/deep-module.md": 1,
-  "riff/references/taste/stacks/INDEX.md": 1,
-  "riff/references/taste/stacks/server-utilities.md": 1,
-  "riff/skills/debug/SKILL.md": 2,
-  "riff/skills/deep-audit/agents/openai.yaml": 1,
-  "riff/skills/deep-audit/SKILL.md": 8,
-  "riff/skills/onboard/SKILL.md": 4
+  "riff/lib/wave/context.mjs": 3
 }
