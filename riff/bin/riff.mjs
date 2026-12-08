@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 // this copy can't stop a project that runs another one.
 import { linkedCli } from '../lib/core/linked-copy.mjs';
 
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const COMMANDS = new URL('../lib/commands/', import.meta.url);
 const OWN_COPY = ['install', 'use', 'relink'];
 const [command, ...tokens] = process.argv.slice(2);

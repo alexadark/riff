@@ -3,7 +3,7 @@ Model advice (never switches the active model):
   riff model-advice configure --mode off|local|jev [--allow-jev-summary]
   riff model-advice recommend|plan --input FILE|- [--mode off|local|jev] [--allow-jev-summary] [--reason TEXT]
 
-RIFF 0.5.0
+RIFF 0.5.1
 
 Usage:
   riff init [--project-root PATH] [--git-init] [--configure] [--non-interactive] [--autonomy loop|guided]

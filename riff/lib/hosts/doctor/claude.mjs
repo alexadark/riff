@@ -1,9 +1,12 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { executable } from '../../core/cli.mjs';
+import { mainCheckoutOf, otherWorktrees } from '../../core/git.mjs';
 import { frameworkTarget, PLUGIN_ROOT, readJson } from '../../core/paths.mjs';
 import { CLAUDE_COMPACT_WINDOW, CLAUDE_MARKETPLACE, CLAUDE_SETTINGS } from '../hooks/claude.mjs';
 import { HOOK_ID, isManagedHook } from '../hooks/codex.mjs';
+import { worktreeClaudeSettingsGap } from '../install/claude.mjs';
+import { isReviewSnapshot } from '../../review/snapshot.mjs';
 
 export function claudeWindow(root) {
   const fromEnv = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
@@ -39,6 +42,25 @@ export function claudeDoctor(root) {
   return results;
 }
 
+// Linked worktrees missing the main checkout's plugin and RIFF hooks, which live in untracked settings.
+export function worktreeSettingsGaps(root) {
+  const notes = [];
+  let main;
+  let worktrees;
+  try {
+    main = mainCheckoutOf(root) ?? root;
+    worktrees = [root, ...otherWorktrees(root)].filter((item) => path.resolve(item) !== path.resolve(main) && !isReviewSnapshot(item));
+  } catch { return notes; }
+  for (const worktree of worktrees) {
+    try {
+      const gap = worktreeClaudeSettingsGap(main, worktree);
+      if (gap) notes.push(`linked worktree ${worktree}: ${gap}; switch branches there once (git checkout) to rerun the post-checkout hook, after riff resync in the main checkout if that hook is missing`);
+    } catch (error) { notes.push(`linked worktree ${worktree}: unreadable ${CLAUDE_SETTINGS} (${String(error.message).split('\n')[0]})`); }
+  }
+  return notes;
+}
+
 export const checks = [
   { order: 60, check: ({ root, add }) => { for (const result of claudeDoctor(root)) add(...result); } },
+  { order: 131, check: ({ root, add }) => { for (const note of worktreeSettingsGaps(root)) add('warn', 'worktree settings', note); } },
 ];

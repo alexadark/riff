@@ -6,6 +6,8 @@ import { inside, localPath } from '../safety.mjs';
 import { OLD_CHAINED_HOOK_LINES, OLD_GIT_HOOK_MARKER, OLD_STATE_DIR } from './migrate.mjs';
 
 export const GIT_HOOK_MARKER = '# RIFF managed Git hook';
+// The Git hooks RIFF installs in the common directory, shared by every linked worktree.
+export const GIT_HOOK_NAMES = ['pre-commit', 'commit-msg', 'post-checkout'];
 // The original RIFF framework's marker: its wrappers are foreign unless that framework's install was RIFF's own.
 export const LEGACY_GIT_HOOK_MARKER = '# RIFF managed wrapper';
 const CHAINED_HOOK_LINES = [/^# RIFF_PREVIOUS_JSON=(.+)$/m, OLD_CHAINED_HOOK_LINES[0], /^RIFF_PREVIOUS=(.+)$/m, OLD_CHAINED_HOOK_LINES[1]];
@@ -33,9 +35,10 @@ export function gitHooksDir(root) {
 // Git hooks live in the common directory and run in every linked worktree, where the
 // machine-local framework link is absent. Resolve the CLI from this checkout, then the
 // main checkout, then the RIFF copy the project links to; block only when this checkout has RIFF
-// state and no CLI or Node can run.
-export function gitHookCliResolver(frameworkDir, frameworkRoot = PLUGIN_ROOT) {
-  return [
+// state and no CLI or Node can run. A non-blocking hook (post-checkout) exits quietly with the status
+// its chained hook left in riff_status.
+export function gitHookCliResolver(frameworkDir, frameworkRoot = PLUGIN_ROOT, { blocking = true } = {}) {
+  const lookup = [
     'riff_top=$(git rev-parse --show-toplevel)',
     `riff_cli="$riff_top/${frameworkDir}/bin/riff.mjs"`,
     'if [ ! -f "$riff_cli" ]; then',
@@ -43,6 +46,10 @@ export function gitHookCliResolver(frameworkDir, frameworkRoot = PLUGIN_ROOT) {
     `  [ -n "$riff_common" ] && riff_cli="$(dirname "$riff_common")/${frameworkDir}/bin/riff.mjs"`,
     'fi',
     `[ -f "$riff_cli" ] || riff_cli=${shellQuote(path.join(frameworkRoot, 'bin', 'riff.mjs'))}`,
+  ];
+  if (!blocking) return [...lookup, 'if [ ! -f "$riff_cli" ] || ! command -v node >/dev/null 2>&1; then exit "$riff_status"; fi', ''].join('\n');
+  return [
+    ...lookup,
     'if [ ! -f "$riff_cli" ] || ! command -v node >/dev/null 2>&1; then',
     `  if [ -f "$riff_top/${STATE_DIR}/state.json" ] || [ -f "$riff_top/${OLD_STATE_DIR}/state.json" ]; then`,
     '    echo "RIFF: this checkout has RIFF state but the RIFF CLI or Node is unavailable; run riff resync in the main checkout, or commit with --no-verify if you accept skipping RIFF checks." >&2',
@@ -95,6 +102,11 @@ export function chainedHook(text) {
 }
 
 export function gitHookWrapper(name, prior, frameworkDir, frameworkRoot) {
+  // post-checkout never blocks: Git returns its status from the checkout, so RIFF's step can't fail it,
+  // and a failing chained hook keeps its own status.
+  if (name === 'post-checkout') {
+    return `#!/bin/sh\n${GIT_HOOK_MARKER}\n# RIFF_PREVIOUS_JSON=${JSON.stringify(prior ?? '')}\nRIFF_PREVIOUS=${shellQuote(prior ?? '')}\nriff_status=0\nif [ -n "$RIFF_PREVIOUS" ] && [ -x "$RIFF_PREVIOUS" ]; then "$RIFF_PREVIOUS" "$@" || riff_status=$?; fi\n${gitHookCliResolver(frameworkDir, frameworkRoot, { blocking: false })}/usr/bin/env node "$riff_cli" hook git-post-checkout "$@" || true\nexit "$riff_status"\n`;
+  }
   const arg = name === 'commit-msg' ? ' "$@"' : '';
   return `#!/bin/sh\n${GIT_HOOK_MARKER}\n# RIFF_PREVIOUS_JSON=${JSON.stringify(prior ?? '')}\nRIFF_PREVIOUS=${shellQuote(prior ?? '')}\nif [ -n "$RIFF_PREVIOUS" ] && [ -x "$RIFF_PREVIOUS" ]; then "$RIFF_PREVIOUS" "$@" || exit $?; fi\n${gitHookCliResolver(frameworkDir, frameworkRoot)}exec /usr/bin/env node "$riff_cli" hook git-${name}${arg}\n`;
 }

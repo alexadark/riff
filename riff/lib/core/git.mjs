@@ -14,6 +14,13 @@ export function localGitConfig(root, key) {
   try { return run('git', ['config', '--local', '--get', key], { cwd: root }) || null; } catch { return null; }
 }
 
+// The main checkout of a linked worktree, or null when `root` is the main checkout itself.
+export function mainCheckoutOf(root) {
+  const git = (flag) => realpathSync(run('git', ['rev-parse', '--path-format=absolute', flag], { cwd: root }));
+  const common = git('--git-common-dir');
+  return git('--git-dir') === common ? null : path.dirname(common);
+}
+
 // The existing linked worktrees of root's repository, root itself excluded.
 export function otherWorktrees(root) {
   const self = realpathSync(root);

@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, readlin
 import path from 'node:path';
 import { now, riffVersion, run } from '../core/cli.mjs';
 import { ensureDir, FRAMEWORK_DIR, pathExists, readJson, STATE_DIR, stateDirFor, writeJson } from '../core/paths.mjs';
-import { chainedHook, gitHooksDir, gitHookWrapper, isRiffGitHook, writeGitHook } from './git-hooks.mjs';
+import { chainedHook, GIT_HOOK_NAMES, gitHooksDir, gitHookWrapper, isRiffGitHook, writeGitHook } from './git-hooks.mjs';
 import { excludeLocalState, missingExcludes } from './links.mjs';
 import { OLD_FRAMEWORK_DIR, OLD_STATE_DIR } from './migrate.mjs';
 import { ensureVersion, isInstalledCopy, riffHome, versionDir, versionOf } from './versions.mjs';
@@ -76,7 +76,7 @@ export async function relinkPlan(root) {
 
   actions.push(...await hostActions(root, { frameworkRoot }));
 
-  for (const name of ['pre-commit', 'commit-msg']) {
+  for (const name of GIT_HOOK_NAMES) {
     const hook = path.join(gitHooksDir(root), name);
     if (!existsSync(hook) || lstatSync(hook).isSymbolicLink()) continue;
     const text = readFileSync(hook, 'utf8');

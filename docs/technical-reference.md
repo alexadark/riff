@@ -28,7 +28,7 @@ This page keeps installation internals and contributor references out of the get
 | `.riff-data/dashboard/phases/` | Derived explanations displayed by the dashboard. |
 | `.riff-data/backups/` | Backups made when `resync` moved the state folder of an older installation. |
 
-`riff init` and `riff resync` also write the Codex files listed in [Use Codex as the host](#use-codex-as-the-host), whichever host you use. Initialization excludes `.riff-data/`, `.riff-cli`, `.claude/settings.local.json`, those Codex files and generated `.uxtest/runs/` through Git's local `info/exclude`. It also installs Git `pre-commit` and `commit-msg` wrappers that chain existing hooks. The shared dashboard registry is at `~/.config/riff-dashboard/registry.json`.
+`riff init` and `riff resync` also write the Codex files listed in [Use Codex as the host](#use-codex-as-the-host), whichever host you use. Initialization excludes `.riff-data/`, `.riff-cli`, `.claude/settings.local.json`, those Codex files and generated `.uxtest/runs/` through Git's local `info/exclude`. It also installs Git `pre-commit`, `commit-msg` and `post-checkout` wrappers that chain existing hooks. They live in Git's common hooks folder, so they run in every linked worktree. `post-checkout` brings `.claude/settings.local.json` into a linked worktree made by `git worktree add` or a tool that calls it: it copies the main checkout's file when the worktree has none, and otherwise merges only `enabledPlugins` and the RIFF hook entries, leaving every other key. It never fails a checkout, and a chained hook keeps its exit status. `riff doctor` warns about a linked worktree that lacks those settings. The shared dashboard registry is at `~/.config/riff-dashboard/registry.json`.
 
 ## Claude Code integration
 
@@ -41,7 +41,7 @@ The plugin definitions expose skills; they aren't separate execution engines. Ne
 
 ## Hook safeguards
 
-RIFF keeps six event handlers (`SessionStart`, `PreCompact`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionEnd`) and two chained Git hooks. Post-tool hooks collect focused warnings and validation needs; they don't run tests or typechecks after every edit. In Claude Code they skip `Bash`, which names no edited file; the pre-commit hook scans what it stages. Validation and candidate-bound review remain workflow checkpoints.
+RIFF keeps six event handlers (`SessionStart`, `PreCompact`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionEnd`) and three chained Git hooks. Post-tool hooks collect focused warnings and validation needs; they don't run tests or typechecks after every edit. In Claude Code they skip `Bash`, which names no edited file; the pre-commit hook scans what it stages. Validation and candidate-bound review remain workflow checkpoints.
 
 Installation rejects hook directories outside the project or its Git common directory, and a `core.hooksPath` folder tracked by Git (husky, `.githooks`): the wrappers hold machine-local paths that would break commits in other clones. Call the RIFF CLI from those tracked hooks instead. Existing hook sources are preserved through local backups and atomic wrapper replacement; an external symlink target is never overwritten. State mutations use a process lock.
 

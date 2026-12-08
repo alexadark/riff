@@ -10,7 +10,7 @@ import { hooksHash } from '../hosts/hooks/codex.mjs';
 import { writeClaudeSettings } from '../hosts/install/claude.mjs';
 import { exposeSkills, writeCodexHooks } from '../hosts/install/codex.mjs';
 import { inside, localPath } from '../safety.mjs';
-import { installGitHook } from './git-hooks.mjs';
+import { GIT_HOOK_NAMES, installGitHook } from './git-hooks.mjs';
 import { ensureFrameworkLink, excludeLocalState } from './links.mjs';
 import { migrateCodexNames, migrateLegacyInstall } from './migrate.mjs';
 import { installationPreflight } from './preflight.mjs';
@@ -78,8 +78,7 @@ export function syncManagedUnlocked(root, options) {
   writeJson(files.config, config);
   if (!existsSync(files.state)) writeJson(files.state, baseState());
   if (!existsSync(files.events)) writeFileSync(files.events, '');
-  installGitHook(root, 'pre-commit', migration);
-  installGitHook(root, 'commit-msg', migration);
+  for (const name of GIT_HOOK_NAMES) installGitHook(root, name, migration);
   registerDashboardProject(root);
   event(root, options.resync ? 'resync' : 'init', { version: riffVersion(), hooks_hash: currentHash });
   return { config, hooks: merged, migration };

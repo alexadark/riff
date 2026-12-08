@@ -44,7 +44,7 @@ riff install
 
 `npm install` downloads what RIFF needs. `npm link` makes the `riff` command available on your computer. There is no published npm package to install instead.
 
-`riff install` copies this version of RIFF into `~/.riff/versions/<version>/`, for example `~/.riff/versions/0.5.0/`. Projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running `riff install` again changes nothing. It refuses to overwrite an installed version whose content differs: raise the version number instead. To keep the copies somewhere else, set the `RIFF_HOME` environment variable to that folder before running any `riff` command.
+`riff install` copies this version of RIFF into `~/.riff/versions/<version>/`, for example `~/.riff/versions/0.5.1/`. Projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running `riff install` again changes nothing. It refuses to overwrite an installed version whose content differs: raise the version number instead. To keep the copies somewhere else, set the `RIFF_HOME` environment variable to that folder before running any `riff` command.
 
 If you already downloaded this repository, use its existing folder and run the last three commands there. You don't need a second copy.
 
@@ -53,10 +53,10 @@ If you already downloaded this repository, use its existing folder and run the l
 Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the installed version:
 
 ```sh
-claude plugin marketplace add ~/.riff/versions/0.5.0
+claude plugin marketplace add ~/.riff/versions/0.5.1
 ```
 
-Replace `0.5.0` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses.
+Replace `0.5.1` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses.
 
 ## Connect a project
 
