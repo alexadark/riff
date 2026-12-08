@@ -2,22 +2,24 @@
 
 [Back to the README](../README.md) · [Everyday use](usage.md) · [Installation](installation.md)
 
-RIFF can recommend a model profile and reasoning effort before work begins or when the decision context materially changes. It can also allocate profiles to the primary agent and already planned subagents in a wave. The CLI never changes the model selected in Codex, starts a task, creates a worker, or proves which model is actually running. During authorized execution, the coordinating agent applies eligible subagent profiles through native launch tools.
+RIFF can recommend a model profile and reasoning effort before work begins or when the decision context changes materially. It can also produce a role plan for the primary agent and the subagents already planned for a phase. The CLI never changes the model selected in Claude Code, starts a task, creates a worker, or proves which model is actually running. During authorized execution, the coordinating agent applies eligible subagent profiles by launching the matching subagent.
+
+You don't need advice for ordinary delegation. When a wave delegates, `riff next` already names the worker profile of each role from the catalog: in Claude Code, `whole-phase` goes to the subagent `riff:opus-5-5-medium` and `bounded-change` to `riff:opus-5-5-low` (see [model routing](../riff/references/model-routing.md)). Model advice is for when you want a second look at that choice.
 
 ## Ask in ordinary language
 
-You do not need to prepare JSON or learn a new RIFF skill. Add an explicit advice request to an existing RIFF workflow:
+You don't need to prepare JSON or learn a new skill. Add an explicit advice request to the RIFF workflow you're using:
 
 ```text
-$riff:start Before planning, advise which model and reasoning effort fit this
-product. Show me the advice, but do not start implementation or change models.
+/riff:start Before planning, advise which model and reasoning effort fit this
+product. Show me the advice, but don't start implementation or change models.
 I want a small app for planning weekly meals.
 ```
 
 For an existing phase:
 
 ```text
-$riff:wave Before continuing the current phase, check whether the saved model
+/riff:wave Before continuing the current phase, check whether the saved model
 advice still fits. Report any new advice separately and continue with the current
 model when the phase is otherwise allowed to proceed.
 ```
@@ -26,51 +28,49 @@ You can also ask for advice without launching work:
 
 ```text
 Using RIFF's model profiles, advise which model and effort fit the next phase.
-Do not execute the phase and do not change the active model.
+Don't execute the phase and don't change the active model.
 ```
 
-The agent summarizes only the decision constraints that matter, requests or reuses advice, and explains the result. RIFF never scans the repository for this command and never sends repository files, the conversation, secrets, or configuration files automatically.
+A request for advice alone stops before any work. The agent summarizes only the decision constraints that matter, requests or reuses advice, and explains the result. RIFF never scans the repository for this command and never sends repository files, the conversation, secrets, or configuration files automatically.
 
 ## Understand the profiles
 
-The versioned [profile catalogue](../riff/references/model-profiles.json) is the source of available profile definitions. The [model-routing contract](../riff/references/model-routing.md) explains how agents use it without duplicating a fixed table. The broad roles are:
+The versioned [profile catalog](../riff/references/model-profiles.json) is the source of available profile definitions. The [model-routing contract](../riff/references/model-routing.md) explains how agents use it without duplicating a fixed table. It holds:
 
-- **Luna** for bounded work with clear inputs and observable checks.
-- **Sol** for well-scoped work with several connected steps and controlled dependencies.
-- **Astra** for coordination, architecture, unresolved decisions, or long runs where later steps depend heavily on earlier judgment.
+- Anthropic profiles: Opus 5.5 at low, medium, high and xhigh effort, Sonnet 5.5 at low, medium and high, and Haiku 5.5 at medium and high. In Claude Code each one is a subagent named after it, such as `riff:sonnet-5-5-medium`, with its model and effort fixed. The Haiku ones are read-only.
+- OpenAI profiles: Luna for bounded units, Astra for dependent autonomous chains and ambiguous diagnosis, and Sol, which is the default reviewer model.
+- DeepSeek profiles, which are conditional: they run on Ollama Cloud, not locally, and require explicit availability, data permission, and a stated quota or validated-quality benefit.
 
-Use High or XHigh only when a concrete reasoning difficulty justifies it. A long task, large phase, or redesign does not justify higher effort by itself. DeepSeek profiles are conditional: they require explicit Ollama Cloud availability, data permission, and a stated quota or validated-quality benefit. They are not local models and are not included in the Codex subscription.
+Use High or XHigh only when a concrete reasoning difficulty justifies it. A long task, large phase, or redesign doesn't justify higher effort by itself.
 
-The catalogue is a decision policy, not a performance leaderboard. Any probabilities returned by Jev describe its decision distribution for the supplied summary. They are not success rates, reliability measurements, or promises of savings.
+The catalog is a decision policy, not a performance leaderboard. Any probabilities returned by Jev describe its decision distribution for the supplied summary. They aren't success rates, reliability measurements, or promises of savings.
 
-## One consultation for a wave's roles
+## One consultation for a phase's roles
 
-Once the coordinating agent has settled the wave's work packages, the wave workflow requests a role plan unless advice is off. You do not have to ask separately for each worker. The default still uses the current agent; to consult Jev for this wave, say:
+A wave doesn't request advice on its own, and it never waits on advice. To get one role plan for the primary agent and the subagents already planned for a phase, ask for it:
 
 ```text
-$riff:wave Use Jev to advise the model and effort for the primary agent and the
+/riff:wave Use Jev to advise the model and effort for the primary agent and the
 useful subagents already planned for this phase. Apply available profiles to
 authorized subagents, keep my primary model unchanged, and continue the wave.
 ```
 
-To do this on future waves in one project without naming Jev each time, explicitly enable that project's persistent Jev mode as shown below. No global setting or existing project is changed merely by updating RIFF.
+The sequence is: settle work packages, obtain or reuse model advice, check native capabilities, dispatch authorized roles, verify the integrated outcome. Advice decides only model and effort, not which work is authorized or how many agents should exist. A solo wave has only a primary role; independent reviewers can be included when actually planned.
 
-The sequence is: settle work packages, obtain/reuse model advice, check native capabilities, dispatch authorized roles, verify the integrated outcome. Jev decides only model and effort, not which work is authorized or how many agents should exist. A solo wave has only a primary role; independent reviewers can be included when actually planned.
+All roles needing new Jev advice share one HTTP request with a question per role. Unchanged roles reuse their decisions. For example, if the documentation brief changes, only that role is reevaluated; update other briefs only if their dependencies also changed. A new shared task or phase reevaluates all roles. No per-message consultation, extra hook or background scheduler is involved.
 
-All roles needing new Jev advice share one HTTP request with a question per role. Unchanged roles reuse their decisions. For example, if the documentation brief changes, only that role is reevaluated; update other briefs only if their dependencies also changed. A new shared objective or phase reevaluates all roles. No per-message consultation, extra hook or background scheduler is involved.
+The result distinguishes the recommended profile, the proposed launch model and effort, and the effective model (unknown without evidence). A subagent is marked ready to launch only when delegation is authorized, the host can select its model, and the profile's availability was verified. If any is missing, the plan says which; it never claims a model switch. Explicit user assignments take precedence. The main model stays as you selected it. On recovery, a saved launch profile doesn't mean an existing worker should be launched again.
 
-The result distinguishes the recommended profile, the proposed native launch profile, and the effective model (unknown without evidence). Subagent selection requires actual tool support, verified model/effort availability and existing delegation authorization. If any is missing, RIFF reports the limitation; it never silently claims a model switch. Explicit user assignments take precedence. The main model remains manually selected. On recovery, a saved launch profile does not mean an existing worker should be launched again.
-
-The agent uses `model-advice plan --input -`; you do not prepare JSON. Advanced users can read the [role-plan input contract](../riff/references/model-advice-input.md#wave-role-plan). Plans are stored separately from primary-only advice and appear as `plan` in `model-advice show`. A strict-local role prevents the entire Jev plan call; use local advice instead. Provider failures remain visible and may use supplied local fallbacks. They are not retried automatically. One batch cost is counted once, not once per role.
+The agent uses `model-advice plan --input -`; you don't prepare JSON. Advanced users can read the [role-plan input contract](../riff/references/model-advice-input.md#wave-role-plan). Plans are stored separately from primary-only advice and appear as `plan` in `model-advice show`. A role with `dataPolicy: "local-only"` prevents the whole Jev plan call; use local advice instead. Provider failures stay visible and may use supplied local fallbacks. They aren't retried automatically. One batch cost is counted once, not once per role.
 
 ## Choose a mode
 
-Model-advice preferences belong to one initialized RIFF project. The default is `local`.
+Model-advice preferences belong to one initialized RIFF project. A project that never configured them is `off`.
 
 | Mode | Behavior |
 | --- | --- |
-| `off` | No model advice is requested. |
-| `local` | The current Codex agent applies the catalogue and supplies its recommendation to RIFF. This is not on-device inference. |
+| `off` | Advice commands record that advice is disabled and call nothing. |
+| `local` | The current agent applies the catalog and supplies its recommendation to RIFF. This isn't on-device inference. |
 | `jev` | RIFF may send the curated decision summary to Jev through OpenRouter. Persistent use requires explicit summary consent. |
 
 Configure a project in its Terminal:
@@ -81,19 +81,19 @@ riff model-advice configure --mode jev --allow-jev-summary
 riff model-advice configure --mode off
 ```
 
-Switching to `local` or `off` revokes the persistent Jev-summary permission. A one-off Jev request also needs `--allow-jev-summary` unless that project already has the persistent opt-in.
+The mode is the default for advice requests; it doesn't make a wave ask for advice. Switching to `local` or `off` revokes the persistent Jev-summary permission. A one-off Jev request also needs `--allow-jev-summary` unless that project already has the persistent opt-in.
 
-Jev reads `OPENROUTER_API_KEY` from the agent's environment. Supply it through your existing secret configuration, never in a prompt, input JSON, command flag or committed file. RIFF does not write the credential to project state. A missing credential, timeout, provider error, or invalid response is reported explicitly, with no paid automatic retry and no silent provider change. If the input includes a valid current-agent recommendation, RIFF can return it as a fallback labeled `local`; otherwise the result says that local advice is still needed. RIFF never fabricates a Jev result.
+Jev reads `OPENROUTER_API_KEY` from the agent's environment. Supply it through your existing secret configuration, never in a prompt, input JSON, command flag or committed file. RIFF doesn't write the credential to project state. A missing credential, timeout, provider error, or invalid response is reported explicitly, with no paid automatic retry and no silent provider change. If the input includes a valid current-agent recommendation, RIFF can return it as a fallback labeled `local`; otherwise the result says that local advice is still needed. RIFF never fabricates a Jev result.
 
 ## Advice, reuse, and the model actually used
 
-RIFF stores the project's preference and last advice in its local state. It reuses unchanged results, including a provider failure or a result that still needs local advice, when the phase, structured constraints, and profile-policy version are unchanged. This prevents automatic paid retries. Ordinary file edits do not invalidate the result. Changed decision facts cause reevaluation; to deliberately refresh unchanged facts, such as after restoring credentials, supply a reason:
+RIFF stores the project's preference and last advice in its local state. It reuses an earlier result, including a provider failure or a result that still needs local advice, when the decision summaries, constraints, phase, catalog version and mode are unchanged. This prevents automatic paid retries. Ordinary file edits don't invalidate the result. Changed decision facts cause reevaluation; to deliberately refresh unchanged facts, such as after restoring credentials, supply a reason:
 
 ```sh
 riff model-advice recommend --input advice.json --reason "Credentials restored"
 ```
 
-This reason does not reset a wave's correction or retry budget. If an earlier result needs a current-agent recommendation, add a valid `localAdvice` and use `--mode local`; RIFF can record that advice without a network call. In loop mode, a new recommendation creates no mandatory pause. The agent can continue with the current model when all ordinary RIFF gates allow it and report the recommendation separately.
+This reason doesn't reset a wave's correction or retry budget. If an earlier result needs a current-agent recommendation, add a valid `localAdvice` and use `--mode local`; RIFF can record that advice without a network call. In loop mode, a new recommendation creates no pause. The agent can continue with the current model when all ordinary RIFF gates allow it and report the recommendation separately.
 
 Advice and actual execution are distinct:
 
@@ -105,9 +105,9 @@ Never infer the active model from the recommendation or from another RIFF state 
 
 ## Advanced CLI
 
-The CLI is primarily for RIFF agents and integrations. `recommend` requires an initialized RIFF project and consumes a curated JSON object of at most 16 KiB from a project-relative file or standard input. File input may not escape the project through an absolute path, `..`, or a symbolic link. It does not scan the repository.
+The CLI is primarily for RIFF agents and integrations. `recommend` and `plan` require an initialized RIFF project and read a curated JSON object of at most 16 KiB from a project-relative file or standard input. File input may not escape the project through an absolute path or `..`. They don't scan the repository.
 
-The complete [input and output contract](../riff/references/model-advice-input.md) also ships inside the plugin, so installed skills do not depend on this repository-level guide.
+The complete [input and output contract](../riff/references/model-advice-input.md) also ships inside the plugin, so installed skills don't depend on this repository-level guide.
 
 ```sh
 riff model-advice recommend --input advice.json
@@ -122,16 +122,16 @@ The smallest useful input contains the six required decision summaries and a rec
 
 ```json
 {
-  "task": "Document an optional CLI feature across the public guides.",
-  "reasoningDifficulty": "The behavior is specified; wording and cross-document consistency are the main risks.",
-  "dependencies": "Five documentation files must agree with the implemented command contract.",
-  "autonomy": "Work is bounded and all publication remains outside this task.",
-  "verification": "Check local links, command examples, HTML structure, and the final diff.",
-  "lateErrorCost": "Incorrect consent or provider wording could mislead users after adoption.",
+  "task": "Add a weekly summary email to an existing meal-planning app.",
+  "reasoningDifficulty": "The data model exists; scheduling and time zones are the main risks.",
+  "dependencies": "One background job and one email template depend on the existing meal plan query.",
+  "autonomy": "Work is bounded and no deployment is part of this task.",
+  "verification": "Unit tests for the summary, plus a rendered check of the email.",
+  "lateErrorCost": "A wrong time zone would send emails at the wrong hour to real users.",
   "localAdvice": {
-    "profile": "sol_medium",
-    "reason": "The contract is fixed and the work is a coordinated but bounded documentation pass.",
-    "reconsiderWhen": "The implementation contract changes or verification reveals a cross-cutting inconsistency."
+    "profile": "opus_5_5_medium",
+    "reason": "Connected changes across a job, a query and a template, with a time zone risk.",
+    "reconsiderWhen": "The email provider integration turns out to need new infrastructure."
   }
 }
 ```
@@ -140,22 +140,22 @@ Each required summary is a nonempty string of at most 1,200 characters. Optional
 
 - `phase`, naming an existing RIFF phase when present.
 - `unknowns`, with up to ten short strings.
-- `constraints`, for provider, data, availability, and allowed-profile limits.
-- `localAdvice`, the current agent's recommendation. The CLI validates and records it; it does not generate it heuristically.
+- `constraints`, for provider, data, availability, and allowed-profile limits. Without `providers`, both `anthropic` and `openai` profiles are eligible.
+- `localAdvice`, the current agent's recommendation. The CLI validates and records it; it doesn't generate it heuristically.
 - `effectiveModel`, only with runtime or user-declared evidence.
 
 Example constraints:
 
 ```json
 {
-  "providers": ["openai"],
+  "providers": ["anthropic"],
   "dataPolicy": "cloud-allowed",
-  "allowedProfiles": ["luna_high", "sol_medium", "astra_medium"],
-  "availableProfiles": ["sol_medium", "astra_medium"]
+  "allowedProfiles": ["opus_5_5_low", "opus_5_5_medium", "sonnet_5_5_medium"],
+  "availableProfiles": ["opus_5_5_low", "opus_5_5_medium"]
 }
 ```
 
-Omitting `availableProfiles` means availability is unknown, not that every profile is available. `dataPolicy: "local-only"` excludes cloud processing, including OpenAI, Jev, and Ollama Cloud, for that data. DeepSeek is admissible only when `providers` includes `ollama` and its constraint supplies all three fields:
+Omitting `availableProfiles` means availability is unknown, not that every profile is available. `dataPolicy: "local-only"` leaves no eligible catalog profile and rules out Jev for that data: every profile runs in the cloud. DeepSeek is admissible only when `providers` includes `ollama` and its constraint supplies all three fields:
 
 ```json
 {
@@ -168,18 +168,24 @@ Omitting `availableProfiles` means availability is unknown, not that every profi
 }
 ```
 
-Inspect the canonical portable catalogue from any folder with the direct Node path of an installed version:
+`benefit` is `preserve-quota` or `validated`.
+
+Print the catalog from any folder, without an initialized project:
 
 ```sh
-node ~/.riff/versions/<version>/bin/riff.mjs model-advice catalog
+riff model-advice catalog
 ```
 
-The command prints the canonical JSON grid from `riff/references/model-profiles.json`. Consumers should use that output instead of maintaining a second fixed model table.
+The command prints the canonical JSON from `riff/references/model-profiles.json`. Consumers should use that output instead of maintaining a second fixed model table.
 
 ## What a result means
 
-The JSON result reports `status`, `origin`, `requestedMode`, provider status, availability, policy version, fingerprint, reuse status, and the selected profile, model, and effort when there is one. It also carries `effectiveModel`, which remains `null` when actual execution is unknown. A real Jev response includes its returned identity, probabilities, and declared usage or cost metadata when available.
+The JSON result reports `status`, `origin`, `requestedMode`, provider status, availability, policy version, fingerprint, reuse status, and the selected profile, model, and effort when there is one. It also carries `effectiveModel`, which stays `null` when actual execution is unknown. A real Jev response includes its returned identity, probabilities, and declared usage or cost metadata when available.
 
 The current agent interprets a Jev choice separately. It must not attach a contradictory local reason to Jev's selection. Provider failures and policy incompatibilities stay visible instead of being rewritten as successful advice.
 
-Model advice does not add hooks, workers, schedulers, active-project resyncs, or global activation. Updating a framework worktree and enabling the feature in a linked project are separate actions. This documentation describes the feature contract; it is not evidence that a particular checkout has been integrated, activated, or published.
+Model advice adds no hooks, workers, schedulers, resyncs or global setting. Configuring it in one project changes no other project.
+
+## If Codex is your host
+
+Everything above applies, with `$riff:start` and `$riff:wave` in place of the slash commands. The worker profiles of [Codex as the host](technical-reference.md#use-codex-as-the-host) are the OpenAI ones, launched as the Codex agents under `.codex/agents/riff`, and the advice never changes the model selected in Codex either. Don't route OpenAI execution through OpenRouter.

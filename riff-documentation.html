@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="How to install RIFF in Claude Code or Codex, plan a project, run checked and independently reviewed work, and resume it later.">
+<meta name="description" content="How to install RIFF in Claude Code, plan a project, build it in checked phases that a model from another family reviews, and resume it later.">
 <title>RIFF field manual</title>
 <style>
 @font-face {
@@ -638,16 +638,16 @@ details>div{padding-top:18px}
 <main id="main">
 <section id="overview" class="panel active" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
 <div class="section-head"><span class="section-num">№ 01</span><h2 class="section-title">What RIFF does</h2></div>
-<p class="lede">RIFF helps your coding agent, in Claude Code or Codex, turn your request into a clear plan, build it in useful steps, have another model review the results, and remember where to continue.</p>
-<p>You describe the application or improvement you want. The agent in your host does the work, and a model from another family reviews it. RIFF provides the instructions, reviews and progress records that keep that work connected to the goal. You can use it for a new idea or an application that already exists.</p>
-<p>RIFF runs in two coding tools, called hosts: Claude Code and Codex. Connecting a project sets it up for both, so you can switch hosts without reinstalling. The skills are the same; only the way you call them changes, <code>/riff:wave</code> in Claude Code and <code>$riff:wave</code> in Codex. This manual shows both.</p>
+<p class="lede">RIFF helps your coding agent in Claude Code turn your request into a clear plan, build it in useful steps, have another model review the results, and remember where to continue.</p>
+<p>You describe the application or improvement you want. The agent in Claude Code does the work, and a model from another family reviews it. RIFF provides the instructions, reviews and progress records that keep that work connected to the goal. You can use it for a new idea or an application that already exists.</p>
+<p>This manual follows Claude Code, where you call the skills as <code>/riff:start</code>, <code>/riff:wave</code> and so on. Reviews run through the Codex CLI by default, so a model from another family checks the work. Codex can also be the host that builds; <a href="#installation" data-section-link="installation">Use Codex as the host</a>, at the end of the installation steps, covers what changes.</p>
 <div class="grid grid-2">
  <div class="card"><h4>The project brief</h4><p><code>PROJECT.md</code> says what you are building, who it is for, what matters, and what is outside the current scope. It gives future work the same starting point, even after a break.</p></div>
  <div class="card"><h4>The roadmap</h4><p><code>ROADMAP.yaml</code> divides the goal into steps you can try. Each step has a priority and lists anything that must be completed first. RIFF calls a step a <strong>phase</strong>.</p></div>
 </div>
 <p>For a recipe app, a useful first phase is “save a recipe and find it again.” A later phase might add search. Each phase should deliver a usable result, rather than leaving you with several disconnected pieces of an unfinished feature.</p>
 <h3 class="subhead">Your first conversation</h3>
-<p>For a new idea, choose <code>/riff:start</code>. For an existing application, install RIFF, then use <code>/riff:onboard</code>, which maps the current system and establishes its baseline. Once onboarded, use <code>/riff:evolve</code> to plan a product change. Describe the result you want in ordinary language. In Codex, replace <code>/riff:</code> with <code>$riff:</code>.</p>
+<p>For a new idea, choose <code>/riff:start</code>. For an existing application, install RIFF, then use <code>/riff:onboard</code>, which maps the current system and establishes its baseline. Once onboarded, use <code>/riff:evolve</code> to plan a product change. Describe the result you want in ordinary language.</p>
 <div class="command"><div class="command-bar"><span>In Claude Code</span><button class="copy-button" type="button" data-copy="first-request">Copy</button></div><pre id="first-request">/riff:start I want a recipe app where I can save a recipe,
 find it later, and read the ingredients while cooking.</pre><span class="copy-status" role="status"></span></div>
 <p>For a production application, start prepares the complete version dossier: stories and success criteria, journeys, data and access rules, architecture, diagrams, and design. An independent review must pass before building. Scratch work stays lightweight. Use the wave skill separately to begin implementation; start, onboard, and evolve stop after planning.</p>
@@ -662,14 +662,14 @@ find it later, and read the ingredients while cooking.</pre><span class="copy-st
 
 <section id="installation" class="panel" role="tabpanel" aria-labelledby="tab-installation" tabindex="0">
 <div class="section-head"><span class="section-num">№ 02</span><h2 class="section-title">Installation</h2></div>
-<p>Install RIFF once in a permanent folder, then connect each application you want to use it in. Each application keeps its own plan and progress, and each connection sets up both hosts.</p>
+<p>Install RIFF once in a permanent folder, then connect each application you want to use it in. Each application keeps its own plan and progress.</p>
 <h3 class="subhead">1. Check what you need</h3>
 <ul>
-<li>Claude Code or Codex, installed and signed in. This is where you talk to RIFF.</li>
+<li>Claude Code, installed and signed in. This is where you talk to RIFF.</li>
 <li>Git, which keeps the history of changes to your application.</li>
 <li>Node.js 20 or newer, with npm included. These run and install RIFF.</li>
-<li>Bun, which runs the dashboard and is required by the full setup check.</li>
-<li>Recommended, even if you build in Claude Code: the Codex CLI signed in to ChatGPT with <code>codex login</code>. The catalog's default reviewer runs through it. Without it, <a href="#reviews" data-section-link="reviews">declare another reviewer</a> for the project.</li>
+<li>Bun, which runs the dashboard and is required by <code>riff doctor</code>.</li>
+<li>The Codex CLI, signed in to ChatGPT with <code>codex login</code>. Reviews run through it by default, so a model from another family checks the work. Without it, <a href="#reviews" data-section-link="reviews">declare another reviewer</a> for the project.</li>
 </ul>
 <p>In Terminal, <code>git --version</code>, <code>node --version</code>, <code>npm --version</code>, <code>bun --version</code>, <code>claude --version</code>, <code>codex --version</code> and <code>codex login status</code> tell you whether those tools are available. Install any missing tool before continuing.</p>
 <h3 class="subhead">2. Download and install RIFF</h3>
@@ -680,7 +680,7 @@ npm link
 riff install</pre><span class="copy-status" role="status"></span></div>
 <p><code>npm link</code> makes the <code>riff</code> command available. <code>riff install</code> copies this version into <code>~/.riff/versions/&lt;version&gt;/</code>, or under the folder named by <code>RIFF_HOME</code>. Your projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running it again changes nothing, and it refuses to overwrite an installed version whose content differs. If you already downloaded RIFF, use that folder and run the last three commands there.</p>
 <h3 class="subhead">3. Register the Claude Code plugin</h3>
-<p>Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the version <code>riff install</code> printed. Skip this step if you only use Codex.</p>
+<p>Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the version <code>riff install</code> printed.</p>
 <div class="command"><div class="command-bar"><span>In Terminal, once per computer</span><button class="copy-button" type="button" data-copy="marketplace-code">Copy</button></div><pre id="marketplace-code">claude plugin marketplace add ~/.riff/versions/0.5.0</pre><span class="copy-status" role="status"></span></div>
 <h3 class="subhead">4. Connect your application</h3>
 <p>Replace the example path with your application's folder. It must already use Git. For a completely new folder, run <code>git init</code> there first.</p>
@@ -688,27 +688,34 @@ riff install</pre><span class="copy-status" role="status"></span></div>
 riff init
 riff doctor</pre><span class="copy-status" role="status"></span></div>
 <p>RIFF asks about project scope, conversation language, document language, explanation level, and loop or guided mode. Press Enter to accept a suggested choice. This connects the tools; it doesn't write your product plan yet. Read any error or warning from <code>riff doctor</code>. A roadmap that hasn't been created yet is normal before your first start or onboard request.</p>
-<div class="table-wrap"><table><thead><tr><th>What init sets up</th><th>Claude Code</th><th>Codex</th></tr></thead><tbody>
-<tr><td>Skills</td><td>The <code>riff</code> plugin, switched on for the project. Called as <code>/riff:wave</code>.</td><td>Project entries under <code>.agents/skills/riff-*</code>, or the native plugin's <code>$riff:wave</code> names.</td></tr>
-<tr><td>Automatic checks</td><td>Hooks in <code>.claude/settings.local.json</code>.</td><td>Hooks in <code>.codex/hooks.json</code>, approved in <code>/hooks</code> unless system-managed.</td></tr>
-<tr><td>Model profiles</td><td>Subagents such as <code>riff:sonnet-5-5-medium</code>, with model and effort fixed.</td><td>Applied through native launch tools.</td></tr>
-<tr><td>Long sessions</td><td>Compaction at 400,000 tokens. RIFF's context is injected again after a compaction or <code>/clear</code>.</td><td>Native Codex compaction. RIFF's context is injected at start, on resume and after a compaction.</td></tr>
-</tbody></table></div>
-<p>Both hosts share <code>.riff-cli</code>, a link to the installed version of RIFF, and <code>.riff-data/</code>, the project's RIFF state. These files are specific to your computer and stay out of Git. RIFF never edits your project's <code>CLAUDE.md</code>.</p>
-<h3 class="subhead">5a. Open the project in Claude Code</h3>
-<p>Start a new Claude Code session in the project. On the first session, Claude Code installs the RIFF plugin by itself. Every skill is available except <code>deep-audit</code>, which routes to Codex Security and stays in Codex. If <code>/riff:wave</code> is missing, run <code>riff doctor</code>, register the marketplace if it reports it missing, then open a new session.</p>
-<h3 class="subhead">5b. Open the project in Codex and approve the checks</h3>
-<p>Open the application in a fresh Codex session. Initialization adds RIFF entries to the project's skill picker. The exact <code>$riff:...</code> names are provided by the native RIFF plugin in the checkout's <code>riff/</code> folder; <code>npm link</code> and <code>riff init</code> don't enable that plugin themselves. If those names are unavailable, select the corresponding installed project skill. See the <a href="https://github.com/alexadark/riff/blob/main/docs/installation.md#use-riff-in-codex">installation guide</a> for the distinction.</p>
-<p>Run <code>riff doctor</code> first. If it reports matching system-managed hooks, reload Codex configuration or restart the app; no individual hook approval is required. Otherwise, open <code>/hooks</code> in Codex, review RIFF's project checks, and approve them. Hooks are checks triggered automatically at certain moments while work happens. After you have actually approved them, record that approval:</p>
-<div class="command"><div class="command-bar"><span>In your project's Terminal</span><button class="copy-button" type="button" data-copy="doctor-code">Copy</button></div><pre id="doctor-code">riff doctor --record-hooks-approved</pre><span class="copy-status" role="status"></span></div>
-<p>This records your approval and checks the setup; it can't approve the hooks for you.</p>
-<p>Now choose start for a new product, or onboard for an existing application. Evolve prepares subsequent product changes. Use the wave skill when the plan is ready.</p>
+<p>For Claude Code, <code>riff init</code> writes <code>.claude/settings.local.json</code>:</p>
+<ul>
+<li>RIFF's automatic checks, as hooks merged with the ones you already have;</li>
+<li>the <code>riff</code> plugin switched on for the project, with its marketplace pointed at the version the project uses;</li>
+<li>compaction at 400,000 tokens.</li>
+</ul>
+<p>It also creates <code>.riff-cli</code>, a link to the installed version of RIFF, and <code>.riff-data/</code>, the project's RIFF state. These files are specific to your computer and stay out of Git. RIFF never edits your project's <code>CLAUDE.md</code>.</p>
+<h3 class="subhead">5. Open the project in Claude Code</h3>
+<p>Start a new Claude Code session in the project. The project settings already enable the RIFF plugin; if the <code>/riff:</code> skills don't appear, run <code>riff doctor</code>, then install <code>riff</code> with <code>/plugin</code>. You then have the skills, such as <code>/riff:start</code> and <code>/riff:wave</code>, and one subagent per Claude model profile, such as <code>riff:opus-5-5-medium</code>, with its model and effort fixed. RIFF's context is injected when a session starts or resumes, and again after <code>/clear</code> or a compaction. If <code>/riff:wave</code> is missing, run <code>riff doctor</code>, register the marketplace if it reports it missing, then open a new session.</p>
+<p>Now choose start for a new product, or onboard for an existing application. Evolve prepares later product changes. Use the wave skill when the plan is ready.</p>
 <details><summary>Update RIFF or change preferences</summary><div>
 <p>To revisit the setup choices, run <code>riff init --configure</code> in the application. To update RIFF, check that its folder has no uncommitted edits, then run <code>git pull --ff-only</code>, <code>npm install</code> and <code>riff install</code> there. Then, in each application once no phase is active, run <code>riff use VERSION</code> with the version <code>riff install</code> printed, and <code>riff doctor</code>. <code>riff use</code> records the version in the project's configuration and is refused while a phase is active; <code>riff doctor</code> prints the version in use and the newer versions installed.</p>
-<p>Model advice has a separate project preference and defaults to <code>local</code>, which means advice written by the current agent from RIFF's catalogue. It isn't on-device inference. Use <code>riff model-advice configure --mode jev --allow-jev-summary</code> to permit curated decision summaries to reach Jev through OpenRouter, or choose <code>local</code> or <code>off</code> to revoke that persistent permission. Configuration doesn't call a provider or change the active model.</p>
+<p>Model advice has a separate project preference and is off by default. <code>local</code> means advice written by the current agent from RIFF's catalog. It isn't on-device inference. Use <code>riff model-advice configure --mode jev --allow-jev-summary</code> to permit curated decision summaries to reach Jev through OpenRouter, or choose <code>local</code> or <code>off</code> to revoke that persistent permission. Configuration doesn't call a provider or change the active model.</p>
 <p><strong>Projects connected before 0.5.0.</strong> They link to the downloaded folder, and some still carry the pre-release name of RIFF in their links, state folder, skill links and hooks. They keep working, and <code>riff doctor</code> warns about each. Once no phase is active, <code>riff relink --dry-run</code> lists every change and <code>riff relink --apply</code> makes them after a backup under <code>~/.riff/backups/relink/</code>. It never edits the state's content, changes nothing when run twice, and leaves RIFF v1 projects untouched. Once every project is relinked, <code>riff relink --machine --dry-run</code> prints the folder, repository and remote renames left on your computer; RIFF runs none of them.</p>
-<p>Start a fresh session to load the updated skills. Another machine needs its own update.</p>
-<p>If doctor reports matching system-managed Codex hooks, reload Codex configuration; individual approval isn't required. Otherwise, review changed Codex project hooks before recording approval. Restart an already-running dashboard process and reload its page to load server changes. The <a href="https://github.com/alexadark/riff/blob/main/docs/installation.md#update-riff">update guide</a> explains the steps.</p>
+<p>Start a fresh session to load the updated skills. Another machine needs its own update. Restart an already-running dashboard process and reload its page to load server changes. The <a href="https://github.com/alexadark/riff/blob/main/docs/installation.md#update-riff">update guide</a> explains the steps.</p>
+</div></details>
+<details id="codex-host"><summary>Use Codex as the host</summary><div>
+<p>Claude Code is the main path, but Codex can build too. <code>riff init</code> sets up both hosts in every project, and the saved state is the same, so a project can move between them without reinstalling. Skip this block if Codex only runs your reviews.</p>
+<div class="table-wrap"><table><thead><tr><th>What changes in Codex</th><th>How</th></tr></thead><tbody>
+<tr><td>Skills</td><td>Project entries under <code>.agents/skills/riff-*</code>, chosen in the skill picker. The native RIFF plugin, defined in <code>riff/.codex-plugin/plugin.json</code>, supplies the <code>$riff:start</code>, <code>$riff:wave</code> and other <code>$riff:...</code> names; <code>npm link</code> and <code>riff init</code> don't enable it. Wherever this manual writes <code>/riff:</code>, use <code>$riff:</code>.</td></tr>
+<tr><td>Automatic checks</td><td>Hooks in <code>.codex/hooks.json</code>, which you approve in <code>/hooks</code> unless they're system-managed.</td></tr>
+<tr><td>Worker profiles</td><td>Agent files reached through the folder link <code>.codex/agents/riff</code>, for the Luna, Sol and Astra profiles.</td></tr>
+<tr><td>Long sessions</td><td>Codex's own compaction. RIFF's context is injected the same way as in Claude Code.</td></tr>
+<tr><td>Deep security audit</td><td><code>$riff:deep-audit</code> routes an exhaustive audit you ask for to Codex Security. It exists only in Codex.</td></tr>
+</tbody></table></div>
+<p>Open the application in a fresh Codex session and run <code>riff doctor</code>. If it reports matching system-managed hooks, reload the Codex configuration or restart the app; no individual approval is needed. Otherwise, open <code>/hooks</code> in Codex, review RIFF's project checks, and approve them. After you have actually approved them, record that approval:</p>
+<div class="command"><div class="command-bar"><span>In your project's Terminal</span><button class="copy-button" type="button" data-copy="doctor-code">Copy</button></div><pre id="doctor-code">riff doctor --record-hooks-approved</pre><span class="copy-status" role="status"></span></div>
+<p>This records your approval in <code>.riff-data/config.json</code> and checks the setup; it can't approve the hooks for you. After an update that changes the hooks, review them again before recording. The <a href="https://github.com/alexadark/riff/blob/main/docs/installation.md#use-codex-as-the-host">installation guide</a> has the details.</p>
 </div></details>
 </section>
 
@@ -741,7 +748,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <div class="command"><div class="command-bar"><span>In your project's Terminal</span><button class="copy-button" type="button" data-copy="preflight-code">Copy</button></div><pre id="preflight-code">riff preflight</pre><span class="copy-status" role="status"></span></div>
 <p><code>riff preflight</code> tests each access and lists the gestures due before launch. The first activation of a run is refused while an access is missing. <a href="https://github.com/alexadark/riff/blob/main/riff/references/run-contract.md">Run contract reference</a>.</p>
 <h3 class="subhead">How the agent knows the next step</h3>
-<p>During a run, the agent asks <code>riff next --json</code> for the one next action, does it, and asks again. The answer names the <code>riff</code> command to run and why; for building or fixing it also names the kind of work, the worker profile of the current host and the path of the phase brief. <code>riff next</code> reads the saved state and writes nothing: the command it names does the writing. <a href="https://github.com/alexadark/riff/blob/main/riff/references/pilot.md">The actions of riff next</a>.</p>
+<p>During a run, the agent asks <code>riff next --json</code> for the one next action, does it, and asks again. The answer names the <code>riff</code> command to run and why; for building or fixing it also names the kind of work, the worker profile to use, such as the subagent <code>riff:opus-5-5-medium</code>, and the path of the phase brief. <code>riff next</code> reads the saved state and writes nothing: the command it names does the writing. <a href="https://github.com/alexadark/riff/blob/main/riff/references/pilot.md">The actions of riff next</a>.</p>
 <h3 class="subhead">Checks that wait: the deferred queue</h3>
 <p>A check that needs production, a third party or a gesture from you doesn't stop the run. A phase declares it under <code>verify_later</code> in the roadmap, and it joins the deferred queue when the phase completes. Only the phases it names in <code>blocks</code> wait for it. Close an entry with <code>riff deferred resolve ID --evidence FILE --status pass|fail</code>; <code>riff deferred list</code> shows the queue. The run can't finish while an entry is open or failed. <a href="https://github.com/alexadark/riff/blob/main/riff/references/deferred.md">Deferred checks</a>.</p>
 <h3 class="subhead">What makes a phase ready</h3>
@@ -755,7 +762,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <div class="command"><div class="command-bar"><span>After installation, in Claude Code</span><button class="copy-button" type="button" data-copy="evolve-path">Copy</button></div><pre id="evolve-path">/riff:onboard Map the existing application and establish its baseline.
 /riff:evolve Plan team invitations while preserving individual accounts.
 /riff:wave</pre><span class="copy-status" role="status"></span></div>
-<p>Run these as separate requests, with <code>$riff:</code> in Codex. Onboard maps the existing system, saves the map in <code>.riff-data/MAP.md</code> when it will be reused, and establishes the baseline without inventing historical phases. Evolve challenges the need, checks the current code and consequences, and revises the affected phases. It never installs or onboards a project automatically and never starts a wave.</p>
+<p>Run these as separate requests. Onboard maps the existing system, saves the map in <code>.riff-data/MAP.md</code> when it will be reused, and establishes the baseline without inventing historical phases. Evolve challenges the need, checks the current code and consequences, and revises the affected phases. It never installs or onboards a project automatically and never starts a wave.</p>
 <p>For team invitations, the plan explains who can invite, what members can access, how removal works, and how existing private data stays private. Related suggestions, such as shared billing, are evaluated rather than automatically accepted. An exploratory discussion can end without changing the roadmap.</p>
 <p>Completed history and active phase contracts stay intact. If a change conflicts with active work, its proposal stays outside the live dossier until a safe boundary. Future phases can be revised or replaced with an explicit mapping and updated dependencies. A bounded legacy evolution stays light; an enrolled dossier needs a new planning review.</p>
 <p>Use add-phase for one already-understood independent outcome, and quick for a small separate implementation.</p>
@@ -766,13 +773,13 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 
 <section id="roles" class="panel" role="tabpanel" aria-labelledby="tab-roles" tabindex="0">
 <div class="section-head"><span class="section-num">№ 04</span><h2 class="section-title">Who does the work</h2></div>
-<p>The agent in your host, Claude Code or Codex, coordinates the work using RIFF's instructions. It can use additional agents for useful, separate assignments. These are responsibilities that the work needs, rather than a fixed group of agents launched for every request.</p>
+<p>The agent in Claude Code coordinates the work using RIFF's instructions. It can use additional agents for useful, separate assignments. These are responsibilities that the work needs, rather than a fixed group of agents launched for every request.</p>
 <div class="table-wrap"><table><thead><tr><th>Responsibility</th><th>What it contributes</th></tr></thead><tbody>
 <tr><td>You</td><td>The goal, important preferences, corrections to direction, and authorization for publication.</td></tr>
-<tr><td>Your host's agent, coordinating</td><td>Reads the project, chooses the next valid action, keeps work within scope, combines results, and reports what happened.</td></tr>
+<tr><td>The Claude Code agent, coordinating</td><td>Reads the project, chooses the next valid action, keeps work within scope, combines results, and reports what happened.</td></tr>
 <tr><td>Planning</td><td>Turns the request into a product brief and demonstrable phases, with priorities and prerequisites.</td></tr>
 <tr><td>Implementation</td><td>Builds the selected outcome and handles ordinary development feedback. An independent assignment can be given to a worker with clear ownership.</td></tr>
-<tr><td>Functional review</td><td>Another model, run read-only by <code>riff review run</code>, takes a fresh look at whether the actual change satisfies the request and relevant project rules.</td></tr>
+<tr><td>Functional review</td><td>A model from another family, by default through the Codex CLI, run read-only by <code>riff review run</code>, takes a fresh look at whether the actual change satisfies the request and relevant project rules.</td></tr>
 <tr><td>Security review</td><td>The same reviewer examines sensitive changes such as access rights, user data, payments, or migrations. It focuses on the changed boundary. <a href="#reviews" data-section-link="reviews">How reviews work</a>.</td></tr>
 <tr><td>Diagnosis</td><td>Investigates a concrete failure before choosing a focused correction.</td></tr>
 </tbody></table></div>
@@ -783,13 +790,13 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <h3 class="subhead">Optional model advice</h3>
 <p>Ask for advice in ordinary language through the RIFF workflow you already use: “Before continuing this phase, advise which model and reasoning effort fit it. Report the advice separately, do not change models, and continue when the normal RIFF gates allow it.” No new skill is required.</p>
 <div class="table-wrap"><table><thead><tr><th>Profile family</th><th>When it tends to fit</th></tr></thead><tbody>
-<tr><td>Luna</td><td>Bounded work with clear inputs and observable checks.</td></tr>
-<tr><td>Sol</td><td>Well-scoped work with several connected steps and controlled dependencies.</td></tr>
-<tr><td>Astra</td><td>Planning, coordination, architecture, or long runs where later steps depend heavily on earlier judgment.</td></tr>
-<tr><td>Haiku, Sonnet, Opus</td><td>The Anthropic side of the catalogue: Haiku for simple reading and exact extraction, Sonnet for bounded changes and exploration, Opus as the default for coding and long work. Under Claude Code, each profile is a subagent such as <code>riff:opus-5-5-medium</code>.</td></tr>
+<tr><td>Haiku</td><td>Simple reading, searching and exact extraction. Its profiles are read-only.</td></tr>
+<tr><td>Sonnet</td><td>Bounded changes and exploration where judgment matters.</td></tr>
+<tr><td>Opus</td><td>The default for coding and long work, with higher effort kept for a concrete difficulty.</td></tr>
+<tr><td>Luna, Sol, Astra</td><td>The OpenAI side of the catalogue. Sol is the default reviewer model, run through the Codex CLI. As workers, they apply when <a href="#installation" data-section-link="installation">Codex is the host</a>: Luna for bounded work with clear checks, Sol for well-scoped work with several connected steps, Astra for planning, coordination and long runs.</td></tr>
 </tbody></table></div>
 <p>High and XHigh reasoning are reserved for a concrete difficulty, not task length alone. The versioned profile catalogue is a decision policy, not a performance leaderboard. Probabilities returned by Jev are a distribution over the supplied choices, not success rates.</p>
-<p><strong>The primary model remains manual.</strong> After settling the wave's work packages, RIFF advises profiles for the primary agent and already planned subagents. The coordinating agent applies verified subagent profiles through native launch tools when supported and authorized. Advice itself does not start workers or add a mandatory loop pause. The model actually used remains unknown unless the runtime or the user supplies evidence.</p>
+<p><strong>The primary model remains manual.</strong> After settling the wave's work packages, RIFF advises profiles for the primary agent and already planned subagents. In Claude Code, each Claude profile is a subagent such as <code>riff:opus-5-5-medium</code>, so the coordinating agent applies an advised profile by launching that subagent, when authorized. Advice itself does not start workers or add a mandatory loop pause. The model actually used remains unknown unless the runtime or the user supplies evidence.</p>
 <p>With Jev enabled for the project or explicitly requested for the wave, roles needing advice share one request. Unchanged role decisions are reused; a materially changed package can be reevaluated without paying again for the other roles. This is a wave workflow, not a hook on every action. No project is opted in automatically.</p>
 <p>The default <code>local</code> mode means the current agent applies the portable catalogue; it does not mean local inference. Optional <code>jev</code> mode sends a curated summary to Jev through OpenRouter only after explicit consent. OpenAI use remains on the Codex subscription. Conditional DeepSeek profiles use Ollama Cloud, require separate availability and data permission, and are never represented as local.</p>
 <p>RIFF reuses unchanged results, including provider failures, when the phase, structured constraints, and policy version are unchanged. Ordinary file edits do not trigger a new consultation. Provider failures stay explicit, with no paid automatic retry or silent provider switch. Changed decision facts cause reevaluation; deliberately refreshing unchanged facts requires a stated reason. Read the <a href="https://github.com/alexadark/riff/blob/main/docs/model-advice.md">model advice guide</a> for modes, privacy controls, natural-language examples, and the advanced CLI.</p>
@@ -846,7 +853,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 </tbody></table></div>
 <p>A quick change outside any phase uses <code>--quick</code>. That review is advisory: the agent fixes what it finds, and no receipt is recorded.</p>
 <h3 class="subhead">Who reviews</h3>
-<p>Each review type has a list of reviewer profiles, tried in order: <code>reviewers.roles</code> in the project's <code>.riff-data/config.json</code>, else <code>reviewers.chain</code>, else the default of the catalog, <a href="https://github.com/alexadark/riff/blob/main/riff/references/model-profiles.json">model-profiles.json</a>. The catalog's default reviewer runs through the Codex CLI, read-only, with no saved session. A profile can also name a reviewer program the project declares, with <code>"via": "command"</code>.</p>
+<p>Each review type has a list of reviewer profiles, tried in order: <code>reviewers.roles</code> in the project's <code>.riff-data/config.json</code>, else <code>reviewers.chain</code>, else the default of the catalog, <a href="https://github.com/alexadark/riff/blob/main/riff/references/model-profiles.json">model-profiles.json</a>. Reviews run through the Codex CLI by default, read-only and with no saved session, so a model from another family checks the work Claude builds. Sign the CLI in once with <code>codex login</code>. A profile can also name a reviewer program the project declares, with <code>"via": "command"</code>.</p>
 <p>RIFF moves to the next profile only when one can't run: the CLI is missing or not signed in, the model isn't available, a quota or a budget is used up, the call times out, or its output still doesn't match the expected format after one retry. <strong>A negative review is never a reason to try another reviewer.</strong></p>
 <p>The builder's model family comes from the host. A reviewer from that family is labeled <strong>same family</strong>, in the review record and on the dashboard, so you can see that the second opinion came from the same kind of model.</p>
 <h3 class="subhead">From review to receipt</h3>
@@ -871,39 +878,39 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
     "security": [{ "via": "&lt;cli&gt;", "model": "&lt;model&gt;", "effort": "high" }]
   }
 }</pre><span class="copy-status" role="status"></span></div>
-<p>To see how a reviewer judges before you rely on it, <a href="https://github.com/alexadark/riff/blob/main/docs/calibration.md">calibrate it</a>: seven planted defects show whether it finds them, and at which level.</p>
+<p>To see how a reviewer judges before you rely on it, <a href="https://github.com/alexadark/riff/blob/main/docs/calibration.md">calibrate it</a>: seven cases, six planted defects and one clean control, show whether it finds them, and at which level.</p>
 <p><a href="https://github.com/alexadark/riff/blob/main/riff/references/reviewers.md">Reviewers</a> lists every setting, budgets and declared reviewer commands included; the <a href="https://github.com/alexadark/riff/blob/main/docs/technical-reference.md#reviews">technical reference</a> summarizes them.</p>
 </section>
 
 <section id="commands" class="panel" role="tabpanel" aria-labelledby="tab-commands" tabindex="0">
 <div class="section-head"><span class="section-num">№ 07</span><h2 class="section-title">Commands</h2></div>
-<p>Use the skills in the conversation: <code>/riff:...</code> in Claude Code, <code>$riff:...</code> in Codex, where you can also select the corresponding project skills. Add the result you want in your own words. Terminal commands are listed separately below.</p>
+<p>Use the skills in the Claude Code conversation and add the result you want in your own words. Terminal commands are listed separately below.</p>
 <div class="table-wrap"><table><thead><tr><th>Skill</th><th>When to use it</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>/riff:start</code></td><td>A new product idea</td><td>Prepares the scoped plan; production applications get a complete dossier and independent readiness review. Also turns a prototype into a production project. Stops before building.</td></tr>
-<tr><td><code>/riff:onboard</code></td><td>An existing application</td><td>Maps the application and establishes the existing product baseline without inventing past phases. Replaces the former map skill.</td></tr>
+<tr><td><code>/riff:onboard</code></td><td>An existing application</td><td>Maps the application and establishes the existing product baseline without inventing past phases.</td></tr>
 <tr><td><code>/riff:evolve</code></td><td>A change to an onboarded product</td><td>Challenges the request, analyzes impacts, and revises the affected plan. Stops before implementation.</td></tr>
 <tr><td><code>/riff:wave</code></td><td>Ready to build or continue</td><td>Builds and verifies ready phases, maintains the authorized evolution PR, then verifies the whole version.</td></tr>
-<tr><td><code>/riff:status</code></td><td>You need an update</td><td>Reports current progress, blockers, and the next action.</td></tr>
-<tr><td><code>/riff:dashboard</code></td><td>You want a visual overview</td><td>Opens the local progress dashboard.</td></tr>
+<tr><td><code>/riff:status</code></td><td>You need an update or a visual overview</td><td>Reports current progress, blockers, and the next action. Ask for the dashboard to open the local visual view.</td></tr>
 <tr><td><code>/riff:quick</code></td><td>A small separate change</td><td>Builds, checks, reviews, and commits a change that does not need a new roadmap phase.</td></tr>
-<tr><td><code>/riff:debug</code></td><td>Something is broken</td><td>Investigates the failure, including a live production incident, and aims for a focused correction. Replaces the former incident skill.</td></tr>
+<tr><td><code>/riff:debug</code></td><td>Something is broken</td><td>Investigates the failure, including a live production incident, and aims for a focused correction.</td></tr>
 <tr><td><code>/riff:add-phase</code></td><td>One clear independent outcome</td><td>Adds one justified phase without broader replanning.</td></tr>
 <tr><td><code>/riff:learn-stack</code></td><td>Reusable stack conventions need evidence</td><td>Researches version-aware rules and merges them into project taste. NowStack has a dedicated baseline; frontend work uses design skills and rendered browser checks. <a href="https://github.com/alexadark/riff/blob/main/docs/usage.md#keep-design-and-engineering-conventions">Taste and stack research</a>.</td></tr>
-<tr><td><code>$riff:deep-audit</code></td><td>You explicitly want an exhaustive security audit</td><td>Routes the audit to Codex Security, when available. Codex only.</td></tr>
 <tr><td><code>/riff:issue</code></td><td>You explicitly want a GitHub issue</td><td>Publishes grouped work from the current project plan. It is not an automatic wave step.</td></tr>
 </tbody></table></div>
 <div class="command"><div class="command-bar"><span>Fix a specific problem in Claude Code</span><button class="copy-button" type="button" data-copy="debug-example">Copy</button></div><pre id="debug-example">/riff:debug I click Save after entering a recipe, but it never
 appears in the list. I expected to see it immediately.</pre><span class="copy-status" role="status"></span></div>
-<p>For a small change, try <code>/riff:quick Make the empty list explain how to add a recipe.</code> For one clear outcome, try <code>/riff:add-phase Let me share a recipe with a friend.</code> In Codex, start them with <code>$riff:</code>.</p>
+<p>For a small change, try <code>/riff:quick Make the empty list explain how to add a recipe.</code> For one clear outcome, try <code>/riff:add-phase Let me share a recipe with a friend.</code></p>
+<div class="note"><p>In Codex, the same skills start with <code>$riff:</code>, and <code>$riff:deep-audit</code> adds an exhaustive security audit. See <a href="#installation" data-section-link="installation">Use Codex as the host</a>.</p></div>
 <h3 class="subhead">In Terminal</h3>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Purpose</th></tr></thead><tbody>
-<tr><td><code>riff init</code></td><td>Connect the current Git project to RIFF, for both hosts.</td></tr>
+<tr><td><code>riff init</code></td><td>Connect the current Git project to RIFF.</td></tr>
 <tr><td><code>riff init --configure</code></td><td>Revisit languages, explanations, scope, and autonomy.</td></tr>
 <tr><td><code>riff model-advice configure --mode local|jev|off</code></td><td>Set this project's optional advice mode. Persistent Jev mode also requires <code>--allow-jev-summary</code>.</td></tr>
 <tr><td><code>riff model-advice recommend --input FILE|-</code></td><td>Validate a curated decision summary and record or reuse advice without scanning the repository or starting work.</td></tr>
 <tr><td><code>riff model-advice show</code></td><td>Show the project's advice preference and last recorded advice.</td></tr>
 <tr><td><code>riff model-advice catalog</code></td><td>Print the portable canonical profile grid as JSON.</td></tr>
-<tr><td><code>riff doctor</code></td><td>Check the installation for both hosts and the reviewer CLIs, without recording new approval.</td></tr>
+<tr><td><code>riff doctor</code></td><td>Check the installation, the Claude Code setup and the reviewer CLIs, and print the RIFF version in use.</td></tr>
+<tr><td><code>riff use VERSION</code></td><td>Switch this project to another installed version of RIFF. Refused while a phase is active.</td></tr>
 <tr><td><code>riff resync</code></td><td>Refresh the managed links, hooks and Claude Code settings after an update, and migrate older state.</td></tr>
 <tr><td><code>riff status</code></td><td>Read saved project progress.</td></tr>
 <tr><td><code>riff next</code></td><td>Show the one next action of the run. Writes nothing.</td></tr>
@@ -937,7 +944,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <div class="command"><div class="command-bar"><span>First, in Claude Code</span><button class="copy-button" type="button" data-copy="resume-status">Copy</button></div><pre id="resume-status">/riff:status</pre><span class="copy-status" role="status"></span></div>
 <p>Read what is active or blocked. Once a real blocker is cleared, continue with the same wave command:</p>
 <div class="command"><div class="command-bar"><span>Then, in Claude Code</span><button class="copy-button" type="button" data-copy="resume-wave">Copy</button></div><pre id="resume-wave">/riff:wave</pre><span class="copy-status" role="status"></span></div>
-<p>In Codex, use <code>$riff:status</code> and <code>$riff:wave</code>. The saved state is the same in both hosts, so you can resume in the other one. RIFF resumes active work or chooses the next ready phase. You don't need to recreate the plan or edit a progress file yourself.</p>
+<p>RIFF resumes active work or chooses the next ready phase. You don't need to recreate the plan or edit a progress file yourself.</p>
 <h3 class="subhead">After a cut</h3>
 <p>Validations and reviews run in detached jobs. If the session is cut while one runs, the job keeps going and the next session collects its result instead of starting it again. One session drives a run at a time: while the driving session is alive and was active in the last 15 minutes, <code>riff next</code> stops in any other session and names it. <code>riff run status</code> shows the open run.</p>
 <h3 class="subhead">The final report and metrics</h3>
@@ -953,7 +960,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <p><code>PROJECT.md</code> and <code>ROADMAP.yaml</code> live with the application. Progress, review records, events, and dashboard explanations live in <code>.riff-data/</code>. That local folder is excluded from Git. Projects connected under the pre-release name keep their old state folder until <code>riff relink</code> renames it.</p>
 <p>Returning to the same working folder preserves that local context. A clone on another computer does not automatically contain those progress records. Do not treat the dashboard as a backup, or edit the saved state to mark work complete.</p>
 <h3 class="subhead">Coming from RIFF v1</h3>
-<p>This repository used to hold RIFF v1, a Claude Code framework built around <code>profile.yaml</code>, its own agents and <code>/riff:next</code>. Its code is kept on the <a href="https://github.com/alexadark/riff/tree/v1"><code>v1</code> branch</a> and the <code>v1-final</code> tag. This version runs in Claude Code and Codex, works through skills, has every phase reviewed by another model family, and drives unattended runs with <code>riff next</code>.</p>
+<p>This repository used to hold RIFF v1, a Claude Code framework built around <code>profile.yaml</code>, its own agents and <code>/riff:next</code>. Its code is kept on the <a href="https://github.com/alexadark/riff/tree/v1"><code>v1</code> branch</a> and the <code>v1-final</code> tag. This version runs in Claude Code, with Codex as an alternative host, works through skills, has every phase reviewed by another model family, and drives unattended runs with <code>riff next</code>.</p>
 <p>A v1 project keeps its <code>.riff</code> link and <code>.riff-state/</code> folder, and this version never touches them; it owns <code>.riff-cli</code> and <code>.riff-data/</code>. Both can share the project brief and roadmap, but only one should work on a given phase at a time. To move a project over, run <code>riff init</code> in it, then <code>/riff:onboard</code>.</p>
 </section>
 
@@ -973,7 +980,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <li><a href="https://github.com/alexadark/riff/blob/main/docs/metrics.md">Run metrics</a><span>The figures <code>riff metrics</code> prints and how they are counted.</span></li>
 <li><a href="https://github.com/alexadark/riff/blob/main/docs/calibration.md">Calibrate a reviewer</a><span>Planted defects that show how a reviewer judges.</span></li>
 <li><a href="https://github.com/alexadark/riff/blob/main/riff/references/evidence.md">Candidate evidence</a><span>Validation, review artifacts, best attempt, phases set aside, and the final report.</span></li>
-<li><a href="https://github.com/alexadark/riff/blob/main/docs/installation.md">Installation guide</a><span>Prerequisites, both hosts, independent reviews, hook approval, updates, and setup problems.</span></li>
+<li><a href="https://github.com/alexadark/riff/blob/main/docs/installation.md">Installation guide</a><span>Prerequisites, Claude Code setup, independent reviews, updates, Codex as the host, and setup problems.</span></li>
 <li><a href="https://github.com/alexadark/riff/blob/main/docs/usage.md">Everyday use</a><span>Examples for new ideas, existing applications, small changes, and fixes.</span></li>
 <li><a href="https://github.com/alexadark/riff/blob/main/docs/model-advice.md">Model advice</a><span>Optional advice modes, privacy controls, natural-language use, and advanced CLI input.</span></li>
 <li><a href="https://github.com/alexadark/riff/blob/main/docs/how-it-works.md">How it works</a><span>The project flow, who does what, and what completion means.</span></li>
@@ -989,16 +996,14 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <div class="table-wrap"><table><thead><tr><th>Path in your application</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>.riff-cli</code></td><td>Link to the installed version of RIFF, <code>~/.riff/versions/&lt;version&gt;/</code>.</td></tr>
 <tr><td><code>.claude/settings.local.json</code></td><td>Claude Code: RIFF checks merged with existing hooks, compaction at 400,000 tokens, and the RIFF plugins switched on.</td></tr>
-<tr><td><code>.agents/skills/riff-*</code></td><td>Codex: project entries that expose the RIFF skills.</td></tr>
-<tr><td><code>.codex/hooks.json</code></td><td>Codex: RIFF checks merged with the project's existing Codex hooks.</td></tr>
-<tr><td><code>.riff-data/config.json</code></td><td>Preferences, optional model-advice consent, optional reviewer settings, and recorded approval of the current Codex hooks.</td></tr>
+<tr><td><code>.riff-data/config.json</code></td><td>Preferences, optional model-advice consent and optional reviewer settings.</td></tr>
 <tr><td><code>.riff-data/state.json</code></td><td>Current progress. Written only through RIFF's commands.</td></tr>
 <tr><td><code>.riff-data/receipts/</code></td><td>Check and review evidence tied to the reviewed code.</td></tr>
 <tr><td><code>.riff-data/reviews/</code></td><td>Review artifacts written by <code>riff review run</code>.</td></tr>
 <tr><td><code>.riff-data/events.ndjson</code></td><td>A short history of events.</td></tr>
 <tr><td><code>.riff-data/dashboard/phases/</code></td><td>Explanations of planned and verified phase results.</td></tr>
 </tbody></table></div>
-<p>Initialization also chains existing Git pre-commit and commit-message hooks. It preserves RIFF v1's files and doesn't rewrite an existing roadmap just to change its format.</p>
+<p>The Codex files, <code>.agents/skills/riff-*</code>, <code>.codex/hooks.json</code> and <code>.codex/agents/riff</code>, are described under <a href="#installation" data-section-link="installation">Use Codex as the host</a>. Initialization also chains existing Git pre-commit and commit-message hooks. It preserves RIFF v1's files and doesn't rewrite an existing roadmap just to change its format.</p>
 </div></details>
 </section>
 </main>
@@ -1087,7 +1092,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
   '1': ['Your request', 'Describe what someone should be able to do and why. The agent can investigate the application and the technical choices.', '“Let me save a recipe and find it later.”'],
   '2': ['Prepare and review the plan', 'Start prepares the complete production version, including design and independent review. Onboard maps an existing application and establishes its baseline; evolve plans its changes. Light work stays scoped. Planning never launches a build.', 'Product dossier → readiness review → separate wave request'],
   '3': ['Select or resume a phase', 'RIFF reads saved progress. It resumes active work or selects the highest-priority phase whose prerequisites are complete. A request for a specific phase still respects those prerequisites.', 'Save recipes before adding recipe search.'],
-  '4': ['Build a usable result', 'The agent in Claude Code or Codex reads the relevant project context and implements the phase. Separate tasks can use additional help when their ownership is clear. Ordinary development errors are corrected during this work.', 'Enter a recipe → save it → retrieve it.'],
+  '4': ['Build a usable result', 'The agent in Claude Code reads the relevant project context and implements the phase. Separate tasks can use additional help when their ownership is clear. Ordinary development errors are corrected during this work.', 'Enter a recipe → save it → retrieve it.'],
   '5': ['Check and review', 'The changed behavior is checked, then riff review run asks a model from another family for a read-only functional review. Sensitive changes also get a security review. The evidence applies to that exact version.', 'A saved recipe should still be there when you return.'],
   '6': ['Commit and update the PR', 'RIFF records the verified phase and its local commit. With publication authorization, it opens or updates the same draft PR for this evolution. Without it, local work continues and the PR description is prepared.', 'Validated phase → commit → same authorized PR'],
   '7': ['Verify the whole version', 'Loop follows the next ready phase without stopping at a draft PR. After the last phase, RIFF checks connected journeys, gets an independent delivery review, and marks the authorized PR ready after final gates. Merge and deployment remain separate.', 'Next phase → step 3; final verification → PR ready']

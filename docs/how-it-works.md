@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md) · [Visual field manual](https://riff-docs.vercel.app)
 
-RIFF gives your coding agent a shared plan and a way to keep track of checked work. It runs in two hosts, Claude Code and Codex. The agent in your host still does the thinking, uses tools and changes the application; another model reviews the results.
+RIFF gives your coding agent a shared plan and a way to keep track of checked work. This page follows Claude Code, the main host. Claude still does the thinking, uses tools and changes the application; a model from another family reviews the results, through the Codex CLI by default. Codex can also be the building host, as [the last section](#use-codex-as-the-host) explains.
 
 ## Follow one request
 
@@ -11,7 +11,7 @@ Imagine you ask for an app that saves recipes.
 1. **Describe the result.** You want to save a recipe and find it when cooking.
 2. **Design the committed version.** `PROJECT.md` indexes the stories, wireframes, design references, data model, architecture, decisions and verification criteria. RIFF checks risky assumptions with bounded probes.
 3. **Review the plan.** `ROADMAP.yaml` connects useful phases to stories. The finished dossier, including visual references for a UI application, receives an independent review before implementation.
-4. **Build the next ready step.** The wave skill (`/riff:wave` in Claude Code, `$riff:wave` in Codex) asks the agent to implement the highest-priority step whose prerequisites are complete. Before the first step, `riff preflight` tests the accesses the run contract lists. During the run, the agent asks `riff next` for each next action instead of deciding the order itself.
+4. **Build the next ready step.** `/riff:wave` asks the agent to implement the highest-priority step whose prerequisites are complete. Before the first step, `riff preflight` tests the accesses the run contract lists. During the run, the agent asks `riff next` for each next action instead of deciding the order itself.
 5. **Check and review it.** Saving a recipe should produce a recipe you can retrieve. The evidence should match the promised result. `riff review run` then asks a model from another family to attack the change read-only. Sensitive changes also need a focused security review.
 6. **Save the result.** RIFF records completion and the reviewed code is saved in a local Git commit. The dashboard can show the result.
 7. **Continue.** Loop mode moves to the next ready step. Guided mode pauses between steps.
@@ -56,19 +56,19 @@ Solid arrows show the working cycle. Dotted arrows show information being displa
 
 | Part | Its job |
 | --- | --- |
-| You | Set the goal, correct the direction, and authorize publication when wanted. |
-| Your host's agent | Claude Code or Codex. Understand the request, build the change, use tools, and coordinate useful help. |
-| Reviewer | Another model, run read-only by `riff review run`, that attacks each phase, dossier and final version. |
+| You | Set the goal, correct the direction, and set the limits on pushing and deployment. |
+| Claude Code | Understand the request, build the change, use tools, and hand independent packages to RIFF's subagents. |
+| Reviewer | A model from another family, by default through the Codex CLI, run read-only by `riff review run`. It attacks each phase, dossier and final version. |
 | RIFF | Keep the plan, readiness rules, checks, and saved progress consistent. `riff next` names each next step of a run. |
 | Project brief | Explain what the product should do and its boundaries. |
 | Roadmap | List useful steps, their priorities, and what must happen first. |
 | Checks and review | Supply evidence that the changed behavior meets the request. |
-| Git | Keep the reviewed code changes in local history. |
+| Git | Keep the reviewed code changes in history, pushed as the project's delivery policy allows. |
 | Dashboard | Display the plan and progress in one place. |
 
 “Build like a band of six” is RIFF's signature, not an agent count: RIFF doesn't launch a fixed team on every request.
 
-The primary agent can delegate independent packages within a phase. Concurrent writers use separate worktrees and commit on their own branches; the primary agent merges them. Reviews can run in parallel on the same frozen candidate. A single owner coordinates phase state, architecture and final acceptance.
+The primary agent can delegate independent packages within a phase to RIFF's Claude Code subagents, such as `riff:opus-5-5-medium` for a whole phase or `riff:haiku-5-5-medium` for read-only searches. Concurrent writers use separate worktrees and commit on their own branches; the primary agent merges them. Reviews can run in parallel on the same frozen candidate. A single owner coordinates phase state, architecture and final acceptance.
 
 ## How product changes are replanned
 
@@ -98,7 +98,7 @@ Security findings are corrected during the wave and reviewed again; they don't s
 
 ## What happens when a check fails
 
-During building, the agent can correct ordinary errors. Once RIFF records a formal failed check, the workflow permits a focused correction and one repeat of that check. If it still fails, the phase is set aside, with the phases that depend on it, and the run goes on with the other ready phases.
+During building, the agent can correct ordinary errors. Once RIFF records a formal failed check, the workflow permits one focused correction and one repeat of that check. If it still fails, the phase is set aside, with the phases that depend on it, and the run goes on with the other ready phases.
 
 When a review reaches its round limit and the project has a run contract, RIFF keeps the best attempt by default: the candidate with the fewest blocking findings is completed, and the final report asks you one question about its open findings. A remaining CRITICAL finding, or a HIGH finding of a security review, is never accepted this way; that phase is set aside instead. A check that needs production, a third party or you goes to the [deferred queue](../riff/references/deferred.md) rather than stopping the run.
 
@@ -108,10 +108,14 @@ The saved state is managed by RIFF's commands. Do not edit the progress files ma
 
 `PROJECT.md` and `ROADMAP.yaml` live with your application. Local progress, check and review records, and short dashboard explanations live in `.riff-data/`.
 
-Checkpoints record the candidate, evidence and next action; the dossier preserves lasting decisions. The agent reloads only the current phase's relevant references. The host's own compaction manages conversation size. In Claude Code, RIFF sets compaction at 400,000 tokens for the project, and a hook injects the active phase, its checkpoint and the next action again after a compaction or `/clear`. RIFF doesn't clear the conversation, start a new session for every phase, or automatically relaunch a stopped process.
+Checkpoints record the candidate, evidence and next action; the dossier preserves lasting decisions. The agent reloads only the current phase's relevant references. Claude Code's own compaction manages conversation size. RIFF sets the project's compaction window to 400,000 tokens unless you already set one, and a hook injects the active phase, its checkpoint and the next action again after a compaction or `/clear`. RIFF doesn't clear the conversation, start a new session for every phase, or automatically relaunch a stopped process.
 
 Validations and reviews run in detached jobs. If a session is cut while one runs, the job goes on and the next session collects its result. One session drives a run at a time.
 
 That local state is excluded from Git. It supports returning to the same working folder; it is not a cloud backup or a promise that another computer will automatically resume the identical session.
 
 [See the file and command reference](technical-reference.md) for the implementation details.
+
+## Use Codex as the host
+
+RIFF's core doesn't depend on one host, and `riff init` sets a project up for Codex too. With Codex as the building agent, the cycle above is the same: the skills are called `$riff:start`, `$riff:wave` and so on, subagents use the catalog's Codex profiles (Luna and Astra), and RIFF's hooks need your approval in Codex before they run. The default reviewer also runs through Codex, so reviews of Codex's work are labeled as coming from the same family unless the project declares a reviewer from another one. [Everyday use](usage.md#use-codex-as-the-host) and the [installation guide](installation.md#use-codex-as-the-host) have the details.

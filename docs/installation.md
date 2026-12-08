@@ -4,17 +4,17 @@
 
 RIFF is installed once on your computer, then connected to each project you want to use it in. Your projects keep their own plans and progress.
 
-RIFF works in two coding tools, called hosts: **Claude Code** and **Codex**. Connecting a project sets it up for both, so you can switch from one to the other without reinstalling anything. The main difference is how you call a skill: `/riff:wave` in Claude Code, `$riff:wave` in Codex.
+This guide follows **Claude Code**, where you talk to RIFF. RIFF can also run in Codex as the host: connecting a project sets it up for both, and [Use Codex as the host](#use-codex-as-the-host) covers what changes.
 
 ## Before you begin
 
 You need:
 
-- **Claude Code** or **Codex**, installed and signed in. This is where you talk to RIFF.
+- **Claude Code**, installed and signed in. This is where you talk to RIFF.
 - **Git**, which keeps a history of changes to your project.
 - **Node.js 20 or newer**, which runs RIFF's commands. Its installer includes **npm**.
 - **Bun**, which runs the local dashboard. RIFF's installation check also requires it.
-- **The Codex CLI signed in to ChatGPT** (`codex login`), recommended even if you build in Claude Code. The catalog's default reviewer runs through it, so another model family reviews the work. Without it, [declare another reviewer](#independent-reviews) for the project.
+- **The Codex CLI signed in to ChatGPT** (`codex login`), recommended. The catalog's default reviewer runs through it, so a model from another family reviews Claude's work. Without it, [declare another reviewer](#independent-reviews) for the project.
 
 To see which tools are already installed, run these in Terminal:
 
@@ -56,7 +56,7 @@ Claude Code finds the RIFF skills and subagents through a plugin. Register its m
 claude plugin marketplace add ~/.riff/versions/0.5.0
 ```
 
-Replace `0.5.0` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses. You can skip this step if you only use Codex.
+Replace `0.5.0` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses.
 
 ## Connect a project
 
@@ -82,8 +82,8 @@ Initialization connects the tools. It doesn't write your product plan or build y
 
 - `.riff-cli`, a link to the installed version of RIFF (`~/.riff/versions/<version>`), and `.riff-data/`, the project's RIFF state. Both stay out of Git. If that version isn't installed yet, `init` installs it first.
 - Git hooks that check commits.
-- For Claude Code, `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 400,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
-- For Codex, `.codex/hooks.json`, the skill links under `.agents/skills/riff-*` and one folder link, `.codex/agents/riff`, to the agent files.
+- `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 400,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
+- The Codex files, so the project is also ready for Codex as the host: see [Use Codex as the host](#use-codex-as-the-host).
 
 Every hook command, skill link and plugin entry goes through `.riff-cli`. None of them holds a copy of a skill or any logic of its own.
 
@@ -95,19 +95,17 @@ riff doctor
 
 `doctor` prints the RIFF version the project uses and the newer versions installed on your computer. Read any `ERROR` or `WARN` line. A missing roadmap is normal before your first `start` or `onboard`. Later, `doctor` also checks the run contract, the reviewer budgets, and lists leftover linked worktrees with the reason each one stays (see [Worktrees](#worktrees)).
 
-For Claude Code, `doctor` checks the hooks, the compaction setting, the plugin marketplace, and that `claude` is available. If it reports the marketplace missing, run the command from [Register the Claude Code plugin once](#register-the-claude-code-plugin-once).
-
-For Codex, `doctor` also reports whether you've approved the hooks. See [Approve the Codex hooks](#approve-the-codex-hooks).
+`doctor` checks the Claude Code hooks, the compaction setting, the plugin marketplace, and that `claude` is available. If it reports the marketplace missing, run the command from [Register the Claude Code plugin once](#register-the-claude-code-plugin-once). It also checks the Codex side; a Codex hook-approval warning matters only if you [build in Codex](#use-codex-as-the-host).
 
 ## Use RIFF in Claude Code
 
-Open a new Claude Code session in the project. On the first session, Claude Code installs the RIFF plugin by itself. You then have:
+Open a new Claude Code session in the project. Its settings already enable the RIFF plugin from the marketplace you registered; if the `/riff:` skills don't appear, run `riff doctor`, then install `riff` with `/plugin`. You then have:
 
 - the skills `/riff:start`, `/riff:wave`, `/riff:quick`, `/riff:status` and the others;
 - subagents named after RIFF's model profiles, such as `riff:sonnet-5-5-medium`, each with its model and effort fixed. RIFF uses them when a wave delegates work;
 - the RIFF context, injected automatically when a session starts, resumes, or restarts after `/clear` or a compaction.
 
-Every skill is available except `deep-audit`, which routes to Codex Security and stays in Codex.
+Every skill is available except `deep-audit`, the exhaustive security audit, which routes to a scanner only Codex provides.
 
 Try a first request. Use start for a new idea, or onboard for an existing app:
 
@@ -127,7 +125,7 @@ When a phase, a dossier or the final version is ready, RIFF runs `riff review ru
 
 Security findings are corrected during the wave and never stop it. A point that needs a security expert's judgment rather than a code fix gets the most cautious interim decision that keeps the app working, documented in its note. Delivery isn't blocked: `riff finish --check` lists these points so you can show them to an expert when one is available.
 
-Reviews run the same way whichever host builds. A review files its result under `.riff-data/reviews/`, and the dashboard shows which reviewer ran, with a label when it comes from the same model family as the builder.
+A review files its result under `.riff-data/reviews/`, and the dashboard shows which reviewer ran, with a label when it comes from the same model family as the builder.
 
 `riff doctor` shows whether the reviewer CLIs are available. To choose other reviewers, add a `reviewers` object to `.riff-data/config.json`. Each review type takes a list of profiles, tried in order:
 
@@ -173,25 +171,6 @@ riff worktree sweep
 
 See [worktree sweep](../riff/references/worktrees.md).
 
-## Use RIFF in Codex
-
-A skill is a named instruction you choose in Codex, such as "start" or "wave." There are two ways Codex gets them:
-
-- **Project installation:** `riff init` adds the RIFF skills to the project. Open the project in a fresh Codex session, then select the relevant RIFF entry in the skill picker. The entries are stored under `.agents/skills/riff-*`.
-- **Native RIFF plugin:** enabling the local plugin from this checkout's `riff/` folder supplies the exact `$riff:start`, `$riff:wave` and other `$riff:...` names. Its definition is in `riff/.codex-plugin/plugin.json`. `npm link` and `riff init` don't enable that plugin in Codex.
-
-If `$riff:wave` isn't recognized, use the project skill picker after reopening the session.
-
-### Approve the Codex hooks
-
-Hooks are automatic checks that run at certain moments while the agent works. If `riff doctor` reports matching system-managed hooks, reload the Codex configuration or restart the app; no individual approval is needed. Otherwise, open `/hooks` in Codex, review the RIFF project hooks, and approve them. Only after approving them, run:
-
-```sh
-riff doctor --record-hooks-approved
-```
-
-The command records that you approved the current checks. It can't give that approval on your behalf.
-
 ## Change your preferences
 
 In your project's Terminal:
@@ -202,7 +181,7 @@ riff init --configure
 
 Choose the conversation language, document language, explanation level, scope, and autonomy again. Your existing product brief and roadmap are preserved.
 
-Model advice has a separate per-project preference. It defaults to advice from the current agent using RIFF's catalogue:
+Model advice has a separate per-project preference. It's off by default. To get advice from the current agent using RIFF's catalog:
 
 ```sh
 riff model-advice configure --mode local
@@ -242,9 +221,9 @@ riff use 0.6.0
 riff doctor
 ```
 
-Replace `0.6.0` with the version `riff install` printed. `riff use` records the version in `.riff-data/config.json`, points `.riff-cli` at it and refreshes the installation files for both hosts. It preserves the project brief, roadmap and preferences, and it's refused while a phase is active. `riff doctor` lists the newer versions installed, so you can see which projects are behind.
+Replace `0.6.0` with the version `riff install` printed. `riff use` records the version in `.riff-data/config.json`, points `.riff-cli` at it and refreshes the installation files of the project. It preserves the project brief, roadmap and preferences, and it's refused while a phase is active. `riff doctor` lists the newer versions installed, so you can see which projects are behind.
 
-Start a fresh session to load updated skill instructions; a running conversation may keep earlier ones. Restart an already-running dashboard and reload its page when an update changes the dashboard server. Another machine needs its own update.
+Start a fresh Claude Code session to load updated skill instructions; a running conversation may keep earlier ones. Restart an already-running dashboard and reload its page when an update changes the dashboard server. Another machine needs its own update.
 
 `riff resync` refreshes a project's links and hooks without changing its version.
 
@@ -274,14 +253,46 @@ It prints, as commands, how to rename the folder of RIFF v1, rename your RIFF fo
 | `riff: command not found` | Run `npm link` in the RIFF folder, then reopen Terminal. |
 | RIFF can't find a Git project | Enter your application's folder. For a new project, run `git init` there first. |
 | `/riff:wave` is missing in Claude Code | Run `riff doctor`. Register the marketplace if it's missing, then open a new session in the project. |
-| RIFF skills are missing in Codex | Open a fresh Codex session in the initialized project and check the skill picker. |
-| Codex hook approval is pending | Review and approve in `/hooks`, then record the approval. |
 | Bun is missing | Install Bun, then run `riff doctor` again. |
 | `riff doctor` warns about `reviewer codex` | Install the Codex CLI or run `codex login`, or [declare another reviewer](#independent-reviews). Until then, a review that reaches no reviewer fails and names each one it tried. |
 | `riff preflight` reports a missing access | Provide it (set the variable, sign the CLI in, start the service), then run `riff preflight` again. |
 | `riff doctor` warns about a working checkout | The project still links to the downloaded folder. Run `riff relink --dry-run`, then `riff relink --apply` once no phase is active. |
 | An installed version can't be found | Run `riff install` from a RIFF folder at that version, or switch the project with `riff use VERSION`. |
 
-## System-managed hooks on macOS
+## Use Codex as the host
+<a id="use-riff-in-codex"></a>
+
+Everything above follows Claude Code. RIFF's core doesn't depend on one host, and `riff init` also prepares the project for Codex: `.codex/hooks.json`, the skill links under `.agents/skills/riff-*` and one folder link, `.codex/agents/riff`, to the worker agent files. If you build in Codex, here's what changes.
+
+In Codex, a skill is a named instruction you choose, such as "start" or "wave." There are two ways Codex gets them:
+
+- **Project installation:** `riff init` adds the RIFF skills to the project. Open the project in a fresh Codex session, then select the relevant RIFF entry in the skill picker. The entries are stored under `.agents/skills/riff-*`.
+- **Native RIFF plugin:** enabling the local plugin of the installed copy, `~/.riff/versions/<version>/`, supplies the exact `$riff:start`, `$riff:wave` and other `$riff:...` names. Its definition is in `.codex-plugin/plugin.json` there (`riff/.codex-plugin/plugin.json` in this repository). `npm link` and `riff init` don't enable that plugin in Codex.
+
+If `$riff:wave` isn't recognized, use the project skill picker after reopening the session.
+
+### Approve the Codex hooks
+
+Hooks are automatic checks that run at certain moments while the agent works. If `riff doctor` reports matching system-managed hooks, reload the Codex configuration or restart the app; no individual approval is needed. Otherwise, open `/hooks` in Codex, review the RIFF project hooks, and approve them. Only after approving them, run:
+
+```sh
+riff doctor --record-hooks-approved
+```
+
+The command records that you approved the current checks. It can't give that approval on your behalf.
+
+### Reviews when Codex builds
+
+The default reviewer runs through the Codex CLI too. When Codex builds, RIFF still runs the review and labels it as coming from the same family. To keep a second opinion from another family, [declare another reviewer](#independent-reviews), for example one that runs through the Claude CLI.
+
+### System-managed hooks on macOS
 
 For an explicitly configured personal machine, [system-managed hooks](managed-hooks.md) let the Codex desktop runtime trust the RIFF hook set by policy. Installing the system TOML requires macOS administrator authorization once. RIFF detects a matching installation and removes duplicate Codex project hooks during `init` or `resync`; ordinary project installation remains the fallback.
+
+### Codex setup problems
+
+| What you see | What to do |
+| --- | --- |
+| RIFF skills are missing in Codex | Open a fresh Codex session in the initialized project and check the skill picker. |
+| `$riff:wave` isn't recognized | Use the project skill picker, or enable the native plugin. |
+| Codex hook approval is pending | Review and approve in `/hooks`, then record the approval. |
