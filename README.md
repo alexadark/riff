@@ -15,9 +15,9 @@ RIFF turns an idea into working software, one checked step at a time, in **Claud
 
 You describe what you want. Your coding agent plans it, builds it in steps you can try, has a model from another family review each step, and records where it stopped so the next session picks up from there. You follow the work without directing every move.
 
-[Visual field manual](riff-documentation.html) · [Installation](docs/installation.md) · [Everyday use](docs/usage.md) · [How it works](docs/how-it-works.md) · [Model advice](docs/model-advice.md) · [Technical reference](docs/technical-reference.md)
+[Visual field manual](https://riff-docs.vercel.app) · [Installation](docs/installation.md) · [Everyday use](docs/usage.md) · [How it works](docs/how-it-works.md) · [Model advice](docs/model-advice.md) · [Technical reference](docs/technical-reference.md)
 
-The field manual, `riff-documentation.html`, is a single page: download it or open it from a clone in your browser.
+The field manual is online at [riff-docs.vercel.app](https://riff-docs.vercel.app). Its source is `riff-documentation.html` in this repository.
 
 ## What RIFF does
 
@@ -187,7 +187,7 @@ A project set up with v1 keeps its `.riff` link and `.riff-state/` folder, and t
 
 | Guide | What it answers |
 | --- | --- |
-| [Visual field manual](riff-documentation.html) | The whole workflow on one page, with starter commands to copy. |
+| [Visual field manual](https://riff-docs.vercel.app) | The whole workflow on one page, with starter commands to copy. |
 | [Installation](docs/installation.md) | What do I need? How do I connect a project, set up reviews, update RIFF or fix setup problems? |
 | [Everyday use](docs/usage.md) | What do I type for a new project, an existing app, a fix or an interruption? |
 | [How it works](docs/how-it-works.md) | Who does what, where the plan lives, how checks, reviews and progress connect. |

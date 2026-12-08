@@ -1,6 +1,6 @@
 # How RIFF works
 
-[Back to the README](../README.md) · [Visual field manual](../riff-documentation.html)
+[Back to the README](../README.md) · [Visual field manual](https://riff-docs.vercel.app)
 
 RIFF gives your coding agent a shared plan and a way to keep track of checked work. It runs in two hosts, Claude Code and Codex. The agent in your host still does the thinking, uses tools and changes the application; another model reviews the results.
 
