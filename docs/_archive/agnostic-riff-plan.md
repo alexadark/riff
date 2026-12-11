@@ -23,17 +23,17 @@ The following observations come from the local repository at commit `64ce60a`. T
 
 | Existing source | Reuse or dependency to address |
 | --- | --- |
-| [Operating contract](../riff/references/operating-contract.md) | Shared product artifacts, phase rules, autonomy and one active writer. It currently reserves execution state for Codex and treats original Claude state as foreign. |
-| [CLI](../riff/bin/riff.mjs) | Phase selection, validation, reviews, completion and recovery already use deterministic code. The same entry point also contains Codex installation paths, hook registration and diagnostics. |
-| [Model routing](../riff/references/model-routing.md) | Work roles are useful, but the policy directly names Astra and Luna. It explicitly does not switch the active model itself. |
-| [Skills](../riff/skills/) and [plugin manifest](../riff/.codex-plugin/plugin.json) | Workflow instructions, Codex metadata and tool-specific invocation need to be distinguished. |
-| [Managed hooks](../riff/lib/managed-hooks.mjs) and [dispatcher](../riff/hooks/managed-dispatch.mjs) | Current trust setup and event integration belong to the Codex host integration. |
-| [Evidence](../riff/references/evidence.md), [reports](../riff/lib/report.mjs) and [dashboard](../riff/dashboard/) | Preserve actual executed checks, screenshots, candidate identity, observation history and recovery evidence. Audit assumptions about paths, tools and model metadata. |
-| [Taste](../riff/references/taste.md), [learning](../riff/references/learning.md) and [security](../riff/references/security.md) | Reuse common conventions; identify dependencies on installed skills, browser tools and security services. |
+| [Operating contract](../../riff/references/operating-contract.md) | Shared product artifacts, phase rules, autonomy and one active writer. It currently reserves execution state for Codex and treats original Claude state as foreign. |
+| [CLI](../../riff/bin/riff.mjs) | Phase selection, validation, reviews, completion and recovery already use deterministic code. The same entry point also contains Codex installation paths, hook registration and diagnostics. |
+| [Model routing](../../riff/references/model-routing.md) | Work roles are useful, but the policy directly names Astra and Luna. It explicitly does not switch the active model itself. |
+| [Skills](../../riff/skills/) and [plugin manifest](../../riff/.codex-plugin/plugin.json) | Workflow instructions, Codex metadata and tool-specific invocation need to be distinguished. |
+| [Managed hooks](../../riff/lib/managed-hooks.mjs) and [dispatcher](../../riff/hooks/managed-dispatch.mjs) | Current trust setup and event integration belong to the Codex host integration. |
+| [Evidence](../../riff/references/evidence.md), [reports](../../riff/lib/report.mjs) and [dashboard](../../riff/dashboard/) | Preserve actual executed checks, screenshots, candidate identity, observation history and recovery evidence. Audit assumptions about paths, tools and model metadata. |
+| [Taste](../../riff/references/taste.md), [learning](../../riff/references/learning.md) and [security](../../riff/references/security.md) | Reuse common conventions; identify dependencies on installed skills, browser tools and security services. |
 
 There is no root `PROJECT.md` or `ROADMAP.yaml` in this checkout at planning time. Do not invent an active phase or modify consumer roadmaps to schedule this work. When implementation is commissioned, establish the framework's product scope and roadmap through its normal workflow.
 
-[DEFERRED.md](../DEFERRED.md) currently excludes provider compatibility. This plan proposes revisiting that boundary for host integrations and configurable model profiles. A model gateway and executing Claude inside Codex remain outside the proposed scope.
+[DEFERRED.md](../../DEFERRED.md) currently excludes provider compatibility. This plan proposes revisiting that boundary for host integrations and configurable model profiles. A model gateway and executing Claude inside Codex remain outside the proposed scope.
 
 ## Proposed separation
 

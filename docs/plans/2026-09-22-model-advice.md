@@ -1,6 +1,6 @@
 # Plan : conseil de modèle et effort dans RIFF
 
-Date : 2026-09-22. Statut : implémentation et documentation réalisées, vérifiées en copie isolée puis intégrées localement au checkout partagé après accord explicite. Aucun appel récurrent, changement de fournisseur principal ou publication autorisé. Ce document complète le [plan agnostique](../agnostic-riff-plan.md) sur le seul conseil de modèle dans Codex, sans lancer sa refonte multi-hôtes. Les sections de conception ci-dessous conservent les décisions avant réalisation.
+Date : 2026-09-22. Statut : implémentation et documentation réalisées, vérifiées en copie isolée puis intégrées localement au checkout partagé après accord explicite. Aucun appel récurrent, changement de fournisseur principal ou publication autorisé. Ce document complète le [plan agnostique](../_archive/agnostic-riff-plan.md) sur le seul conseil de modèle dans Codex, sans lancer sa refonte multi-hôtes. Les sections de conception ci-dessous conservent les décisions avant réalisation.
 
 ## Objectif et état constaté
 

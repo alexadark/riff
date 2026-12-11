@@ -2,7 +2,7 @@
 
 Date : 2026-10-03
 
-Statut : proposition. Complète le [plan Claude Code et Astra du 2 octobre](plan-riff-claude-astra.md) ; ne le remplace pas. Aucune implémentation n'est autorisée par ce document. Méthode générale : [docs/mods/methode.md](mods/methode.md).
+Statut : proposition. Complète le [plan Claude Code et Astra du 2 octobre](plan-riff-claude-astra.md) ; ne le remplace pas. Aucune implémentation n'est autorisée par ce document. Méthode générale : [docs/mods/methode.md](../mods/methode.md).
 
 ## En bref
 
