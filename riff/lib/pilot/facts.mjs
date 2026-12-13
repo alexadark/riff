@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { receiptFor } from '../core/evidence.mjs';
+import { untrackedFiles } from '../core/git.mjs';
 import { pathsFor, stateDirFor } from '../core/paths.mjs';
 import { readState, TERMINAL_PHASE_STATES } from '../core/state.mjs';
 import { checkTerminalPhaseEvidence, discoveryGate, improvementPassMissing, pendingObservationError, phaseProof, proofVerdict, requiredReviewTypes, requireValidation, stoppedWorkInCandidate } from '../gates.mjs';
@@ -50,7 +51,7 @@ import { phaseHasExecutionHistory } from '../wave/sync.mjs';
 //   stoppedWork: []          with a phase active, the work of stopped phases the staged tree still carries against
 //                            HEAD: { phase, files, ref } (gates.mjs, stoppedWorkInCandidate)
 //   pendingIntegration: []   phases completed in a batch worktree and not here: { phase, worktree, branch, merged }
-//   end: null | { terminalError, trackedClean, delivery: { valid, failedOnHead } }   when no phase is active and
+//   end: null | { terminalError, trackedClean, untracked, delivery: { valid, failedOnHead } }   when no phase is active and
 //                            every phase is finished or set aside (phase-selection.mjs, setAsidePhases)
 // }
 
@@ -375,7 +376,8 @@ function pendingIntegration(root, state) {
   return pending.sort((left, right) => left.phase.localeCompare(right.phase));
 }
 
-// After the last phase: whether every finished phase keeps its proof, HEAD is clean, and the delivery review holds.
+// After the last phase: whether every finished phase keeps its proof, HEAD is clean with no untracked file, and the
+// delivery review holds.
 // Phases set aside for the run (a stop with a recorded blocker kind and its dependents) don't hold the end back.
 function endFacts(root, state, { headTree, staged, unstaged }) {
   const aside = setAsidePhases(state.phases);
@@ -386,6 +388,8 @@ function endFacts(root, state, { headTree, staged, unstaged }) {
   return {
     terminalError,
     trackedClean: Boolean(headTree) && staged === headTree && !unstaged.length,
+    // riff finish --check refuses with untracked files too (core/git.mjs, untrackedFiles).
+    untracked: untrackedFiles(root),
     delivery: {
       valid: Boolean(headTree) && proofVerdict(root, state, { kind: 'delivery', tree: headTree }).valid,
       failedOnHead: delivery?.status === 'fail' && delivery.candidate === headTree,

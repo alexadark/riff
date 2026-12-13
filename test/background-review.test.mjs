@@ -39,7 +39,7 @@ if (failRounds) {
 const body = behavior === 'invalid'`);
 
 function standIns(root, { delayMs = 0, failing = {} } = {}) {
-  for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), STANDIN);
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), STANDIN);
   writeFileSync(path.join(root, '.fixture-home/fake-delay.json'), JSON.stringify({ ms: delayMs }));
   writeFileSync(path.join(root, '.fixture-home/fake-failing.json'), JSON.stringify(failing));
 }
@@ -285,7 +285,7 @@ const body = behavior === 'invalid'`);
 
   test('a detached review reads a snapshot of its candidate that later changes to the checkout never reach, removed when it ends', () => {
     const root = fixture();
-    for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
+    for (const via of ['codex', 'claude', 'opencode', 'agy']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
     validatedCandidate(root);
     const status = git(root, 'status', '--porcelain');
     const started = JSON.parse(ok(root, 'review', 'run', '--type', 'functional', '--phase', 'a', '--detach'));
@@ -312,7 +312,7 @@ const body = behavior === 'invalid'`);
 
   test('a detached review whose snapshot cannot be created fails with the reason and never reads the checkout', () => {
     const root = fixture();
-    for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
+    for (const via of ['codex', 'claude', 'opencode', 'agy']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), SNAPSHOT_READER);
     writeFileSync(path.join(root, '.fixture-home/snapshot-gate.open'), '');
     validatedCandidate(root);
     // The system temporary folder doesn't exist for this job.

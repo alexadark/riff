@@ -4,11 +4,12 @@ import { now } from '../core/cli.mjs';
 import { event } from '../core/events.mjs';
 import { isLockBusy, withLockWithin } from '../core/lock.mjs';
 import { pathsFor } from '../core/paths.mjs';
-import { activePhases, readState, saveState, setActiveWave } from '../core/state.mjs';
+import { activePhases, markPhase, readState, saveState } from '../core/state.mjs';
 import { observationList } from '../dashboard.mjs';
 import { noteHook } from '../run.mjs';
 import { ownsOverlap } from '../phase-selection.mjs';
 import { orphanFinding, plainFinding, scanFile } from '../safety.mjs';
+import { separateWork, separationText } from '../wave/park.mjs';
 
 // The hook takes the state lock itself (no `locked` export): when another command holds it, the scan still runs.
 // Hosts give this hook 10 seconds; waiting at most 2 for the lock leaves the rest for Node and the scan, and
@@ -25,7 +26,30 @@ function changedFiles(root, payload) {
   return [...files].map((file) => path.resolve(root, file)).filter((file) => file.startsWith(`${root}${path.sep}`) && existsSync(file) && statSync(file).isFile());
 }
 
-// Returns false when the finding is already a recorded, unresolved observation.
+// A HIGH or CRITICAL finding stops its phase the way `riff wave park --kind validation-failure` does
+// (wave/park.mjs): the phase's work leaves the checkout and is kept at its set-aside ref, then the phase is marked
+// parked, which records the human action and the `phase_parked` event. Returns what the stop says about the kept
+// work, for the block reason.
+function parkPhase(root, state, phase, finding) {
+  let text = '';
+  try {
+    // The file the finding is about stays out of the kept commit: a secret must not land in a Git object.
+    const separated = separateWork(root, state, phase, 'parked', true, { exclude: finding.file ? [finding.file] : [] });
+    if (separated?.kept) {
+      phase.keptWork = separated.kept;
+      event(root, 'phase_work_kept', { phase: phase.id, ref: separated.kept.ref, commit: separated.kept.commit, staged: separated.kept.staged, moved: separated.kept.moved, left: separated.kept.left, untracked: separated.kept.untracked });
+    }
+    if (separated) text = separationText(phase.id, separated);
+  } catch (error) {
+    // The stop still happens: the work stays in the checkout, and the reason says so.
+    text = `RIFF could not set the work of ${phase.id} aside (${error.message}); it is still in the checkout.\n`;
+  }
+  markPhase(root, state, phase, 'parked', finding.decision_reason, 'validation-failure');
+  return text;
+}
+
+// Returns false when the finding is already a recorded, unresolved observation; otherwise true, or the text of the
+// stop when the finding parked its phase.
 function parkForFinding(root, finding) {
   let state;
   try { state = readState(root); } catch { return true; }
@@ -38,13 +62,7 @@ function parkForFinding(root, finding) {
   const known = observationList(state).find((item) => JSON.stringify([item.kind, item.summary, item.affected, item.phase]) === key);
   if (known && known.status !== 'resolved') return false;
   state.securityFindings.push(entry);
-  if (active && ['HIGH', 'CRITICAL'].includes(finding.severity)) {
-    active.status = 'parked';
-    active.reason = finding.decision_reason;
-    active.blockerKind = 'validation-failure';
-    setActiveWave(state, state.activeWave?.phase);
-    state.humanAction = { phase: active.id, status: 'parked', kind: 'validation-failure', reason: finding.decision_reason };
-  }
+  if (active && ['HIGH', 'CRITICAL'].includes(finding.severity)) return parkPhase(root, state, active, finding) || true;
   saveState(root, state);
   return true;
 }
@@ -67,17 +85,22 @@ function detect(root, files) {
 }
 
 // A blocking finding still present in a touched file blocks again, even when it is already recorded.
-function blockFor(detected) {
+function blockFor(detected, stopped = '') {
   const blocking = detected.find((finding) => ['HIGH', 'CRITICAL'].includes(finding.severity));
-  return blocking ? { decision: 'block', reason: `${blocking.summary} ${blocking.what_could_happen} Affected: ${blocking.affected} Fix: ${blocking.recommended_fix} ${blocking.decision_reason}` } : null;
+  return blocking ? { decision: 'block', reason: `${blocking.summary} ${blocking.what_could_happen} Affected: ${blocking.affected} Fix: ${blocking.recommended_fix} ${blocking.decision_reason}${stopped ? `\n${stopped.trim()}` : ''}` } : null;
 }
 
 function postTool(root, payload, files) {
   accumulateValidation(root, files);
   const detected = detect(root, files);
-  const findings = detected.filter((finding) => parkForFinding(root, finding));
+  const stops = [];
+  const findings = detected.filter((finding) => {
+    const recorded = parkForFinding(root, finding);
+    if (typeof recorded === 'string') stops.push(recorded);
+    return Boolean(recorded);
+  });
   for (const finding of findings) event(root, 'hook_finding', { hook: finding.kind, severity: finding.severity, file: finding.summary });
-  const block = blockFor(detected);
+  const block = blockFor(detected, stops.join(''));
   if (block) return block;
   if (findings.length) return { systemMessage: `RIFF recorded ${findings.length} focused warning(s). Review the changed boundary before issuing a candidate-bound receipt.`, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: findings.map((finding) => finding.summary).join(' ') } };
   event(root, 'hook_post_tool', { tool: payload.tool_name, files: files.length });

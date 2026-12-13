@@ -42,3 +42,9 @@ export function baseline(root) {
 export function gitCommonDir(directory) {
   return realpathSync(run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: directory }));
 }
+
+// Untracked files Git doesn't ignore, as `git status` counts them. `riff finish --check` refuses while any is there,
+// and the pilot reads the same list before it proposes the final report.
+export function untrackedFiles(root) {
+  return run('git', ['ls-files', '-z', '--others', '--exclude-standard'], { cwd: root }).split('\0').filter(Boolean);
+}

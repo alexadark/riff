@@ -1,4 +1,3 @@
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { event } from '../core/events.mjs';
 import { noteHook } from '../run.mjs';
@@ -24,7 +23,6 @@ function preTool(root, payload) {
     event(root, 'hook_block', { hook: 'secret_guard', tool: payload.tool_name });
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'RIFF blocked a likely production credential before it reached the tool. Remove the secret and use an approved secret store.' } };
   }
-  const oldRiff = path.join(homedir(), 'DEV', 'frameworks', 'riff');
   const within = (parent, candidate) => {
     const relative = path.relative(parent, path.resolve(candidate));
     return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
@@ -32,11 +30,9 @@ function preTool(root, payload) {
   const strings = (value) => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
   const absolutePaths = strings(payload.tool_input).flatMap((value) =>
     [...value.matchAll(/(["'])(\/(?:Users|home|opt|var|tmp|private)\/.*?)\1|\/(?:Users|home|opt|var|tmp|private)\/[^\s"'`\\;,\)\]}]+/g)].map((match) => match[2] ?? match[0]));
-  const legacy = root !== oldRiff && absolutePaths.some((candidate) => within(oldRiff, candidate));
-  const outside = legacy || absolutePaths.some((candidate) => !within(root, candidate));
-  if (outside) {
+  if (absolutePaths.some((candidate) => !within(root, candidate))) {
     event(root, 'hook_warning', { hook: 'boundary', tool: payload.tool_name });
-    return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: legacy ? 'Boundary warning: this tool references the read-only legacy RIFF repository. Do not modify it, change its branch, or run processes there.' : 'Boundary warning: this tool references a path outside the current Git repository. Confirm that external path is within the user-authorized scope before writing.' } };
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: 'Boundary warning: this tool references a path outside the current Git repository. Confirm that external path is within the user-authorized scope before writing.' } };
   }
   return {};
 }

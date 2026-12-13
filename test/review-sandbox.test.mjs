@@ -3,7 +3,7 @@ import { chmodSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { sandboxFailure } from '../riff/lib/review/runners/codex.mjs';
-import { cleanup, cli, fixture, git, ok, write } from './helpers/reviewers.mjs';
+import { cleanup, cli, fixture, git, ok, read, write } from './helpers/reviewers.mjs';
 
 test.after(cleanup);
 
@@ -55,6 +55,8 @@ test('a review of files that quote the sandbox error is kept, and a reviewer who
   write(root, '.fixture-home/quoting-codex', QUOTING_REVIEWER);
   chmodSync(reviewer, 0o755);
 
+  // The codex runner left the defaults but stays available to a project that declares it.
+  write(root, '.riff-data/config.json', { ...read(root, '.riff-data/config.json'), reviewers: { roles: { functional: [{ via: 'codex', model: 'gpt-6.1-sol' }] } } });
   const kept = cli(root, { RIFF_REVIEW_CODEX_BIN: reviewer }, 'review', 'run', '--type', 'functional');
   assert.equal(kept.status, 0, kept.text);
   const result = JSON.parse(kept.stdout);

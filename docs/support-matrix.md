@@ -8,12 +8,12 @@ The stand-in hosts of the test suite prove the stand-ins (risk R-008). The one r
 
 ## Versions
 
-Host versions were read from the installed binaries with `--version` on the machine that built this version, on 2026-12-05. Model versions are the catalog's (catalog version 2026-10-19.1).
+Host versions were read from the installed binaries with `--version` on the machine that built this version, on 2026-12-05. Model versions are the catalog's (catalog version 2026-12-13.1; the default reviewers changed from `codex:gpt-6.1-sol` to Gemini 4 Neon through `agy` on 2026-12-13).
 
-| Host | Installed version | Worker profiles (role: profile, model) | Default reviewer (functional, security, delivery) |
+| Host | Installed version | Worker profiles (role: profile, model) | Default reviewers (all review types) |
 | --- | --- | --- | --- |
-| claude | 2.1.332 (Claude Code) | whole-phase: opus_5_5_medium, claude-opus-5-5; bounded-change: opus_5_5_low, claude-opus-5-5; read: haiku_5_5_medium, claude-haiku-5-5; hard-diagnosis: opus_5_5_high, claude-opus-5-5 | codex:gpt-6.1-sol |
-| codex | codex-cli 0.169.0 | whole-phase: astra_medium, gpt-6-astra; bounded-change and read: luna_high, gpt-6-luna; hard-diagnosis: astra_high, gpt-6-astra | codex:gpt-6.1-sol |
+| claude | 2.1.332 (Claude Code) | whole-phase: opus_5_5_medium, claude-opus-5-5; bounded-change: opus_5_5_low, claude-opus-5-5; read: haiku_5_5_medium, claude-haiku-5-5; hard-diagnosis: opus_5_5_high, claude-opus-5-5 | agy:gemini-4-neon-high |
+| codex | codex-cli 0.169.0 | whole-phase: astra_medium, gpt-6-astra; bounded-change and read: luna_high, gpt-6-luna; hard-diagnosis: astra_high, gpt-6-astra | agy:gemini-4-neon-high |
 
 ## Verified
 

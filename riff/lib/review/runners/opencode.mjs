@@ -1,15 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { SCHEMA_FILE, errorTail, extractJson, unavailableReason } from '../output.mjs';
+import { canonicalFamily } from './families.mjs';
 
 export function binary(env) {
   return env.RIFF_REVIEW_OPENCODE_BIN || 'opencode';
 }
 
-// opencode serves models from many providers: the family is the vendor named in the model ID.
+// opencode serves models from many providers: the family is the company that trains the model, read from the model
+// name after its provider prefix (`venice/deepseek-v4-1-flash` is deepseek), else from a prefix that names the vendor
+// (`anthropic/...`). A model no part of which names a known vendor stays the `opencode` family.
 export function family(entry) {
-  const name = String(entry.model ?? '').toLowerCase();
-  for (const vendor of ['deepseek', 'qwen', 'kimi', 'glm', 'mistral', 'llama', 'gemini', 'grok']) if (name.includes(vendor)) return vendor;
+  const parts = String(entry.model ?? '').toLowerCase().split('/').filter(Boolean);
+  for (const part of [...parts].reverse()) {
+    const known = canonicalFamily(part);
+    if (known && known !== part) return known;
+    if (['anthropic', 'openai', 'google', 'deepseek', 'mistral'].includes(part)) return part;
+  }
   return 'opencode';
 }
 

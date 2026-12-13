@@ -37,8 +37,13 @@ Profiles are tried in order. A profile is skipped, and the next one runs, when:
 | `unavailable` | the CLI is missing, not logged in, out of quota, the model is unknown, it timed out, or it gave malformed output twice. `detail` says which. |
 | `skipped-after-timeout` | the profile timed out earlier in the open run. It stays skipped until the run closes. |
 | `budget` | the profile has used its budget. |
+| `same-family` | `reviewers.requireCrossFamily` is `true` and the profile's model comes from the builder's own family. |
 
-When every profile of a type is skipped, the command fails and lists each profile with its reason. A negative review is a result, never a reason to try the next profile. A reviewer of the builder's family isn't skipped: the result and the event mark it with `sameFamily: true`.
+When every profile of a type is skipped, the command fails and lists each profile with its reason. A negative review is a result, never a reason to try the next profile. By default a reviewer of the builder's family isn't skipped: the result and the event mark it with `sameFamily: true`. With `"requireCrossFamily": true` under `reviewers`, it is skipped instead, so a project can require an independent family. Families are compared by vendor (`anthropic`, `openai`, `google`, `deepseek` and so on), whatever name a CLI or provider prefix uses; when the builder's family can't be told, nothing is skipped for it and the artifact says `sameFamily: null`.
+
+## The agy CLI
+
+A profile with `"via": "agy"` runs the Antigravity CLI in print mode: `agy --sandbox --model <model> --output-format json --json-schema <schema> --print=<prompt>`, in the folder the review reads. The effort is part of the model name (a name ending in `-high` or `-xhigh`), so the reviewer ID carries that level and `effort` is not passed. Headless agy denies any tool it would have to ask for; RIFF also passes session settings that deny shell commands, file writes, MCP tools and URLs, so the reviewer can only read, list and search. A `.env` file isn't read: agy asks before reading it, so headless agy refuses (checked with a probe on 2026-12-13), and the settings deny it too. The verdict is the structured output agy checked against the schema, else the whole response when it is one JSON object; anything else is malformed output. `RIFF_REVIEW_AGY_BIN` names another binary.
 
 ## Runs
 

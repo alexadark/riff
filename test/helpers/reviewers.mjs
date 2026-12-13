@@ -34,12 +34,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const via = process.env.FAKE_VIA_OVERRIDE || path.basename(process.argv[1]).replace('fake-', '');
 const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log({ codex: 'codex-cli 0.0.0-fake', opencode: 'opencode v0.0.0-fake' }[via] ?? '0.0.0 (Claude Code fake)'); process.exit(0); }
+if (args[0] === '--version') { console.log({ codex: 'codex-cli 0.0.0-fake', opencode: 'opencode v0.0.0-fake', agy: '0.0.0-fake' }[via] ?? '0.0.0 (Claude Code fake)'); process.exit(0); }
 if (args[0] === 'login') process.exit(0);
 const dir = path.dirname(process.argv[1]);
 const plan = JSON.parse(fs.readFileSync(path.join(dir, 'fake-plan.json'), 'utf8'));
-const model = args[args.indexOf(via === 'claude' ? '--model' : '-m') + 1];
-const prompt = fs.readFileSync(0, 'utf8');
+const model = args[args.indexOf(via === 'claude' || via === 'agy' ? '--model' : '-m') + 1];
+// agy takes the prompt as the value of --print; the other CLIs read it from standard input.
+const prompt = via === 'agy' ? (args.find((arg) => arg.startsWith('--print=')) ?? '').slice('--print='.length) : fs.readFileSync(0, 'utf8');
 fs.appendFileSync(path.join(dir, 'fake-calls.log'), via + ':' + model + ' ' + (prompt.includes('Review type: ') ? 'prompt-ok' : 'prompt-missing') + (prompt.includes('Already deferred to a human') ? ' deferred' : '') + (prompt.includes('Re-review: ') && prompt.includes('Missing authorization check') ? ' recheck' : '') + '\\n');
 const behavior = plan[via + ':' + model] || 'pass';
 // opencode reports a provider failure as an error event in its JSONL stream.
@@ -49,6 +50,13 @@ if (via === 'opencode') {
   const agent = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT || '{}').agent?.[args[args.indexOf('--agent') + 1]];
   if (!args.includes('--standalone') || args[args.indexOf('--agent') + 1] !== 'riff-review' || agent?.permission?.['*'] !== 'deny' || agent.permission.shell) { console.error('fake opencode: unsafe reviewer agent'); process.exit(3); }
 }
+if (via === 'agy') {
+  // The review must run sandboxed, with shell commands and file writes denied.
+  const settings = JSON.parse(args[args.indexOf('--settings') + 1] || '{}');
+  const deny = settings.permissions?.deny ?? [];
+  if (!args.includes('--sandbox') || !deny.includes('command(*)') || !deny.includes('write_file(*)')) { console.error('fake agy: unsafe reviewer settings'); process.exit(3); }
+}
+if (behavior === 'quota' && via === 'agy') { console.log(JSON.stringify({ conversation_id: '', status: 'ERROR', response: '', error: "You've hit your usage limit.", finished_reason: 'error' })); process.exit(1); }
 if (behavior === 'quota' && via === 'opencode') { emit({ type: 'error', error: { name: 'APIError', data: { message: 'Insufficient balance (402)' } } }); process.exit(0); }
 if (behavior === 'quota') { console.error("ERROR: You've hit your usage limit."); process.exit(1); }
 const verdicts = {
@@ -67,6 +75,7 @@ else if (via === 'opencode') {
   emit({ type: 'text', part: { type: 'text', text: 'Here is the verdict:\\n\\\`\\\`\\\`json\\n' + body + '\\n\\\`\\\`\\\`' } });
   emit({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop' } });
 }
+else if (via === 'agy') console.log(JSON.stringify({ conversation_id: 'fake', status: 'SUCCESS', response: body + '\\n', structured_output: behavior === 'invalid' ? undefined : JSON.parse(body), usage: {} }));
 else console.log(JSON.stringify({ is_error: false, result: body, structured_output: behavior === 'invalid' ? undefined : JSON.parse(body), modelUsage: { 'claude-opus-5-5': {} } }));
 `;
 
@@ -78,7 +87,7 @@ export function cli(root, env, ...args) {
 export function baseEnv(root) {
   return { HOME: path.join(root, '.fixture-home'), CODEX_HOME: path.join(root, '.fixture-home/.codex'), RIFF_IDEAS_FILE: path.join(root, '.fixture-home/ideas.ndjson'),
     RIFF_REVIEW_CODEX_BIN: path.join(root, '.fixture-home/fake-codex'), RIFF_REVIEW_CLAUDE_BIN: path.join(root, '.fixture-home/fake-claude'),
-    RIFF_REVIEW_OPENCODE_BIN: path.join(root, '.fixture-home/fake-opencode'), CLAUDECODE: '1' };
+    RIFF_REVIEW_OPENCODE_BIN: path.join(root, '.fixture-home/fake-opencode'), RIFF_REVIEW_AGY_BIN: path.join(root, '.fixture-home/fake-agy'), CLAUDECODE: '1' };
 }
 
 export function ok(root, ...args) {
@@ -113,7 +122,7 @@ export function fixture() {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-review-bridge-')));
   roots.push(root);
   git(root, 'init', '-q');
-  for (const via of ['codex', 'claude', 'opencode']) { write(root, `.fixture-home/fake-${via}`, FAKE); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) { write(root, `.fixture-home/fake-${via}`, FAKE); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
   plan(root, {});
   write(root, '.gitignore', '.fixture-home/\n.riff-cli\n.agents/\n.codex/\n.claude/\n');
   write(root, 'README.md', 'baseline\n');

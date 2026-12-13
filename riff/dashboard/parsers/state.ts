@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateDirFor } from "../../lib/core/paths.mjs";
+import { selectReadyPhase } from "../../lib/phase-selection.mjs";
 
 /**
  * Parsed shape of `STATE.md`. Every field is optional because STATE.md is
@@ -70,7 +71,8 @@ function parseCodexState(path: string): ProjectState | null {
     const phases = Array.isArray(state.phases) ? state.phases : [];
     const activeId = state.activeWave?.phase ?? phases.find((phase: any) => phase.status === "active")?.id ?? null;
     const active = phases.find((phase: any) => String(phase.id) === String(activeId));
-    const next = phases.find((phase: any) => phase.status === "ready");
+    // The phase riff next would start: ready, dependencies completed, not held by a deferred entry, by priority.
+    const next = selectReadyPhase(phases);
     const humanReason = typeof state.humanAction?.reason === "string" ? state.humanAction.reason : null;
     return {
       current_position: {

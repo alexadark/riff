@@ -20,7 +20,7 @@ export function setupProject() {
   for (const file of readdirSync(PROJECT)) copyFileSync(path.join(PROJECT, file), path.join(root, file));
   writeFileSync(path.join(root, '.gitignore'), '.fixture-home/\n');
   mkdirSync(path.join(root, '.fixture-home'), { recursive: true });
-  for (const via of ['codex', 'claude', 'opencode']) {
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) {
     writeFileSync(path.join(root, `.fixture-home/fake-${via}`), FAKE);
     chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755);
   }

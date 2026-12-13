@@ -1,6 +1,7 @@
 import { copyFileSync, cpSync, existsSync, lstatSync, readdirSync, readlinkSync, renameSync, symlinkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { now } from '../core/cli.mjs';
+import { lockHeld } from '../core/lock.mjs';
 import { ensureDir, FRAMEWORK_DIR, LEGACY_FRAMEWORK_DIR, LEGACY_STATE_DIR, pathExists, PLUGIN_ROOT, readJson, STATE_DIR, stateDirFor } from '../core/paths.mjs';
 
 // Names this framework used before it was called riff. Only the code that moves old installations names them:
@@ -76,7 +77,7 @@ export function migrateCodexNames(root, migration) {
   const state = readJson(path.join(previous, 'state.json'), false);
   const active = state?.phases?.find((phase) => phase.status === 'active');
   if (active || state?.activeWave) return defer(`phase ${active?.id ?? state.activeWave.phase ?? 'wave'} is active; run resync again after it finishes`);
-  if (pathExists(path.join(previous, 'write.lock'))) return defer('another RIFF command holds the state lock');
+  if (lockHeld(path.join(previous, 'write.lock'))) return defer('another RIFF command holds the state lock');
   if (pathExists(path.join(root, STATE_DIR))) throw new Error(`${STATE_DIR} already exists and is not a directory; preserving it`);
   const config = readJson(path.join(previous, 'config.json'), false);
   const backup = path.join(previous, 'backups', `riff-codex-state-${now().replace(/[:.]/g, '-')}`);

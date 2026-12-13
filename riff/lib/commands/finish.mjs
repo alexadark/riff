@@ -3,7 +3,7 @@ import { clip, fail, now, parseOptions, run } from '../core/cli.mjs';
 import { missingFactLines } from '../briefs.mjs';
 import { storeEvidence } from '../core/evidence.mjs';
 import { event } from '../core/events.mjs';
-import { candidateTree, gitRoot } from '../core/git.mjs';
+import { candidateTree, gitRoot, untrackedFiles } from '../core/git.mjs';
 import { withLock } from '../core/lock.mjs';
 import { ensureDir, readJson, stateDirFor } from '../core/paths.mjs';
 import { readState, saveState } from '../core/state.mjs';
@@ -159,7 +159,10 @@ function cmdFinish(tokens) {
     const candidate = run('git', ['rev-parse', 'HEAD^{tree}'], { cwd: root });
     if (!proofVerdict(root, state, { kind: 'delivery', tree: candidate }).valid) throw new Error('enrolled project requires an intact passing final delivery review for the current candidate');
   }
-  if (run('git', ['status', '--porcelain'], { cwd: root })) throw new Error('commit or preserve pending project changes before finishing');
+  // The pilot reads the same two conditions before it proposes the final report (pilot/facts.mjs, endFacts).
+  if (run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root })) throw new Error('commit or preserve pending project changes before finishing');
+  const untracked = untrackedFiles(root);
+  if (untracked.length) throw new Error(`commit, remove or ignore the untracked files before finishing: ${untracked.slice(0, 10).join(', ')}${untracked.length > 10 ? ', ...' : ''}`);
   // Refused while a deferred entry is open or failed; otherwise the end-of-run list, empty for most projects.
   const endOfRun = finishCheckText(root, state);
   // Expert-review findings never block delivery: they ship with the agent's documented interim decision and stay listed.

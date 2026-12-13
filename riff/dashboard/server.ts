@@ -673,6 +673,14 @@ app.get("/api/projects/:slug/phase/:id", async (c) => {
   }
 
   const phaseMeta = phaseStatus(ctx.root, phase, liveConfig.level);
+  const rawPaths = {
+    plan: files.plan,
+    summary: files.summary,
+    verification: files.verification,
+    gates: files.gates,
+    refactor: files.refactor,
+    plan_review: files.plan_review,
+  };
 
   return c.json({
     project: ctx.slug,
@@ -688,14 +696,11 @@ app.get("/api/projects/:slug/phase/:id", async (c) => {
     current_level: requestedLevel,
     available_levels: phaseMeta.available_levels,
     metadata,
-    raw_paths: {
-      plan: files.plan,
-      summary: files.summary,
-      verification: files.verification,
-      gates: files.gates,
-      refactor: files.refactor,
-      plan_review: files.plan_review,
-    },
+    raw_paths: rawPaths,
+    // The raw view (public/app.js, renderRawBody) shows each file with its content.
+    raw_files: Object.values(rawPaths)
+      .filter((file): file is string => typeof file === "string" && file.length > 0)
+      .map((file) => ({ path: relative(ctx.root, file), content: safeRead(file) ?? "" })),
   });
 });
 
@@ -706,6 +711,15 @@ app.get("/api/projects/:slug/phase/:id/generate", (c) => {
     409,
   );
 });
+
+// The plan preview is HTML a project wrote: it runs sandboxed, as a unique origin with no access to the dashboard's
+// API, cookies or storage, and loads nothing from the network.
+const PREVIEW_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
 
 /** GET /api/projects/:slug/preview — serve the plan preview HTML if it exists. */
 app.get("/api/projects/:slug/preview", (c) => {
@@ -718,9 +732,7 @@ app.get("/api/projects/:slug/preview", (c) => {
     return c.json({ error: "no preview available", has_preview: false }, 404);
   }
   const file = Bun.file(previewPath);
-  return new Response(file, {
-    headers: { "Content-Type": "text/html; charset=utf-8" },
-  });
+  return new Response(file, { headers: PREVIEW_HEADERS });
 });
 
 /** GET /api/projects/:slug/preview/status — check if a plan preview exists. */

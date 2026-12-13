@@ -192,7 +192,7 @@ test('destructive guard rejects force pushes and table drops while retaining saf
   }
 });
 
-test('boundary warnings distinguish the current root, descendants, siblings and legacy RIFF', () => {
+test('boundary warnings distinguish the current root, descendants and siblings, with no personal path built in', () => {
   const root = fixture();
   assert.deepEqual(invokeHook(root, 'pre-tool', { command: `cat "${root}/file with spaces.md"` }), {});
   assert.deepEqual(invokeHook(root, 'pre-tool', { file_path: root }), {});
@@ -201,9 +201,10 @@ test('boundary warnings distinguish the current root, descendants, siblings and 
   assert.match(sibling.hookSpecificOutput.additionalContext, /outside the current Git repository/);
   const parent = invokeHook(root, 'pre-tool', { command: `cat ${root}/../outside.md` });
   assert.match(parent.hookSpecificOutput.additionalContext, /outside the current Git repository/);
-  const legacyPath = path.join(homedir(), 'DEV', 'frameworks', 'riff', 'README.md');
-  const legacy = invokeHook(root, 'pre-tool', { command: `cat ${legacyPath}` });
-  assert.match(legacy.hookSpecificOutput.additionalContext, /read-only legacy RIFF/);
+  // A checkout of RIFF itself at any place is an ordinary outside path, never a special legacy repository.
+  const otherCheckout = invokeHook(root, 'pre-tool', { command: `cat ${path.join(homedir(), 'DEV', 'frameworks', 'riff', 'README.md')}` });
+  assert.match(otherCheckout.hookSpecificOutput.additionalContext, /outside the current Git repository/);
+  assert.doesNotMatch(readFileSync(path.join(REPOSITORY, 'riff', 'lib', 'hooks', 'pre-tool.mjs'), 'utf8'), /frameworks/);
 });
 
 test('phase diagnostic scripts do not trigger orphan warnings but still receive secret checks', () => {

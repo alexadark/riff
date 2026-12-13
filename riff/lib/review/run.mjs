@@ -42,13 +42,24 @@ export function reviewTarget(root, state, type, options) {
   return phaseTarget(root, state, type, requested, candidate);
 }
 
+// A reviewer ID reads `<via>:<model>@<label>`. The via never holds a colon and the label never holds an at sign, but
+// a model can hold either (`vendor-model:cloud`): the via ends at the first colon, the label starts after the
+// last at sign.
+export function parseReviewerId(id) {
+  const text = String(id ?? '');
+  const colon = text.indexOf(':');
+  const at = text.lastIndexOf('@');
+  if (colon <= 0 || at <= colon + 1 || at === text.length - 1) throw new Error(`invalid reviewer id ${text}`);
+  return { via: text.slice(0, colon), model: text.slice(colon + 1, at), label: text.slice(at + 1) };
+}
+
 export function reviewRecordCommand(type, target, artifact, file) {
   if (target.advisory) return null;
   const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
   if (type === 'discovery') return `riff discovery review --evidence ${file}`;
   if (type === 'delivery') return `riff finish --review ${file}`;
-  const [via, rest] = artifact.reviewer.id.split(':');
-  const parts = ['riff wave review', target.phase, '--type', type, '--status', artifact.status, '--summary', quote(artifact.summary), '--evidence', file, '--model', quote(`${via}:${rest.split('@')[0]}`), '--reasoning', rest.split('@')[1]];
+  const { via, model, label } = parseReviewerId(artifact.reviewer.id);
+  const parts = ['riff wave review', target.phase, '--type', type, '--status', artifact.status, '--summary', quote(artifact.summary), '--evidence', file, '--model', quote(`${via}:${model}`), '--reasoning', /^[\w.-]+$/.test(label) ? label : quote(label)];
   if (type === 'security') {
     parts.push('--severity', artifact.findings.map((finding) => finding.severity).sort((a, b) => SEVERITY_ORDER.indexOf(b) - SEVERITY_ORDER.indexOf(a))[0] ?? 'INFO');
     if (artifact.status === 'fail') parts.push('--what-could-happen', quote('<from findings>'), '--affected', quote('<from findings>'), '--recommended-fix', quote('<from findings>'), '--decision-reason', quote('<why it blocks>'));

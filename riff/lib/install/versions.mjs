@@ -52,13 +52,31 @@ export function installedVersionAt(link) {
 // source: an installed version that holds them is still the same version.
 const GENERATED = new Set(['bun.lock', 'bun.lockb'].map((name) => path.join('dashboard', name)));
 
-// Files and links under a folder, relative to it. Dependency folders and the files their install generates are
-// copied but not compared: they come from the package manager, and two copies of one RIFF version may hold
+// The top-level entries of riff/ that ship: these folders and the plugin manifest folder of each host
+// (`.<host>-plugin`). Anything else there (a folder an older version left behind, a local experiment) is an orphan:
+// never copied into a version and never part of its content. node_modules is the packages an installed copy carries
+// (dependencies()).
+export const SHIPPED_ENTRIES = new Set(['agents', 'bin', 'dashboard', 'hooks', 'lib', 'references', 'skills', 'node_modules']);
+const PLUGIN_MANIFEST = /^\.[a-z][a-z0-9-]*-plugin$/;
+
+// The dashboard installs its own packages the first time it starts; a version doesn't carry them.
+const DASHBOARD_PACKAGES = path.join('dashboard', 'node_modules');
+
+// Whether a path under riff/, relative to it, belongs in an installed version.
+export function shipped(relative) {
+  if (!relative) return true;
+  const parts = relative.split(path.sep);
+  if (parts.includes('.DS_Store') || !(SHIPPED_ENTRIES.has(parts[0]) || PLUGIN_MANIFEST.test(parts[0]))) return false;
+  return relative !== DASHBOARD_PACKAGES && !relative.startsWith(`${DASHBOARD_PACKAGES}${path.sep}`) && !GENERATED.has(relative);
+}
+
+// Files and links under a folder, relative to it, orphans left out (shipped). Dependency folders are copied but not
+// compared: they come from the package manager, and two copies of one RIFF version may hold
 // different builds of them.
 function entries(dir, prefix = '') {
   return readdirSync(path.join(dir, prefix), { withFileTypes: true }).flatMap((entry) => {
     const relative = path.join(prefix, entry.name);
-    if (entry.name === '.DS_Store' || entry.name === 'node_modules' || GENERATED.has(relative)) return [];
+    if (entry.name === 'node_modules' || !shipped(relative)) return [];
     if (entry.isDirectory()) return entries(dir, relative);
     const file = path.join(dir, relative);
     return [`${relative}\0${entry.isSymbolicLink() ? `link:${readlinkSync(file)}` : sha(readFileSync(file))}`];
@@ -90,7 +108,7 @@ export function installVersion() {
   mkdirSync(versionsDir(), { recursive: true });
   const temporary = path.join(versionsDir(), `.${version}.tmp-${process.pid}`);
   rmSync(temporary, { recursive: true, force: true });
-  cpSync(PLUGIN_ROOT, temporary, { recursive: true, verbatimSymlinks: true, filter: (source) => path.basename(source) !== '.DS_Store' });
+  cpSync(PLUGIN_ROOT, temporary, { recursive: true, verbatimSymlinks: true, filter: (source) => shipped(path.relative(PLUGIN_ROOT, source)) });
   for (const [name, dir] of dependencies()) cpSync(dir, path.join(temporary, 'node_modules', name), { recursive: true, verbatimSymlinks: true });
   try { renameSync(temporary, target); }
   catch (error) {

@@ -96,6 +96,7 @@ const CASES = [
   ['T-19', 'a phase completed in a batch worktree is merged first', facts({ phases: [phase('a')], pendingIntegration: [{ phase: 'a', worktree: '/work/a', branch: 'phase-a', merged: false }] }), { action: 'integrate', phase: 'a', command: null, reason: /merge branch phase-a/ }],
   ['T-20', 'a finished run gets its delivery review', finished(), { action: 'delivery-review', command: ['review', 'run', '--type', 'delivery'] }],
   ['T-21', 'a reviewed delivery names the finish command', finished({ delivery: { valid: true, failedOnHead: false } }), { action: 'final-report', command: ['finish', '--check'] }],
+  ['T-23', 'untracked files after the last phase hold the final report back, as riff finish --check would refuse', finished({ delivery: { valid: true, failedOnHead: false }, untracked: ['notes.txt'] }), { action: 'stop', reason: /untracked files are left after the last phase \(notes\.txt\)/ }],
   ['T-22', 'no run and nothing ready stops', facts({ runs: { current: null, last_id: 1 }, phases: [phase('a', { status: 'completed' })] }), { action: 'stop', reason: /complete/ }],
 ];
 

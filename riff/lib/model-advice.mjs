@@ -17,15 +17,32 @@ function values(value, allowed, label) {
   return [...new Set(value)].sort();
 }
 
-export function loadCatalog() {
-  const catalog = JSON.parse(readFileSync(new URL('../references/model-profiles.json', import.meta.url), 'utf8'));
-  if (!catalog.version || !catalog.objective || !Array.isArray(catalog.rules) || !catalog.rules.length || !Array.isArray(catalog.profiles) || !catalog.profiles.length) throw new Error('invalid model catalog');
+// The providers a catalog may name when it declares none. A catalog declares its own list in `providers`.
+export const DEFAULT_PROVIDERS = ['anthropic', 'google', 'ollama', 'openai'];
+// Providers a brief doesn't allow unless it names them: they need an explicit opt-in (eligibleProfiles).
+const OPT_IN_PROVIDERS = ['ollama'];
+const PROVIDER_NAME = /^[a-z][a-z0-9-]{1,31}$/;
+
+// The providers of a catalog: its declared list, else the default one.
+export function catalogProviders(catalog) {
+  return Array.isArray(catalog?.providers) ? catalog.providers : DEFAULT_PROVIDERS;
+}
+
+export function validateCatalog(catalog) {
+  if (!catalog?.version || !catalog.objective || !Array.isArray(catalog.rules) || !catalog.rules.length || !Array.isArray(catalog.profiles) || !catalog.profiles.length) throw new Error('invalid model catalog');
+  const providers = catalogProviders(catalog);
+  if (!providers.length || providers.some((name) => typeof name !== 'string' || !PROVIDER_NAME.test(name)) || new Set(providers).size !== providers.length) throw new Error('invalid model catalog providers');
   const ids = new Set();
   for (const p of catalog.profiles) {
-    if (!/^[a-z0-9_]+$/.test(p.id) || ids.has(p.id) || !p.model || !p.effort || !p.usage || !['openai', 'ollama', 'anthropic'].includes(p.provider)) throw new Error('invalid model profile');
+    if (!/^[a-z0-9_]+$/.test(p.id) || ids.has(p.id) || !p.model || !p.effort || !p.usage) throw new Error('invalid model profile');
+    if (!providers.includes(p.provider)) throw new Error(`invalid model profile ${p.id}: provider ${p.provider} is not one of ${providers.join(', ')}`);
     ids.add(p.id);
   }
   return catalog;
+}
+
+export function loadCatalog() {
+  return validateCatalog(JSON.parse(readFileSync(new URL('../references/model-profiles.json', import.meta.url), 'utf8')));
 }
 
 export function normalizeInput(raw, catalog) {
@@ -39,7 +56,7 @@ export function normalizeInput(raw, catalog) {
   const c = raw.constraints ?? {};
   keys(c, ['providers', 'dataPolicy', 'allowedProfiles', 'availableProfiles', 'deepseek'], 'constraints');
   input.constraints = {
-    providers: values(c.providers ?? ['openai', 'anthropic'], ['openai', 'ollama', 'anthropic'], 'providers'),
+    providers: values(c.providers ?? catalogProviders(catalog).filter((name) => !OPT_IN_PROVIDERS.includes(name)), catalogProviders(catalog), 'providers'),
     dataPolicy: c.dataPolicy ?? 'cloud-allowed',
   };
   if (!['cloud-allowed', 'local-only'].includes(input.constraints.dataPolicy)) throw new Error('invalid dataPolicy');

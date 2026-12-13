@@ -31,11 +31,22 @@ export function mergeClaudeSettings(existing, script = CLI_SCRIPT) {
   return settings;
 }
 
+// The common fields every hook input of this host carries: a session ID, the hook event name and the transcript
+// path (null in a session without one). Its inputs never carry `turn_id`, which another host sends on every input. A
+// payload missing any of these is not this host's, so an unknown or future host is never taken for this one.
+function ownInput(payload) {
+  return Boolean(payload) && typeof payload === 'object' && !Array.isArray(payload)
+    && !Object.hasOwn(payload, 'turn_id')
+    && typeof payload.session_id === 'string' && payload.session_id.length > 0
+    && typeof payload.hook_event_name === 'string' && payload.hook_event_name.length > 0
+    && Object.hasOwn(payload, 'transcript_path') && (payload.transcript_path === null || typeof payload.transcript_path === 'string');
+}
+
 // The turn end as this host sends and reads it. Its Stop input has no `turn_id`; `stop_hook_active` says a Stop
 // hook already held this turn. A subagent's turn end comes as SubagentStop (newer versions also pass `agent_id`).
 // `decision: "block"` with a reason keeps the agent working and hands it the reason.
 export const turnEnd = {
-  recognizes: (payload) => Boolean(payload) && typeof payload === 'object' && payload.turn_id === undefined,
+  recognizes: ownInput,
   read: (payload) => ({ subagent: payload.hook_event_name === 'SubagentStop' || typeof payload.agent_id === 'string', heldBefore: payload.stop_hook_active === true }),
   hold: (message) => ({ decision: 'block', reason: message }),
   heldMessage: (output) => (output?.decision === 'block' && typeof output.reason === 'string' ? output.reason : null),

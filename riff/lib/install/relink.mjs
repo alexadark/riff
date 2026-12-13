@@ -5,6 +5,7 @@
 import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { now, riffVersion, run } from '../core/cli.mjs';
+import { lockHeld } from '../core/lock.mjs';
 import { ensureDir, FRAMEWORK_DIR, pathExists, readJson, STATE_DIR, stateDirFor, writeJson } from '../core/paths.mjs';
 import { chainedHook, GIT_HOOK_NAMES, gitHooksDir, gitHookWrapper, isRiffGitHook, writeGitHook } from './git-hooks.mjs';
 import { excludeLocalState, missingExcludes } from './links.mjs';
@@ -19,7 +20,7 @@ export function activeWork(root) {
   const state = readJson(path.join(dir, 'state.json'), false);
   const active = state?.phases?.find((phase) => phase.status === 'active');
   if (active || state?.activeWave) return `phase ${active?.id ?? state.activeWave.phase ?? 'wave'} is active`;
-  if (pathExists(path.join(dir, 'write.lock'))) return 'another RIFF command holds the state lock';
+  if (lockHeld(path.join(dir, 'write.lock'))) return 'another RIFF command holds the state lock';
   return null;
 }
 

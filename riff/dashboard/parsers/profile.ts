@@ -28,13 +28,16 @@ function readYaml(file: string): Record<string, any> {
   try { return YAML.parse(readFileSync(file, "utf8")) ?? {}; } catch { return {}; }
 }
 
-function oldFrameworkRoot(): string {
+// The first RIFF kept its profile at the framework path its own config named. Without that config there is no old
+// profile: no checkout location is assumed.
+function oldFrameworkRoot(): string | null {
   const config = readYaml(OLD_RIFF_CONFIG);
-  return typeof config.framework_path === "string" ? config.framework_path : join(homedir(), "DEV", "frameworks", "riff");
+  return typeof config.framework_path === "string" && isAbsolute(config.framework_path) ? config.framework_path : null;
 }
 
 function oldProfile(): Record<string, any> {
   const root = oldFrameworkRoot();
+  if (!root) return {};
   const file = existsSync(join(root, "profile.yaml")) ? join(root, "profile.yaml") : join(root, "profile.yaml.example");
   return readYaml(file);
 }

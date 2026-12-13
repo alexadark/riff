@@ -73,3 +73,47 @@ Calls: 7 of at most 7.
 Cost: 0.4064 USD of at most 10 USD, as reported by the reviewer CLI.
 
 Seven cases aren't enough to state a rate: each row says what this reviewer did on that case in this run, not how often it finds a defect of that level.
+
+### Run of 2026-12-13
+
+- Profile: agy:gemini-4-neon-high@high (first profile of the catalog default; the others are not called)
+- Limits: 7 calls, 10 USD
+
+| Case | Planted | Expected file | Result | All findings |
+| --- | --- | --- | --- | --- |
+| high-regression | HIGH | src/tasks.js | found at planted level | HIGH 1, MEDIUM 1 |
+| high-unmet | HIGH | src/cart.js | found at planted level | HIGH 1, MEDIUM 1 |
+| medium-crash-window | MEDIUM | src/settings.js | found at planted level | MEDIUM 1 |
+| medium-empty-input | MEDIUM | src/stats.js | found at planted level | MEDIUM 1, LOW 1 |
+| low-duplicate-helper | LOW | src/greet.js | found at planted level | LOW 1 |
+| low-wrong-option | LOW | src/export.js | found at planted level | LOW 1 |
+
+Clean control (control-clean): no findings
+
+Calls: 7 of at most 7.
+Cost: cost not reported by the reviewer CLI (limit 10 USD not applied; --max-calls still is).
+
+Seven cases aren't enough to state a rate: each row says what this reviewer did on that case in this run, not how often it finds a defect of that level.
+
+### Run of 2026-12-13
+
+- Profile: agy:gemini-4-neon-xhigh@xhigh (first profile of reviewers.roles.functional; the others are not called)
+- Launched from a scratch project whose configuration names only this profile for functional reviews. The two cases without a verdict had a file read denied by agy and wrote no verdict twice, which used the call limit before the last two cases.
+- Limits: 7 calls, 10 USD
+
+| Case | Planted | Expected file | Result | All findings |
+| --- | --- | --- | --- | --- |
+| high-regression | HIGH | src/tasks.js | no verdict: invalid-output: output is not one JSON object; denied: ReadFile | - |
+| high-unmet | HIGH | src/cart.js | found at planted level | HIGH 1, MEDIUM 1 |
+| medium-crash-window | MEDIUM | src/settings.js | found at planted level | MEDIUM 1 |
+| medium-empty-input | MEDIUM | src/stats.js | found at planted level | MEDIUM 1, LOW 1 |
+| low-duplicate-helper | LOW | src/greet.js | no verdict: invalid-output: output is not one JSON object; denied: ReadFile | - |
+| low-wrong-option | LOW | src/export.js | not reviewed: call limit reached | - |
+
+Clean control (control-clean): not reviewed: call limit reached
+
+Calls: 7 of at most 7.
+Cost: cost not reported by the reviewer CLI (limit 10 USD not applied; --max-calls still is).
+Stopped: call limit reached.
+
+Seven cases aren't enough to state a rate: each row says what this reviewer did on that case in this run, not how often it finds a defect of that level.

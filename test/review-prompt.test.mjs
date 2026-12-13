@@ -15,7 +15,7 @@ test('a finding deferred to a security expert lets phases and delivery continue,
   assert.equal(record(root, review(root, '--type', 'discovery').record).status, 0);
   git(root, 'add', '--', 'docs/specs/readiness.json');
   commit(root, 'Dossier');
-  plan(root, { 'codex:gpt-6.1-sol': 'pass-with-high' });
+  plan(root, { 'agy:gemini-4-neon-high': 'pass-with-high' });
   validatedCandidate(root);
   const failed = review(root, '--type', 'security');
   assert.equal(record(root, failed.record.replace(/'<[^']*>'/g, "'Needs a threat model'")).status, 0);
@@ -129,17 +129,18 @@ const args = process.argv.slice(2);
 if (args[0] === '--version') { console.log(via + ' 0.0.0-fixed'); process.exit(0); }
 if (args[0] === 'login') process.exit(0);
 const dir = path.dirname(process.argv[1]);
-const prompt = fs.readFileSync(0, 'utf8');
+const prompt = via === 'agy' ? (args.find((arg) => arg.startsWith('--print=')) ?? '').slice('--print='.length) : fs.readFileSync(0, 'utf8');
 fs.appendFileSync(path.join(dir, 'fake-calls.log'), via + (prompt.includes('1. README contains feature') ? ' numbered' : ' plain') + '\\n');
 const body = fs.readFileSync(path.join(dir, 'fake-answer.json'), 'utf8');
 if (via === 'codex') fs.writeFileSync(args[args.indexOf('-o') + 1], body);
 else if (via === 'opencode') console.log(JSON.stringify({ type: 'text', part: { type: 'text', text: body } }));
+else if (via === 'agy') console.log(JSON.stringify({ status: 'SUCCESS', response: body }));
 else console.log(JSON.stringify({ is_error: false, result: body, structured_output: JSON.parse(body) }));
 `;
 
 function threeLinePhase() {
   const root = fixture();
-  for (const via of ['codex', 'opencode']) { write(root, `.fixture-home/fake-${via}`, FIXED); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
+  for (const via of ['codex', 'opencode', 'agy']) { write(root, `.fixture-home/fake-${via}`, FIXED); chmodSync(path.join(root, `.fixture-home/fake-${via}`), 0o755); }
   write(root, 'ROADMAP.yaml', { version: 1, project: { name: 'Fixture' }, phases: [{ id: 'a', title: 'Fixture a', outcome: 'README announces the feature', priority: 'P2', depends_on: [], done_when: LINES }] });
   git(root, 'add', '--', 'ROADMAP.yaml');
   commit(root, 'Three acceptance lines');
@@ -158,9 +159,9 @@ test('a passing functional answer that skips an acceptance line makes the review
   write(root, '.fixture-home/fake-answer.json', answer([line(1, 'met'), line(2, 'met')]));
   const result = cli(root, {}, 'review', 'run', '--type', 'functional');
   assert.notEqual(result.status, 0, result.text);
-  assert.match(result.text, /no reviewer in the chain could run: codex:gpt-6\.1-sol@medium \(invalid-output: .*one entry per done_when line/);
+  assert.match(result.text, /no reviewer in the chain could run: agy:gemini-4-neon-high@high \(invalid-output: .*one entry per done_when line/);
   // One retry, then the reviewer counts as unavailable; both calls saw the numbered frozen lines.
-  assert.deepEqual(calls(root), ['codex numbered', 'codex numbered']);
+  assert.deepEqual(calls(root), ['agy numbered', 'agy numbered']);
   assert.deepEqual(artifacts(root), []);
 });
 

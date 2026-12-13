@@ -75,7 +75,7 @@ riff install
 **2. Register the Claude Code plugin once per computer**, at the version `riff install` printed.
 
 ```sh
-claude plugin marketplace add ~/.riff/versions/0.5.1
+claude plugin marketplace add ~/.riff/versions/0.5.2
 ```
 
 **3. Connect your project.** It must already use Git; for a new folder, run `git init` first.

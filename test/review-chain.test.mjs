@@ -87,7 +87,8 @@ test('roles map each type to its own list, the older chain serves the other type
 
   const fresh = fixture();
   validatedCandidate(fresh);
-  assert.equal(review(fresh, '--type', 'functional').reviewer.id, `${CATALOG.reviewers.roles.functional[0].via}:${CATALOG.reviewers.roles.functional[0].model}@medium`);
+  // agy names the effort inside the model, so the label is the model's own level.
+  assert.equal(review(fresh, '--type', 'functional').reviewer.id, `${CATALOG.reviewers.roles.functional[0].via}:${CATALOG.reviewers.roles.functional[0].model}@high`);
 
   const root = fixture();
   configure(root, { roles: { security: [declared(root, 'pass', 'house-model', { effort: 'low' })] }, chain: [{ via: 'claude', model: 'claude-opus-5-5' }], effort: { default: 'high' } });

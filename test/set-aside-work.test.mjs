@@ -33,7 +33,7 @@ const commitAll = (root, message) => git(root, '-c', 'user.name=Fixture', '-c', 
 // `ignore` adds .gitignore lines, all committed before the roadmap is synchronized again.
 function project({ owns = {}, files = {}, ignore = [], failing = {}, contract = null } = {}) {
   const root = setupProject();
-  for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), FAILING);
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), FAILING);
   writeFileSync(path.join(root, '.fixture-home/fake-failing.json'), JSON.stringify(failing));
   let roadmap = readFileSync(path.join(root, 'ROADMAP.yaml'), 'utf8');
   for (const [id, list] of Object.entries(owns)) roadmap = roadmap.replace(`    owns: [src/${id}.txt]\n`, list ? `    owns: [${list.join(', ')}]\n` : '');

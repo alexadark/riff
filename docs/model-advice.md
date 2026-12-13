@@ -38,7 +38,8 @@ A request for advice alone stops before any work. The agent summarizes only the 
 The versioned [profile catalog](../riff/references/model-profiles.json) is the source of available profile definitions. The [model-routing contract](../riff/references/model-routing.md) explains how agents use it without duplicating a fixed table. It holds:
 
 - Anthropic profiles: Opus 5.5 at low, medium, high and xhigh effort, Sonnet 5.5 at low, medium and high, and Haiku 5.5 at medium and high. In Claude Code each one is a subagent named after it, such as `riff:sonnet-5-5-medium`, with its model and effort fixed. The Haiku ones are read-only.
-- OpenAI profiles: Luna for bounded units, Astra for dependent autonomous chains and ambiguous diagnosis, and Sol, which is the default reviewer model.
+- OpenAI profiles: Luna for bounded units, Astra for dependent autonomous chains and ambiguous diagnosis, and Sol, which a project can still declare as a reviewer.
+- Google profiles: Gemini 4 Neon at low, medium, high and xhigh, and Gemini 4 Hydrogen at medium and high, run through the agy CLI and read-only. Neon High is the default reviewer for every review type; XHigh is an option a project can declare.
 - DeepSeek profiles, which are conditional: they run on Ollama Cloud, not locally, and require explicit availability, data permission, and a stated quota or validated-quality benefit.
 
 Use High or XHigh only when a concrete reasoning difficulty justifies it. A long task, large phase, or redesign doesn't justify higher effort by itself.

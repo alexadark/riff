@@ -7,7 +7,7 @@ import { loadCatalog } from '../model-advice.mjs';
 import { noteReview, noteReviewerTimeout, openRunQuietly } from '../run.mjs';
 import { ARTIFACT_FIELDS, artifactProfile } from './artifact.mjs';
 import { parseVerdict } from './output.mjs';
-import { bridgeBinary, runnerFor } from './runners/index.mjs';
+import { bridgeBinary, canonicalFamily, runnerFor } from './runners/index.mjs';
 
 // Reviewer profiles, skips and budgets. Which reviewer judges which review type is data: `reviewers.roles`
 // of the project configuration, else its older `reviewers.chain`, else the defaults of the catalog file
@@ -49,6 +49,8 @@ export function reviewerConfig(config) {
     convergenceFromRound: Number.isInteger(custom.convergenceFromRound) && custom.convergenceFromRound > 1 ? custom.convergenceFromRound : DEFAULT_REVIEWERS.convergenceFromRound,
     maxFailedRounds: Number.isInteger(custom.maxFailedRounds) && custom.maxFailedRounds > 0 ? custom.maxFailedRounds : DEFAULT_REVIEWERS.maxFailedRounds,
     builderFamily: custom.builderFamily ?? null,
+    // When true, a reviewer of the builder's own family is skipped (reason `same-family`) instead of reviewing.
+    requireCrossFamily: custom.requireCrossFamily === true,
   };
 }
 
@@ -71,11 +73,17 @@ export function profileKey(entry) {
 }
 
 // The family of the agent asking for the review, so a same-family reviewer is labeled as such.
+// The family is the vendor's (runners/families.mjs): every spelling of one vendor names the same family.
 export function builderFamily(settings, env = process.env) {
-  if (settings.builderFamily) return settings.builderFamily;
+  if (settings.builderFamily) return canonicalFamily(settings.builderFamily);
   if (env.CLAUDECODE) return 'anthropic';
   if (Object.keys(env).some((key) => key.startsWith('CODEX_') && key !== 'CODEX_HOME')) return 'openai';
   return null;
+}
+
+// The family of a reviewer profile: the one it declares, else the one its runner reads from the model.
+export function reviewerFamily(entry, runner) {
+  return canonicalFamily(entry.family ?? runner?.family(entry) ?? null);
 }
 
 // Child CLIs must not believe they run inside the calling host session.
@@ -159,6 +167,9 @@ export function runReviewChain({ type, prompt, root, workdir = root, config, env
     if (!runner) { skip('unavailable', 'unsupported-via'); continue; }
     const invalid = runner.profileError?.(entry);
     if (invalid) { skip('unavailable', invalid); continue; }
+    const ownFamily = reviewerFamily(entry, runner);
+    // An unknown builder family can't be compared: the reviewer runs and the artifact says sameFamily null.
+    if (settings.requireCrossFamily && family && ownFamily === family) { skip('same-family', `same-family: ${family}`); continue; }
     // A review asked while no run is open skips nothing for an earlier timeout, and per-run budgets don't apply.
     const run = openRunQuietly(root);
     if (run?.skipped_reviewers?.[profile]) { skip(run.skipped_reviewers[profile]); continue; }
@@ -186,14 +197,13 @@ export function runReviewChain({ type, prompt, root, workdir = root, config, env
       continue;
     }
     if (run) noteReview(root, profile);
-    const reviewerFamily = entry.family ?? runner.family(entry);
     const cli = cliVersion(runner, entry, childEnvironment);
     const reviewer = {
       // The ID names the requested model unless the CLI reports that another one answered.
       id: outcome.substituted ? `${entry.via}:${outcome.model}@${label}` : id,
       independent: true,
-      family: reviewerFamily,
-      sameFamily: family ? family === reviewerFamily : null,
+      family: ownFamily,
+      sameFamily: family ? family === ownFamily : null,
       cli,
       skipped,
       model: outcome.model ?? entry.model,

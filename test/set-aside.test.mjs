@@ -120,7 +120,7 @@ const body = behavior === 'invalid'`);
 
 function project({ failing, contract }) {
   const root = setupProject();
-  for (const via of ['codex', 'claude', 'opencode']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), FAILING);
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) writeFileSync(path.join(root, `.fixture-home/fake-${via}`), FAILING);
   writeFileSync(path.join(root, '.fixture-home/fake-failing.json'), JSON.stringify(failing));
   if (contract) {
     const file = path.join(root, 'docs', 'specs', 'run-contract.json');

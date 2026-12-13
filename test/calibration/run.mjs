@@ -11,6 +11,7 @@ import { pathsFor, readJson } from '../../riff/lib/core/paths.mjs';
 import { profileKey, profilesFor, reviewerConfig, runReviewChain } from '../../riff/lib/review/chain.mjs';
 import { expectCriteria } from '../../riff/lib/review/output.mjs';
 import { buildPrompt, reviewDiff, reviewPhaseContext } from '../../riff/lib/review/prompt.mjs';
+import { runnerFor } from '../../riff/lib/review/runners/index.mjs';
 import { commandEnv, makeHome, modelEnv } from '../ab/isolation.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,7 @@ export const RATE_NOTE = "Seven cases aren't enough to state a rate: each row sa
 const LEVELS = ['HIGH', 'MEDIUM', 'LOW'];
 // Reasons the review chain gives for a reviewer that can't run at all: the run stops instead of trying the next case.
 const STOPPING = /^(cli-missing|not-logged-in|quota|model-unavailable|sandbox-unavailable|unsupported-via|invalid-profile|error: command not found)/;
-const BRIDGE_BINS = ['RIFF_REVIEW_CLAUDE_BIN', 'RIFF_REVIEW_CODEX_BIN', 'RIFF_REVIEW_OPENCODE_BIN'];
+const BRIDGE_BINS = ['RIFF_REVIEW_CLAUDE_BIN', 'RIFF_REVIEW_CODEX_BIN', 'RIFF_REVIEW_OPENCODE_BIN', 'RIFF_REVIEW_AGY_BIN'];
 // The reason the review chain gets for an invocation refused at the call limit.
 const CALL_LIMIT = 'call-limit';
 
@@ -69,7 +70,8 @@ export function realProfile(root, role) {
   const source = settings.roles[role]?.length ? `reviewers.roles.${role}` : settings.chain ? 'reviewers.chain' : 'the catalog default';
   const [profile] = profilesFor(settings, role);
   if (!profile) throw new Error(`no reviewer profile for ${role} in the configuration or the catalog`);
-  const effort = profile.effort ?? settings.effort[role] ?? settings.effort.default;
+  // A runner that names its own level (agy reads it from the model) labels the profile the way the review chain does.
+  const effort = runnerFor(profile.via)?.label?.(profile) ?? profile.effort ?? settings.effort[role] ?? settings.effort.default;
   return { config, profile, source, label: `${profileKey(profile)}@${effort}` };
 }
 

@@ -31,24 +31,50 @@ function createLock(lock) {
   finally { unlinkSync(temporary); }
 }
 
+// A lock that can't be read (permissions, a folder in its place, damaged content) is never removed: it may belong
+// to a live process. Only a lock that vanished meanwhile (ENOENT) lets the caller try again.
+function readLock(lock) {
+  let stat;
+  try { stat = lstatSync(lock); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new Error(`invalid RIFF lock (${error.code ?? error.message}); inspect it before recovery`);
+  }
+  let record = null;
+  try { record = JSON.parse(readFileSync(lock, 'utf8')); }
+  catch (error) { if (error.code === 'ENOENT') return null; }
+  if (!stat.isFile() || !Number.isInteger(record?.pid) || record.pid <= 0) throw new Error('invalid RIFF lock; inspect it before recovery');
+  return { stat, pid: record.pid };
+}
+
+// Whether a process is alive. EPERM means it exists but belongs to another user: alive.
+function processAlive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (probe) { if (probe.code === 'ESRCH') return false; if (probe.code === 'EPERM') return true; throw probe; }
+}
+
+/**
+ * Whether a live process holds the lock file. False when there is no lock or when the process that wrote it is gone
+ * (a crash left it; the next command that takes the lock removes it). A lock that can't be read counts as held.
+ * For commands that only need to know whether to wait, such as relink and the state folder migration.
+ */
+export function lockHeld(lock) {
+  try {
+    const held = readLock(lock);
+    return held ? processAlive(held.pid) : false;
+  } catch { return true; }
+}
+
 // Reads a lock another process holds. Busy when its process is alive; removed when the process is gone (a
 // crash left it), so the caller can try again.
 function inspectLock(lock) {
-  let stat;
-  let record;
-  try {
-    stat = lstatSync(lock);
-    record = JSON.parse(readFileSync(lock, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return;
-    record = null;
-  }
-  if (!stat.isFile() || !Number.isInteger(record?.pid) || record.pid <= 0) throw new Error('invalid RIFF lock; inspect it before recovery');
-  try {
-    process.kill(record.pid, 0);
-    throw Object.assign(new Error(`RIFF is busy in process ${record.pid}; retry after it finishes`), { code: BUSY });
-  } catch (probe) { if (probe.code !== 'ESRCH') throw probe; }
-  const current = lstatSync(lock);
+  const held = readLock(lock);
+  if (!held) return;
+  const { stat, pid } = held;
+  if (processAlive(pid)) throw Object.assign(new Error(`RIFF is busy in process ${pid}; retry after it finishes`), { code: BUSY });
+  let current;
+  try { current = lstatSync(lock); }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
   if (current.ino !== stat.ino || current.dev !== stat.dev) throw new Error('RIFF lock changed during recovery');
   unlinkSync(lock);
 }

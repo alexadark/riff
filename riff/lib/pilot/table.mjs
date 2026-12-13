@@ -460,19 +460,20 @@ export const ROWS = [
     action: 'stop',
     when: (facts) => {
       const unfinished = facts.state.phases.filter((phase) => !TERMINAL.has(phase.status));
-      const why = facts.end?.terminalError ?? (facts.end && !facts.end.trackedClean ? 'the tracked files differ from HEAD after the last phase' : null);
+      const why = facts.end?.terminalError ?? (facts.end && !facts.end.trackedClean ? 'the tracked files differ from HEAD after the last phase'
+        : facts.end?.untracked?.length ? `untracked files are left after the last phase (${facts.end.untracked.slice(0, 5).join(', ')}${facts.end.untracked.length > 5 ? ', ...' : ''}): commit them, remove them or ignore them before riff finish --check` : null);
       return { ...stop(`No row of the table covers this state${unfinished.length ? `: ${describe(unfinished)}` : ''}${why ? `; ${why}` : ''}. Nothing was guessed.`), facts: summary(facts) };
     },
   },
 ];
 
 // The end of a run: open, nothing active, nothing ready, every phase finished or set aside, the finished ones
-// with intact proof, and HEAD clean.
+// with intact proof, and HEAD clean with no untracked file, as riff finish --check requires.
 function finishedRun(facts) {
   if (!runOpen(facts) || activePhases(facts).length || readyPhase(facts) || !facts.end) return null;
   const aside = setAsidePhases(facts.state.phases);
   if (facts.state.phases.some((phase) => !TERMINAL.has(phase.status) && !aside.has(phase.id))) return null;
-  return facts.end.terminalError || !facts.end.trackedClean ? null : facts.end;
+  return facts.end.terminalError || !facts.end.trackedClean || facts.end.untracked?.length ? null : facts.end;
 }
 
 // How T-24 names a deferred entry's state and what it needs.

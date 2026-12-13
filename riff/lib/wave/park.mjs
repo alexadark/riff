@@ -156,12 +156,16 @@ function removeKeptUntracked(root, commit, files) {
  * decision of another active phase names stay where they are: `left` lists them, and the pre-commit gate and the
  * pilot name them (gates.stoppedWorkInCandidate).
  *
- * Returns `{ kept, untouched, unknown, unrecorded }`: `kept` is the record stored as `phase.keptWork`, or null when
+ * `exclude` names files that stay out of the kept commits and in the checkout as they are, such as the file a
+ * blocking finding is about: the pre-commit gate still refuses it, and the saved ref never holds it.
+ *
+ * Returns `{ kept, untouched, unknown, unrecorded, withheld }`: `kept` is the record stored as `phase.keptWork`, or null when
  * no work was kept; `untouched` the tracked files left because they already differed at the start; `unknown` the
  * untracked files left because the start of the phase wasn't recorded, and `unrecorded` the tracked files moved
- * without that record. Null when the work stays in the checkout.
+ * without that record; `withheld` the files of the phase's work left out by `exclude`. Null when the work stays in the
+ * checkout.
  */
-function separateWork(root, state, phase, status, setAside) {
+export function separateWork(root, state, phase, status, setAside, { exclude = [] } = {}) {
   const others = activePhases(state).filter((item) => item.id !== phase.id);
   const alone = !others.length;
   if (alone && !setAside) return null;
@@ -172,7 +176,10 @@ function separateWork(root, state, phase, status, setAside) {
   try { head = run('git', ['rev-parse', '--verify', '-q', 'HEAD'], { cwd: root }); } catch { return null; }
   const start = phase.checkoutAtStart ?? null;
   const unstaged = new Set(gitFiles(root, ['diff', '--name-only', '--no-renames']));
+  const excluded = new Set(exclude);
   let tracked = trackedChanges(root).filter((file) => inScope(file) && !riffOwn(root, file));
+  const withheld = tracked.filter((file) => excluded.has(file));
+  tracked = tracked.filter((file) => !excluded.has(file));
   const recorded = new Map((start?.changed ?? []).map((entry) => [entry.path, entry]));
   const untouched = contentOf(root, tracked.filter((file) => recorded.has(file)))
     .filter((entry) => entry.staged === recorded.get(entry.path).staged && entry.worktree === recorded.get(entry.path).worktree).map((entry) => entry.path);
@@ -183,10 +190,13 @@ function separateWork(root, state, phase, status, setAside) {
   const rewritten = new Set(listed.filter((file) => tracked.includes(file)));
   const untracked = listed.filter((file) => inScope(file) && !rewritten.has(file));
   const known = Array.isArray(start?.untracked) ? new Set(start.untracked) : null;
-  const created = known ? untracked.filter((file) => !known.has(file)) : [];
+  const fresh = known ? untracked.filter((file) => !known.has(file)) : [];
+  withheld.push(...fresh.filter((file) => excluded.has(file)));
+  const created = fresh.filter((file) => !excluded.has(file));
   const unknown = known ? [] : untracked;
   const files = [...tracked, ...created].sort();
-  if (!files.length) return { kept: null, untouched, unknown, unrecorded: [] };
+  withheld.sort();
+  if (!files.length) return { kept: null, untouched, unknown, unrecorded: [], withheld };
   const shared = (file) => others.some((item) => (item.owns ?? []).some((entry) => insideOwned(file, entry))
     || (item.decisions ?? []).some((decision) => decision.type === 'contract' && namesPath(decision.note, file)));
   const left = files.filter(shared);
@@ -214,16 +224,17 @@ function separateWork(root, state, phase, status, setAside) {
   const changed = removeKeptUntracked(root, commit, moved.filter((file) => created.includes(file)));
   return {
     kept: { ref, commit, staged, head, tree, stagedTree, files, moved: moved.filter((file) => !changed.includes(file)), left: [...left, ...changed], untracked: created, alone, at: now() },
-    untouched, unknown, unrecorded: start ? [] : movedTracked,
+    untouched, unknown, unrecorded: start ? [] : movedTracked, withheld,
   };
 }
 
 // What a stop says about the work it kept and the files it left.
-function separationText(id, { kept, untouched, unknown, unrecorded }) {
+export function separationText(id, { kept, untouched, unknown, unrecorded, withheld = [] }) {
   const out = [];
   if (kept) {
     out.push(`The staged work of ${id} is kept at ${kept.ref} (commit ${kept.commit.slice(0, 12)}, with its unstaged changes and untracked files; HEAD at the stop ${kept.head.slice(0, 12)}).${kept.moved.length ? ` Its files left the ${kept.alone ? 'checkout, which is back at HEAD for them' : 'shared candidate'}: ${kept.moved.join(', ')}.` : ''}${kept.left.length ? ` Left in the checkout, to take out by hand before the next commit: ${kept.left.join(', ')}.` : ''}`);
   }
+  if (withheld.length) out.push(`Left in the checkout and out of the kept commit, as the blocking finding is about it: ${withheld.join(', ')}. Fix it by hand; the pre-commit gate refuses it until then.`);
   if (untouched.length) out.push(`Left as they were when ${id} started: ${untouched.join(', ')}.`);
   if (unknown.length) out.push(`Left untracked, as RIFF has no record of the checkout when ${id} started: ${unknown.join(', ')}.`);
   if (unrecorded.length) out.push(`Without that record, a tracked change made before ${id} started can't be told from its work: check ${unrecorded.join(', ')} in the kept commit.`);

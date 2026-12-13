@@ -119,7 +119,7 @@ Ready work is selected by priority after its prerequisites are complete. Review 
 
 ## Reviews
 
-Reviews run through the Codex CLI by default, so a model from another family checks the work Claude Code builds. The catalog's default is `gpt-6.1-sol` through `codex` for all four review types; log the CLI in once with `codex login`. RIFF also knows the `claude` and `opencode` CLIs as reviewers, and runs any other program you declare with `"via": "command"`.
+Reviews run through the agy CLI by default, so a Gemini model, from another family than the Claude or Codex builder, checks the work. The catalog's default is `gemini-4-neon-high` through `agy` for all four review types; `gemini-4-neon-xhigh` stays in the catalog as an option a project can declare; sign the CLI in once with `agy login`. RIFF also knows the `claude`, `codex` and `opencode` CLIs as reviewers, and runs any other program you declare with `"via": "command"`.
 
 `riff review run` is implemented under [`riff/lib/review/`](../riff/lib/review/), with prompt templates and the output schema in [`riff/references/review-prompts/`](../riff/references/review-prompts/). The reviewer rules are in [reviewers](../riff/references/reviewers.md) and the artifact rules in [evidence](../riff/references/evidence.md#fresh-review-artifact).
 
@@ -128,7 +128,7 @@ Reviews run through the Codex CLI by default, so a model from another family che
 - **Fallback.** The next profile runs only when one can't: CLI missing, not logged in, quota, model unknown, timeout, output malformed twice, an earlier timeout in the open run, or a used budget. A negative review never triggers the next profile. When every profile is skipped, the command fails and lists each one with its reason.
 - **Verdict.** A HIGH or CRITICAL finding forces `fail`. A failed review can't be repeated on an unchanged candidate. Each review type gets two failed rounds by default (`reviewers.maxFailedRounds`).
 - **Artifact.** `.riff-data/reviews/`, with the reviewer that ran, the requested model, the CLI version, the route, the prompt fingerprint and the profiles skipped with their reasons. The agent runs the printed record command (`riff wave review ...`, `riff discovery review --evidence FILE` or `riff finish --review FILE`). A record command accepts only an unchanged artifact whose hash `riff review run` recorded, so a review written by a native subagent is refused; declare a reviewer route instead.
-- **Same family.** The builder's family comes from the host running the command, or from `reviewers.builderFamily`. The dashboard labels a same-family review.
+- **Same family.** The builder's family comes from the host running the command, or from `reviewers.builderFamily`. Families compare by vendor. The dashboard labels a same-family review; with `reviewers.requireCrossFamily: true` such a reviewer is skipped instead.
 - **Security deferral.** Phase-scoped findings already marked `expert_review` are passed to the reviewer so they aren't reported again unless the candidate makes them worse.
 
 Optional settings go under `reviewers` in `.riff-data/config.json`; without the key the catalog defaults apply, and `init` and `resync` don't write one. The shape, with per-type profiles, budgets and effort, is in [reviewers](../riff/references/reviewers.md#choosing-the-profiles-of-a-review-type). `riff doctor` checks that each reviewer CLI answers `--version`, without calling a model, and prints one line per budget.

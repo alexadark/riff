@@ -9,21 +9,21 @@ import { calls, cleanup, cli, commit, enroll, fixture, git, ok, plan, read, reco
 
 test.after(cleanup);
 
-test('a functional review from Sol produces an artifact the existing wave review command accepts', () => {
+test('a functional review from the default reviewer produces an artifact the existing wave review command accepts', () => {
   const root = fixture();
   validatedCandidate(root);
   const result = review(root, '--type', 'functional');
   assert.equal(result.status, 'pass');
-  assert.equal(result.reviewer.id, 'codex:gpt-6.1-sol@medium');
+  assert.equal(result.reviewer.id, 'agy:gemini-4-neon-high@high');
   assert.equal(result.reviewer.sameFamily, false);
-  assert.equal(result.reviewer.cli, 'codex-cli 0.0.0-fake');
+  assert.equal(result.reviewer.cli, '0.0.0-fake');
   assert.deepEqual(result.reviewer.skipped, []);
-  assert.deepEqual(calls(root), ['codex:gpt-6.1-sol prompt-ok']);
+  assert.deepEqual(calls(root), ['agy:gemini-4-neon-high prompt-ok']);
   const recorded = record(root, result.record);
   assert.equal(recorded.status, 0, recorded.text);
   const receipt = read(root, '.riff-data/receipts/a-functional.json');
-  assert.equal(receipt.reviewer.id, 'codex:gpt-6.1-sol@medium');
-  assert.equal(receipt.model, 'codex:gpt-6.1-sol');
+  assert.equal(receipt.reviewer.id, 'agy:gemini-4-neon-high@high');
+  assert.equal(receipt.model, 'agy:gemini-4-neon-high');
 });
 
 test('several review types run in parallel and each artifact is recordable; an unknown type is refused', () => {
@@ -31,8 +31,8 @@ test('several review types run in parallel and each artifact is recordable; an u
   validatedCandidate(root);
   const { reviews: results } = review(root, '--type', 'functional,security');
   assert.deepEqual(results.map((result) => [result.type, result.status, result.reviewer.id]), [
-    ['functional', 'pass', 'codex:gpt-6.1-sol@medium'],
-    ['security', 'pass', 'codex:gpt-6.1-sol@high'],
+    ['functional', 'pass', 'agy:gemini-4-neon-high@high'],
+    ['security', 'pass', 'agy:gemini-4-neon-high@high'],
   ]);
   assert.equal(calls(root).length, 2);
   for (const result of results) {
@@ -61,11 +61,11 @@ test('the phases of a batch are reviewed in parallel, each on its own owned path
 
 test('a blocking finding fails the review even when the model says pass, without falling back or parking the phase, and the unchanged candidate cannot be re-reviewed', () => {
   const root = fixture();
-  plan(root, { 'codex:gpt-6.1-sol': 'pass-with-high' });
+  plan(root, { 'agy:gemini-4-neon-high': 'pass-with-high' });
   validatedCandidate(root);
   const result = review(root, '--type', 'security');
   assert.equal(result.status, 'fail');
-  assert.equal(result.reviewer.id, 'codex:gpt-6.1-sol@high');
+  assert.equal(result.reviewer.id, 'agy:gemini-4-neon-high@high');
   assert.deepEqual(result.reviewer.skipped, []);
   assert.equal(calls(root).length, 1);
   assert.match(result.record, /--severity HIGH --what-could-happen/);
@@ -79,7 +79,7 @@ test('a blocking finding fails the review even when the model says pass, without
 test('discovery and delivery artifacts are accepted by their record commands, and a third failed dossier round is refused', () => {
   const root = fixture();
   enroll(root);
-  plan(root, { 'codex:gpt-6.1-sol': 'pass-with-high' });
+  plan(root, { 'agy:gemini-4-neon-high': 'pass-with-high' });
   for (let round = 1; round <= 2; round += 1) {
     const failed = review(root, '--type', 'discovery');
     assert.equal(failed.status, 'fail');
@@ -104,10 +104,10 @@ test('discovery and delivery artifacts are accepted by their record commands, an
   ok(fresh, 'improve', 'record', '--phase', 'a', '--file', '.riff-data/a-improvements.json');
   ok(fresh, 'wave', 'complete', 'a', '--commit', 'HEAD');
   const delivery = review(fresh, '--type', 'delivery');
-  assert.equal(delivery.reviewer.id, 'codex:gpt-6.1-sol@high');
+  assert.equal(delivery.reviewer.id, 'agy:gemini-4-neon-high@high');
   const recorded = record(fresh, delivery.record);
   assert.equal(recorded.status, 0, recorded.text);
-  assert.equal(read(fresh, '.riff-data/state.json').deliveryReview.reviewer.id, 'codex:gpt-6.1-sol@high');
+  assert.equal(read(fresh, '.riff-data/state.json').deliveryReview.reviewer.id, 'agy:gemini-4-neon-high@high');
 });
 
 // A reviewer CLI that, while it reviews, lets another process take the state lock: it writes the lock of the
@@ -118,11 +118,11 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const dir = path.dirname(process.argv[1]);
 const args = process.argv.slice(2);
-if (args[0] === 'exec') {
-  const root = args[args.indexOf('-C') + 1];
-  fs.writeFileSync(path.join(root, '.riff-data', 'write.lock'), JSON.stringify({ pid: Number(fs.readFileSync(path.join(dir, 'holder.pid'), 'utf8')), at: new Date().toISOString() }));
+// The default reviewer CLI reviews in the folder it is started in, with the prompt as its --print value.
+if (args.some((arg) => arg.startsWith('--print='))) {
+  fs.writeFileSync(path.join(process.cwd(), '.riff-data', 'write.lock'), JSON.stringify({ pid: Number(fs.readFileSync(path.join(dir, 'holder.pid'), 'utf8')), at: new Date().toISOString() }));
 }
-const result = spawnSync(path.join(dir, 'fake-codex'), args, { input: args[0] === 'exec' ? fs.readFileSync(0) : '', stdio: ['pipe', 'inherit', 'inherit'] });
+const result = spawnSync(path.join(dir, 'fake-agy'), args, { stdio: ['ignore', 'inherit', 'inherit'] });
 process.exit(result.status ?? 1);
 `;
 
@@ -135,15 +135,15 @@ test('review run records the hash of its artifact in the state, and when the loc
   assert.deepEqual(readdirSync(path.join(root, '.riff-data/pending-review-hashes')), []);
   // No open run, so nothing but the end of the review needs the lock.
   ok(root, 'run', 'close');
-  write(root, '.fixture-home/lock-taking-codex', LOCK_TAKING_REVIEWER);
-  chmodSync(path.join(root, '.fixture-home/lock-taking-codex'), 0o755);
+  write(root, '.fixture-home/lock-taking-agy', LOCK_TAKING_REVIEWER);
+  chmodSync(path.join(root, '.fixture-home/lock-taking-agy'), 0o755);
   const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore' });
   const exited = once(holder, 'exit');
   let busy;
   try {
     write(root, '.fixture-home/holder.pid', String(holder.pid));
     // The child `riff review run` starts for each review; the parent passes its result through.
-    busy = cli(root, { RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_CODEX_BIN: path.join(root, '.fixture-home/lock-taking-codex') }, 'review', 'run', '--type', 'functional');
+    busy = cli(root, { RIFF_REVIEW_CHILD: '1', RIFF_REVIEW_AGY_BIN: path.join(root, '.fixture-home/lock-taking-agy') }, 'review', 'run', '--type', 'functional');
   } finally { holder.kill(); }
   await exited;
   assert.equal(busy.status, 75, busy.text);

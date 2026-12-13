@@ -97,7 +97,7 @@ async function jobEnded(dir) {
 // Stand-in reviewer CLIs that take `seconds` before answering like the fixture's own.
 function slowReviewers(root, seconds) {
   const env = {};
-  for (const via of ['codex', 'claude', 'opencode']) {
+  for (const via of ['codex', 'claude', 'opencode', 'agy']) {
     const file = path.join(root, '.fixture-home', `slow-${via}`);
     writeFileSync(file, `#!/bin/sh\ncase "$1" in --version) ;; *) sleep ${seconds};; esac\nexec "${path.join(root, '.fixture-home', `fake-${via}`)}" "$@"\n`);
     chmodSync(file, 0o755);

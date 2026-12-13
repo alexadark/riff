@@ -44,6 +44,7 @@ export function commandEnv(dir, home) {
     RIFF_REVIEW_CODEX_BIN: disabled,
     RIFF_REVIEW_OPENCODE_BIN: disabled,
     RIFF_REVIEW_CLAUDE_BIN: disabled,
+    RIFF_REVIEW_AGY_BIN: disabled,
   };
 }
 

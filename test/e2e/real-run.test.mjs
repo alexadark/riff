@@ -35,6 +35,8 @@ function machine({ installed, plan = {} }) {
   const bin = path.join(dir, 'bin');
   for (const sub of ['bin', 'home', 'tmp']) mkdirSync(path.join(dir, sub));
   for (const { name } of HOSTS) writeFileSync(path.join(bin, name), installed ? STANDIN : missing(name), { mode: 0o755 });
+  // The default reviewer CLI is not a host: it is there whenever the hosts are.
+  writeFileSync(path.join(bin, 'agy'), installed ? STANDIN : missing('agy'), { mode: 0o755 });
   writeFileSync(path.join(bin, 'fake-plan.json'), JSON.stringify(plan));
   return dir;
 }

@@ -1,13 +1,15 @@
 {
-  "version": "2026-10-19.1",
+  "version": "2026-12-13.1",
   "status": "Proposed reliability-first policy, not a locally validated performance ranking.",
   "objective": "Correct end-to-end completion first, minimal avoidable human intervention second, then total consumption and elapsed time including retries. Advice selects a primary model, not a mandatory orchestrator plus worker.",
+  "providers": ["anthropic", "google", "ollama", "openai"],
   "rules": [
     "Account for supplied subscription context before API list prices: compare included capacity, interruption risk, switching cost and task quality. Already-paid plan prices are not per-task charges or cross-provider quota ratios. Opus has independent evidence for strong knowledge work and competitive terminal coding, but higher-effort token use can be substantial; do not extrapolate Max benchmarks to Medium or Pro endurance.",
     "Claude Opus 5.5 is a candidate for coding and knowledge work when Anthropic execution is allowed. It runs in Claude Code or a verified Anthropic-compatible runtime, with its own access and consumption; a catalog entry never proves that the current host can run it. Start at Medium; raise effort for demonstrated difficulty. Provider evaluations are not a local ranking against other models.",
     "Evaluate reasoning difficulty separately from dependent steps, desired autonomy, automatic error detection and late-error cost. Duration, prompt length and repository size alone do not determine the model.",
     "Many independent transformations with schema validation may remain Luna work. Ordinary code spanning data, permissions, interface and integration without supervision can justify Astra Medium.",
-    "No provider is preferred by default: the project's configured primary model handles ordinary use. Within OpenAI, Luna handles bounded units and Astra dependent autonomous chains and ambiguous diagnosis. Sol (gpt-6.1-sol) is used only as the reviewer fallback when Astra can't run. These are hypotheses to validate on the actual workflow, not guaranteed win rates.",
+    "No provider is preferred by default: the project's configured primary model handles ordinary use. Within OpenAI, Luna handles bounded units and Astra dependent autonomous chains and ambiguous diagnosis. Sol (gpt-6.1-sol) is no longer a default reviewer; a project can still declare it. These are hypotheses to validate on the actual workflow, not guaranteed win rates.",
+    "Gemini 4 Neon runs through the agy CLI (via agy) and is the default independent reviewer: High for functional and discovery reviews, XHigh for security and delivery reviews. The effort is part of the model name. It is a different family from the Claude and Codex builders. Its calibration against the reference reviewer is recorded by test/calibration; a catalog entry never proves that the agy CLI is installed or signed in.",
     "High and XHigh require a concrete reasoning difficulty, not a generic reliability premium. Escalate for a bounded problem and return after resolution. Missing tools, permissions or evidence are not fixed by more reasoning.",
     "Preserve explicit model and destination restrictions. Never infer that a catalog entry proves account access or effective runtime identity. Mark availability unknown unless checked.",
     "DeepSeek is conditional Ollama Cloud, not local execution or included Codex usage. Require availability, data admissibility and a concrete quota-saving or locally validated benefit. Max benchmarks do not establish Low/High reliability via Ollama.",
@@ -26,6 +28,12 @@
     {"id":"sonnet_5_5_high","model":"claude-sonnet-5-5","effort":"high","provider":"anthropic","usage":"A bounded change with a specific difficulty Sonnet Medium did not resolve. Return to Medium afterwards; switch to Opus for dependent autonomous work. Requires eligible data and verified model access in Claude Code or an Anthropic-compatible runtime."},
     {"id":"haiku_5_5_medium","model":"claude-haiku-5-5","effort":"medium","readOnly":true,"provider":"anthropic","usage":"Read-only fan-out: reading, searching, exact extraction, classification and short summaries with output that is easy to check. Start here rather than at Low, which skips searches and checks more often in long agent prompts; never for architecture, sensitive judgment or code changes. Requires eligible data and verified model access in Claude Code or an Anthropic-compatible runtime."},
     {"id":"haiku_5_5_high","model":"claude-haiku-5-5","effort":"high","readOnly":true,"provider":"anthropic","usage":"Longer read-only exploration across many files or sources where Haiku Medium missed relevant material. Same limits: no architecture, sensitive judgment or code changes. Requires eligible data and verified model access in Claude Code or an Anthropic-compatible runtime."},
+    {"id":"gemini_4_neon_low","model":"gemini-4-neon-low","effort":"low","readOnly":true,"provider":"google","usage":"Short read-only checks, classification and exact extraction through the agy CLI when a Google model is allowed. Easily checked output only; no architecture, sensitive judgment or code changes."},
+    {"id":"gemini_4_neon_medium","model":"gemini-4-neon-medium","effort":"medium","readOnly":true,"provider":"google","usage":"Bounded reading, synthesis of supplied excerpts and small well-specified checks through the agy CLI. A candidate second opinion when a review needs to stay cheap; escalate to High for a phase review."},
+    {"id":"gemini_4_neon_high","model":"gemini-4-neon-high","effort":"high","readOnly":true,"provider":"google","usage":"Default reviewer for all four review types (functional, security, delivery, discovery) through the agy CLI, read-only and sandboxed. Independent of the Claude and Codex builders. Judges done_when lines against the candidate; its local calibration score is recorded by test/calibration, not assumed from provider benchmarks."},
+    {"id":"gemini_4_neon_xhigh","model":"gemini-4-neon-xhigh","effort":"xhigh","readOnly":true,"provider":"google","usage":"Optional deeper reviewer through the agy CLI, read-only and sandboxed. Not a default: in local calibration (2026-12-12) two of five cases ended without a verdict because agy denied a file read. Expect longer runs and more tokens than High; check it on the actual workflow before declaring it."},
+    {"id":"gemini_4_hydrogen_medium","model":"gemini-4-hydrogen-medium","effort":"medium","readOnly":true,"provider":"google","usage":"Conditional Gemini 4 Hydrogen option through the agy CLI for read-only synthesis or a second review opinion. No local calibration yet: validate on the actual workflow before relying on it."},
+    {"id":"gemini_4_hydrogen_high","model":"gemini-4-hydrogen-high","effort":"high","readOnly":true,"provider":"google","usage":"Conditional Gemini 4 Hydrogen option through the agy CLI for a harder read-only diagnosis or review. No local calibration yet: validate on the actual workflow before relying on it."},
     {"id":"luna_low","model":"gpt-6-luna","effort":"low","provider":"openai","usage":"Short translation, titles, simple rephrasing, classification, exact extraction or locating a known file. Low ambiguity and easily checked output. No architecture or sensitive judgment."},
     {"id":"luna_medium","model":"gpt-6-luna","effort":"medium","provider":"openai","usage":"Bounded inventory, extraction with several constraints or a small known-cause fix with a clear test. A long document alone does not require a larger model for mechanical work."},
     {"id":"luna_high","model":"gpt-6-luna","effort":"high","provider":"openai","usage":"Substantial but bounded implementation with stable contracts, multistep logic and observable tests. A verifiable unit, not the default owner of a long unsupervised integration chain. No unresolved product, permissions or architecture decisions."},
@@ -46,30 +54,30 @@
         "bounded-change": "opus_5_5_low",
         "whole-phase": "opus_5_5_medium",
         "hard-diagnosis": "opus_5_5_high",
-        "functional-review": "sol_medium",
-        "security-review": "sol_high",
-        "delivery-review": "sol_high",
-        "discovery-review": "sol_medium"
+        "functional-review": "gemini_4_neon_high",
+        "security-review": "gemini_4_neon_high",
+        "delivery-review": "gemini_4_neon_high",
+        "discovery-review": "gemini_4_neon_high"
       },
       "codex": {
         "read": "luna_high",
         "bounded-change": "luna_high",
         "whole-phase": "astra_medium",
         "hard-diagnosis": "astra_high",
-        "functional-review": "sol_medium",
-        "security-review": "sol_high",
-        "delivery-review": "sol_high",
-        "discovery-review": "sol_medium"
+        "functional-review": "gemini_4_neon_high",
+        "security-review": "gemini_4_neon_high",
+        "delivery-review": "gemini_4_neon_high",
+        "discovery-review": "gemini_4_neon_high"
       }
     }
   },
   "reviewers": {
-    "usage": "Default reviewer profiles per review type, used when the project configuration has neither reviewers.roles for the type nor reviewers.chain. Profiles are tried in order. DeepSeek left this list by decision DEC-012; a project can still declare it.",
+    "usage": "Default reviewer profiles per review type, used when the project configuration has neither reviewers.roles for the type nor reviewers.chain. Profiles are tried in order. DeepSeek left this list by decision DEC-012 and Sol (via codex) left it on 2026-12-13; a project can still declare either.",
     "roles": {
-      "functional": [{ "via": "codex", "model": "gpt-6.1-sol" }],
-      "security": [{ "via": "codex", "model": "gpt-6.1-sol" }],
-      "delivery": [{ "via": "codex", "model": "gpt-6.1-sol" }],
-      "discovery": [{ "via": "codex", "model": "gpt-6.1-sol" }]
+      "functional": [{ "via": "agy", "model": "gemini-4-neon-high" }],
+      "security": [{ "via": "agy", "model": "gemini-4-neon-high" }],
+      "delivery": [{ "via": "agy", "model": "gemini-4-neon-high" }],
+      "discovery": [{ "via": "agy", "model": "gemini-4-neon-high" }]
     }
   },
   "sources": [

@@ -171,6 +171,24 @@ const serverSkip = !bunInstalled
 // CI installs Bun and the dashboard dependencies: there a skip means the setup step is gone, so it fails instead.
 if (serverSkip && process.env.CI) test('the dashboard server tests run in CI', () => assert.fail(`${serverSkip}; the CI workflow must install Bun and the dashboard dependencies`));
 
+test('the dashboard names the phase riff next would start, not the first phase marked ready', { skip: !bunInstalled && 'Bun is not installed on this machine' }, () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'riff-dashboard-next-')));
+  scratch.push(root);
+  mkdirSync(path.join(root, '.riff-data'), { recursive: true });
+  // `waiting` comes first and is marked ready, but its dependency isn't completed; `urgent` outranks `later`.
+  const phases = [
+    { id: 'waiting', title: 'Waiting', status: 'ready', priority: 'P0', depends_on: ['later'] },
+    { id: 'later', title: 'Later', status: 'ready', priority: 'P2' },
+    { id: 'urgent', title: 'Urgent', status: 'ready', priority: 'P0' },
+  ];
+  writeFileSync(path.join(root, '.riff-data', 'state.json'), `${JSON.stringify({ version: 1, phases })}\n`);
+  const script = `import { parseProjectState } from ${JSON.stringify(path.join(dashboardRoot, 'parsers', 'state.ts'))}; console.log(JSON.stringify(parseProjectState(${JSON.stringify(root)})));`;
+  const result = spawnSync('bun', ['-e', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const state = JSON.parse(result.stdout.trim().split('\n').pop());
+  assert.equal(state.next_action, 'Run the next ready phase: urgent - Urgent.');
+});
+
 function otherAddress() {
   const candidates = Object.values(networkInterfaces()).flat().filter((entry) => entry && !entry.internal);
   return candidates.find((entry) => entry.family === 'IPv4')?.address
@@ -203,7 +221,7 @@ describe('dashboard server', { skip: serverSkip }, () => {
         res.on('end', () => {
           let json = null;
           try { json = JSON.parse(text); } catch { /* not JSON */ }
-          resolve({ status: res.statusCode, json });
+          resolve({ status: res.statusCode, json, headers: res.headers });
         });
       });
       req.on('error', reject);
@@ -326,6 +344,30 @@ describe('dashboard server', { skip: serverSkip }, () => {
     const body = { status: 'resolved', revision: 'revision', note: 'Checked by hand' };
     await assertRefusals('POST', route, body);
     assert.equal((await call('POST', route, fromPage(body))).status, 404);
+  });
+
+  test('the raw view of a phase gets each phase file with its content, and the plan preview runs sandboxed', async () => {
+    const project = roadmapProject('canonical');
+    const folder = path.join(project, '.riff-data', 'dashboard', 'phases', '1-catalog-page');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, 'PLAN.md'), '# Plan\n\nShip the catalog.\n');
+    writeFileSync(path.join(folder, 'SUMMARY.md'), '# Summary\n\nShipped.\n');
+    mkdirSync(path.join(project, '.planning', 'preview'), { recursive: true });
+    writeFileSync(path.join(project, '.planning', 'preview', 'plan-preview.html'), '<!doctype html><script>fetch("/api/projects")</script>');
+    assert.equal((await call('POST', '/api/projects', fromPage({ path: project }))).status, 200);
+    const slug = encodeURIComponent(path.basename(project).toLowerCase());
+    const detail = await call('GET', `/api/projects/${slug}/phase/1`);
+    assert.equal(detail.status, 200, JSON.stringify(detail.json));
+    const files = Object.fromEntries(detail.json.raw_files.map((file) => [file.path, file.content]));
+    assert.equal(files['.riff-data/dashboard/phases/1-catalog-page/PLAN.md'], '# Plan\n\nShip the catalog.\n');
+    assert.equal(files['.riff-data/dashboard/phases/1-catalog-page/SUMMARY.md'], '# Summary\n\nShipped.\n');
+    assert.ok(detail.json.raw_paths.plan.endsWith('PLAN.md'));
+    const preview = await call('GET', `/api/projects/${slug}/preview`);
+    assert.equal(preview.status, 200);
+    assert.match(preview.headers['content-security-policy'], /(^|;\s*)sandbox allow-scripts(;|$)/);
+    assert.match(preview.headers['content-security-policy'], /connect-src 'none'/);
+    assert.doesNotMatch(preview.headers['content-security-policy'], /allow-same-origin/);
+    await call('DELETE', `/api/projects/${slug}`, fromPage({}));
   });
 
   test('decide an improvement: refuses another origin or a body that is not JSON, and passes the page request on', async () => {
