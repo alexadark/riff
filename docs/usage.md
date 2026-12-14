@@ -187,7 +187,7 @@ RIFF uses the saved progress to resume active work or select the next ready step
 
 Validations and reviews run in detached jobs. If the session is cut while one runs, the job keeps going, and the next session picks up its result instead of starting it again. In Terminal, `riff review status` and `riff wave validate PHASE --status` report such a job or print its result. One session drives a run at a time: while the driving session is alive and was active in the last 15 minutes, `riff next` stops in any other session and names it. `riff run status` shows the open run, and `riff run close` closes it.
 
-Each phase keeps a checkpoint with decisions, evidence pointers and the next action. Claude Code keeps its own compaction; RIFF sets the project's compaction window to 400,000 tokens unless you already set one, and injects the active phase context again after a compaction or `/clear`. RIFF doesn't create a new session per phase or run an external relaunch loop. If the session stops, return with `/riff:wave`. A checkpoint is checked against current files before its evidence is reused.
+Each phase keeps a checkpoint with decisions, evidence pointers and the next action. Claude Code keeps its own compaction; RIFF sets the project's compaction window to 300,000 tokens unless you already set a lower one, and injects the active phase context again after a compaction or `/clear`. RIFF doesn't create a new session per phase or run an external relaunch loop. If the session stops, return with `/riff:wave`. A checkpoint is checked against current files before its evidence is reused.
 
 ## Make a small change
 

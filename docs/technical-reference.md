@@ -16,7 +16,7 @@ This page keeps installation internals and contributor references out of the get
 | `taste.md`, `taste/` | Shared project conventions, selective topic loading and frontend direction. |
 | `references/taste/stacks/` | Project-owned, source-backed stack research from `learn-stack`. |
 | `.riff-cli` | Symlink to an installed version, `<riff home>/versions/<version>/`. The RIFF home is `~/.riff`, or the folder named by `RIFF_HOME`. `riff init` and `riff resync` never point it at a working checkout. |
-| `.claude/settings.local.json` | RIFF hooks merged with existing ones, `autoCompactWindow: 400000` unless a value is already set, the `riff` plugin enabled and its marketplace pointed at the installed version the project uses (resync removes the retired `riff-cockpit`). Machine-local. |
+| `.claude/settings.local.json` | RIFF hooks merged with existing ones, `autoCompactWindow: 300000` unless a lower value is already set, the `riff` plugin enabled and its marketplace pointed at the installed version the project uses (resync removes the retired `riff-cockpit`). Machine-local. |
 | `.riff-data/config.json` | Project preferences, the optional `reviewers` and `workers` settings, and the recorded Codex hook approval. |
 | `.riff-data/state.json` | Current phase state, written only through the RIFF CLI. |
 | `.riff-data/events.ndjson` | Short append-only event stream. |
@@ -35,7 +35,7 @@ This page keeps installation internals and contributor references out of the get
 - **Skills.** The `riff` plugin, from the marketplace in [`riff/.claude-plugin/marketplace.json`](../riff/.claude-plugin/marketplace.json), exposes the skills as `/riff:start`, `/riff:wave` and so on. Register the marketplace once per machine at the installed version, `claude plugin marketplace add ~/.riff/versions/<version>`; `riff doctor` prints the exact command when it's missing or points elsewhere. Every skill is listed except `deep-audit`, which routes to a scanner only Codex provides.
 - **Model profiles.** Each Anthropic profile of the [catalog](../riff/references/model-profiles.json) is a subagent in [`riff/agents/`](../riff/agents/), such as `riff:opus-5-5-medium`, with its model and effort fixed. Read-only profiles (the Haiku ones) only get `Read`, `Grep` and `Glob`.
 - **Hooks.** In `.claude/settings.local.json`. `SessionStart` injects the RIFF context on startup, resume, `/clear` and compaction. RIFF never edits the project's `CLAUDE.md`.
-- **Compaction.** `autoCompactWindow` is set to 400,000 tokens. `riff doctor` warns when no value is found (Claude Code would then compact near 967K) or when the value found is higher.
+- **Compaction.** `autoCompactWindow` is set to 300,000 tokens. `riff doctor` warns when no value is found (Claude Code would then compact near 967K) or when the value found is higher.
 
 The plugin definitions expose skills; they aren't separate execution engines. Newly registered skills are exposed through the normal `riff init` and `riff resync` paths. Existing sessions keep the instructions loaded when they opened, so a newly exposed skill requires a fresh session. There is no separate consumer migration step.
 

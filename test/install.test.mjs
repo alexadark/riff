@@ -300,12 +300,12 @@ test('init installs Claude Code settings locally, preserves user choices and sta
   const settingsFile = path.join(root, '.claude', 'settings.local.json');
   mkdirSync(path.dirname(settingsFile));
   const userHook = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo mine' }] };
-  writeJson(settingsFile, { permissions: { allow: ['Bash(npm test)'] }, autoCompactWindow: 300000, enabledPlugins: { 'riff-cockpit@riff': false }, hooks: { PreToolUse: [userHook] } });
+  writeJson(settingsFile, { permissions: { allow: ['Bash(npm test)'] }, autoCompactWindow: 250000, enabledPlugins: { 'riff-cockpit@riff': false }, hooks: { PreToolUse: [userHook] } });
   runCli(root, 'init', '--project-root', root, '--non-interactive');
   runCli(root, 'resync');
   const settings = JSON.parse(readFileSync(settingsFile, 'utf8'));
   assert.deepEqual(settings.permissions, { allow: ['Bash(npm test)'] });
-  assert.equal(settings.autoCompactWindow, 300000, 'a lower user window is kept');
+  assert.equal(settings.autoCompactWindow, 250000, 'a lower user window is kept');
   assert.deepEqual(settings.enabledPlugins, { 'riff@riff': true }, 'resync drops the retired cockpit plugin');
   assert.deepEqual(settings.hooks.PreToolUse[0], userHook);
   const managed = Object.values(settings.hooks).flat().flatMap((group) => group.hooks).filter((hook) => hook.command.includes('riff-managed-hook:'));
@@ -315,16 +315,18 @@ test('init installs Claude Code settings locally, preserves user choices and sta
   assert.match(readFileSync(path.join(root, '.git', 'info', 'exclude'), 'utf8'), /^\.claude\/settings\.local\.json$/m);
   const doctor = () => spawnSync(process.execPath, [CLI, 'doctor'], { cwd: root, encoding: 'utf8', env: { ...process.env, HOME: path.join(root, '.home'), CLAUDE_CODE_AUTO_COMPACT_WINDOW: '' } }).stdout;
   assert.match(doctor(), /OK {4}Claude Code hooks: 6 managed groups/);
-  assert.match(doctor(), /OK {4}Claude Code compaction: 300000/);
+  assert.match(doctor(), /OK {4}Claude Code compaction: 250000/);
   assert.match(doctor(), /WARN {2}Claude Code plugin: marketplace riff not registered; once per machine run: claude plugin marketplace add /);
   assert.deepEqual(settings.extraKnownMarketplaces, { riff: { source: { source: 'directory', path: installedRoot(root) } } }, 'the marketplace points at the installed copy');
   writeJson(path.join(root, '.home', '.claude', 'plugins', 'known_marketplaces.json'), { riff: { source: { source: 'directory', path: installedRoot(root) }, installLocation: installedRoot(root) } });
   assert.match(doctor(), /OK {4}Claude Code plugin: marketplace riff/);
   writeJson(settingsFile, { ...settings, autoCompactWindow: 900000 });
   assert.match(doctor(), /WARN {2}Claude Code compaction: 900000/);
+  runCli(root, 'resync');
+  assert.equal(JSON.parse(readFileSync(settingsFile, 'utf8')).autoCompactWindow, 300000, 'resync lowers a window above the RIFF window');
   const fresh = fixture();
   runCli(fresh, 'init', '--project-root', fresh, '--non-interactive');
-  assert.equal(JSON.parse(readFileSync(path.join(fresh, '.claude', 'settings.local.json'), 'utf8')).autoCompactWindow, 400000);
+  assert.equal(JSON.parse(readFileSync(path.join(fresh, '.claude', 'settings.local.json'), 'utf8')).autoCompactWindow, 300000);
 });
 
 test('resync refuses a pre-rename state link to another checkout instead of creating empty state', () => {

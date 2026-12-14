@@ -692,7 +692,7 @@ riff doctor</pre><span class="copy-status" role="status"></span></div>
 <ul>
 <li>RIFF's automatic checks, as hooks merged with the ones you already have;</li>
 <li>the <code>riff</code> plugin switched on for the project, with its marketplace pointed at the version the project uses;</li>
-<li>compaction at 400,000 tokens.</li>
+<li>compaction at 300,000 tokens.</li>
 </ul>
 <p>It also creates <code>.riff-cli</code>, a link to the installed version of RIFF, and <code>.riff-data/</code>, the project's RIFF state. These files are specific to your computer and stay out of Git. RIFF never edits your project's <code>CLAUDE.md</code>.</p>
 <h3 class="subhead">5. Open the project in Claude Code</h3>
@@ -950,7 +950,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <h3 class="subhead">The final report and metrics</h3>
 <p>When every phase is finished or set aside, <code>riff finish --check</code> writes one final report per run under <code>.riff-data/final-reports/</code>: one line per phase (completed, accepted as best attempt with its question, accepted by you, or set aside with its cause), then the deferred queue, the gestures due at the end of the run, and the run's figures. <code>riff metrics</code> prints those figures at any time: stops that needed a human and how long they waited, reviews by reviewer and type, and phases completed the first time. It calls no model and writes nothing. <a href="https://github.com/alexadark/riff/blob/main/docs/metrics.md">Run metrics</a>.</p>
 <h3 class="subhead">Long sessions and compaction</h3>
-<p>Each phase keeps a checkpoint with decisions, evidence pointers and the next action. The host compacts the conversation when it grows. In Claude Code, RIFF sets compaction at 400,000 tokens for the project instead of the default near the full context, and <code>riff doctor</code> warns when the setting is missing or higher. After a compaction or a <code>/clear</code>, a hook injects the active phase, its checkpoint and the next action again, read from the saved state. RIFF doesn't start a new session per phase or relaunch a stopped one.</p>
+<p>Each phase keeps a checkpoint with decisions, evidence pointers and the next action. The host compacts the conversation when it grows. In Claude Code, RIFF sets compaction at 300,000 tokens for the project instead of the default near the full context, and <code>riff doctor</code> warns when the setting is missing or higher. After a compaction or a <code>/clear</code>, a hook injects the active phase, its checkpoint and the next action again, read from the saved state. RIFF doesn't start a new session per phase or relaunch a stopped one.</p>
 <h3 class="subhead">What the dashboard reads</h3>
 <p>The shared dashboard is a local Bun application. It reads registered projects, their plans, and saved progress. It also shows explanations written before a phase and updated with verified results after completion. It doesn't call Codex or Claude, use an AI API, or execute a wave. It writes project state only through two RIFF commands: observation triage and improvement decisions. For the functional and security reviews, it shows the reviewer that ran, a <strong>same model family</strong> label when the reviewer shares the builder's family, and any fallback.</p>
 <p>The usual address is <code>http://127.0.0.1:4000</code>. This documentation page is a separate manual; it is not the live project dashboard.</p>
@@ -995,7 +995,7 @@ appears in the list. I expected to see it immediately.</pre><span class="copy-st
 <details><summary>Internal files</summary><div>
 <div class="table-wrap"><table><thead><tr><th>Path in your application</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>.riff-cli</code></td><td>Link to the installed version of RIFF, <code>~/.riff/versions/&lt;version&gt;/</code>.</td></tr>
-<tr><td><code>.claude/settings.local.json</code></td><td>Claude Code: RIFF checks merged with existing hooks, compaction at 400,000 tokens, and the RIFF plugins switched on.</td></tr>
+<tr><td><code>.claude/settings.local.json</code></td><td>Claude Code: RIFF checks merged with existing hooks, compaction at 300,000 tokens, and the RIFF plugins switched on.</td></tr>
 <tr><td><code>.riff-data/config.json</code></td><td>Preferences, optional model-advice consent and optional reviewer settings.</td></tr>
 <tr><td><code>.riff-data/state.json</code></td><td>Current progress. Written only through RIFF's commands.</td></tr>
 <tr><td><code>.riff-data/receipts/</code></td><td>Check and review evidence tied to the reviewed code.</td></tr>

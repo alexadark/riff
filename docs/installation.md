@@ -82,7 +82,7 @@ Initialization connects the tools. It doesn't write your product plan or build y
 
 - `.riff-cli`, a link to the installed version of RIFF (`~/.riff/versions/<version>`), and `.riff-data/`, the project's RIFF state. Both stay out of Git. If that version isn't installed yet, `init` installs it first.
 - Git hooks that check commits.
-- `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 400,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
+- `.claude/settings.local.json`: RIFF's automatic checks, the plugin switched on, and context compaction at 300,000 tokens. This file is specific to your computer and stays out of Git. RIFF never edits your project's `CLAUDE.md`.
 - The Codex files, so the project is also ready for Codex as the host: see [Use Codex as the host](#use-codex-as-the-host).
 
 Every hook command, skill link and plugin entry goes through `.riff-cli`. None of them holds a copy of a skill or any logic of its own.

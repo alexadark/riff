@@ -108,7 +108,7 @@ The saved state is managed by RIFF's commands. Do not edit the progress files ma
 
 `PROJECT.md` and `ROADMAP.yaml` live with your application. Local progress, check and review records, and short dashboard explanations live in `.riff-data/`.
 
-Checkpoints record the candidate, evidence and next action; the dossier preserves lasting decisions. The agent reloads only the current phase's relevant references. Claude Code's own compaction manages conversation size. RIFF sets the project's compaction window to 400,000 tokens unless you already set one, and a hook injects the active phase, its checkpoint and the next action again after a compaction or `/clear`. RIFF doesn't clear the conversation, start a new session for every phase, or automatically relaunch a stopped process.
+Checkpoints record the candidate, evidence and next action; the dossier preserves lasting decisions. The agent reloads only the current phase's relevant references. Claude Code's own compaction manages conversation size. RIFF sets the project's compaction window to 300,000 tokens unless you already set a lower one, and a hook injects the active phase, its checkpoint and the next action again after a compaction or `/clear`. RIFF doesn't clear the conversation, start a new session for every phase, or automatically relaunch a stopped process.
 
 Validations and reviews run in detached jobs. If a session is cut while one runs, the job goes on and the next session collects its result. One session drives a run at a time.
 
