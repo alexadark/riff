@@ -4,7 +4,7 @@
 
 RIFF can recommend a model profile and reasoning effort before work begins or when the decision context changes materially. It can also produce a role plan for the primary agent and the subagents already planned for a phase. The CLI never changes the model selected in Claude Code, starts a task, creates a worker, or proves which model is actually running. During authorized execution, the coordinating agent applies eligible subagent profiles by launching the matching subagent.
 
-You don't need advice for ordinary delegation. When a wave delegates, `riff next` already names the worker profile of each role from the catalog: in Claude Code, `whole-phase` goes to the subagent `riff:opus-5-5-medium` and `bounded-change` to `riff:opus-5-5-low` (see [model routing](../riff/references/model-routing.md)). Model advice is for when you want a second look at that choice.
+You don't need advice for ordinary delegation. When a wave delegates, `riff next` already names the worker profile of each role from the catalog: in Claude Code, `whole-phase` goes to the subagent `riff:opus-5-5-medium` and `bounded-change` to `riff:sonnet-5-6-medium` (see [model routing](../riff/references/model-routing.md)). Model advice is for when you want a second look at that choice.
 
 ## Ask in ordinary language
 
@@ -37,7 +37,7 @@ A request for advice alone stops before any work. The agent summarizes only the 
 
 The versioned [profile catalog](../riff/references/model-profiles.json) is the source of available profile definitions. The [model-routing contract](../riff/references/model-routing.md) explains how agents use it without duplicating a fixed table. It holds:
 
-- Anthropic profiles: Opus 5.5 at low, medium, high and xhigh effort, Sonnet 5.5 at low, medium and high, and Haiku 5.5 at medium and high. In Claude Code each one is a subagent named after it, such as `riff:sonnet-5-5-medium`, with its model and effort fixed. The Haiku ones are read-only.
+- Anthropic profiles: Opus 5.5 at low, medium, high and xhigh effort, Sonnet 5.6 at low, medium and high, and Haiku 5.5 at medium and high. In Claude Code each one is a subagent named after it, such as `riff:sonnet-5-6-medium`, with its model and effort fixed. The Haiku ones are read-only.
 - OpenAI profiles: Luna for bounded units, Astra for dependent autonomous chains and ambiguous diagnosis, and Sol, which a project can still declare as a reviewer.
 - Google profiles: Gemini 4 Neon at low, medium, high and xhigh, and Gemini 4 Hydrogen at medium and high, run through the agy CLI and read-only. Neon High is the default reviewer for every review type; XHigh is an option a project can declare.
 - DeepSeek profiles, which are conditional: they run on Ollama Cloud, not locally, and require explicit availability, data permission, and a stated quota or validated-quality benefit.
@@ -151,7 +151,7 @@ Example constraints:
 {
   "providers": ["anthropic"],
   "dataPolicy": "cloud-allowed",
-  "allowedProfiles": ["opus_5_5_low", "opus_5_5_medium", "sonnet_5_5_medium"],
+  "allowedProfiles": ["opus_5_5_low", "opus_5_5_medium", "sonnet_5_6_medium"],
   "availableProfiles": ["opus_5_5_low", "opus_5_5_medium"]
 }
 ```

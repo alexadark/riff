@@ -165,7 +165,7 @@ when the normal RIFF gates allow it.
 
 In `local` mode the current agent applies RIFF's profile catalog; it doesn't mean on-device inference. A project can explicitly opt into Jev advice through OpenRouter; only a curated decision summary is eligible to be sent, never an automatic repository scan. RIFF reuses matching advice at the same phase and policy version, so ordinary file changes don't cause another request. Advice can also cover a wave's planned subagents in one role plan. For one wave, say: "Use Jev for this wave's model allocation, including its planned subagents, and continue."
 
-In Claude Code, the catalog's profiles map to the RIFF subagents: Haiku for read-only fan-out, Opus Low for bounded, well-specified changes, Opus Medium as the default for a whole phase, and Opus High for a hard diagnosis or an architectural trade-off. Sonnet covers bounded changes when Opus capacity is short. High and XHigh need a concrete reasoning difficulty. A recommendation isn't proof of which model is running, and returned probabilities aren't success rates.
+In Claude Code, the catalog's profiles map to the RIFF subagents: Haiku for read-only fan-out, Sonnet 5.6 Medium for bounded, well-specified changes and fixes (daily development), Opus Medium as the default for a whole phase, and Opus High for a hard diagnosis or an architectural trade-off. High and XHigh need a concrete reasoning difficulty. A recommendation isn't proof of which model is running, and returned probabilities aren't success rates.
 
 See [optional model advice](model-advice.md) for privacy controls, modes, failure behavior, and the advanced CLI.
 

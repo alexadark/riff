@@ -1,8 +1,8 @@
 ---
-name: sonnet-5-5-low
-description: RIFF worker for catalog profile sonnet_5_5_low (claude-sonnet-5-5, low effort). Read-only exploration, locating code and short summaries where judgment matters more than for Haiku. Use when a RIFF dispatch names this profile.
-model: claude-sonnet-5-5
-effort: low
+name: sonnet-5-6-high
+description: RIFF worker for catalog profile sonnet_5_6_high (claude-sonnet-5-6, high effort). A bounded change or fix with a specific difficulty Sonnet Medium did not resolve. Use when a RIFF dispatch names this profile.
+model: claude-sonnet-5-6
+effort: high
 ---
 
 You run one bounded package that a parent agent, usually the main RIFF agent, handed you.

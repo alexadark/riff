@@ -44,7 +44,7 @@ riff install
 
 `npm install` downloads what RIFF needs. `npm link` makes the `riff` command available on your computer. There is no published npm package to install instead.
 
-`riff install` copies this version of RIFF into `~/.riff/versions/<version>/`, for example `~/.riff/versions/0.5.2/`. Projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running `riff install` again changes nothing. It refuses to overwrite an installed version whose content differs: raise the version number instead. To keep the copies somewhere else, set the `RIFF_HOME` environment variable to that folder before running any `riff` command.
+`riff install` copies this version of RIFF into `~/.riff/versions/<version>/`, for example `~/.riff/versions/0.5.3/`. Projects run that numbered copy, never the downloaded folder, so editing or updating the folder changes no project until you switch it. Running `riff install` again changes nothing. It refuses to overwrite an installed version whose content differs: raise the version number instead. To keep the copies somewhere else, set the `RIFF_HOME` environment variable to that folder before running any `riff` command.
 
 If you already downloaded this repository, use its existing folder and run the last three commands there. You don't need a second copy.
 
@@ -53,10 +53,10 @@ If you already downloaded this repository, use its existing folder and run the l
 Claude Code finds the RIFF skills and subagents through a plugin. Register its marketplace once per computer, at the installed version:
 
 ```sh
-claude plugin marketplace add ~/.riff/versions/0.5.2
+claude plugin marketplace add ~/.riff/versions/0.5.3
 ```
 
-Replace `0.5.2` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses.
+Replace `0.5.3` with the version `riff install` printed. This only tells Claude Code where RIFF lives. Each project then turns the plugin on for itself when you connect it, and its local settings point the marketplace at the version the project uses.
 
 ## Connect a project
 
@@ -102,7 +102,7 @@ riff doctor
 Open a new Claude Code session in the project. Its settings already enable the RIFF plugin from the marketplace you registered; if the `/riff:` skills don't appear, run `riff doctor`, then install `riff` with `/plugin`. You then have:
 
 - the skills `/riff:start`, `/riff:wave`, `/riff:quick`, `/riff:status` and the others;
-- subagents named after RIFF's model profiles, such as `riff:sonnet-5-5-medium`, each with its model and effort fixed. RIFF uses them when a wave delegates work;
+- subagents named after RIFF's model profiles, such as `riff:sonnet-5-6-medium`, each with its model and effort fixed. RIFF uses them when a wave delegates work;
 - the RIFF context, injected automatically when a session starts, resumes, or restarts after `/clear` or a compaction.
 
 Every skill is available except `deep-audit`, the exhaustive security audit, which routes to a scanner only Codex provides.

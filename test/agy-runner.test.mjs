@@ -135,8 +135,8 @@ test('families compare by vendor, whatever CLI, provider prefix or spelling name
   assert.equal(canonicalFamily('gpt-6-luna'), 'openai');
   assert.equal(canonicalFamily('house'), 'house');
   assert.equal(canonicalFamily(''), null);
-  const families = Object.fromEntries(['venice/deepseek-v4-1-flash', 'google/gemini-4-neon-high', 'anthropic/claude-sonnet-5-5', 'openai/gpt-6-luna', 'openrouter/qwen/qwen3-coder', 'mystery/model'].map((model) => [model, opencode.family({ model })]));
-  assert.deepEqual(families, { 'venice/deepseek-v4-1-flash': 'deepseek', 'google/gemini-4-neon-high': 'google', 'anthropic/claude-sonnet-5-5': 'anthropic', 'openai/gpt-6-luna': 'openai', 'openrouter/qwen/qwen3-coder': 'alibaba', 'mystery/model': 'opencode' });
+  const families = Object.fromEntries(['venice/deepseek-v4-1-flash', 'google/gemini-4-neon-high', 'anthropic/claude-sonnet-5-6', 'openai/gpt-6-luna', 'openrouter/qwen/qwen3-coder', 'mystery/model'].map((model) => [model, opencode.family({ model })]));
+  assert.deepEqual(families, { 'venice/deepseek-v4-1-flash': 'deepseek', 'google/gemini-4-neon-high': 'google', 'anthropic/claude-sonnet-5-6': 'anthropic', 'openai/gpt-6-luna': 'openai', 'openrouter/qwen/qwen3-coder': 'alibaba', 'mystery/model': 'opencode' });
   assert.equal(builderFamily(reviewerConfig({ reviewers: { builderFamily: 'Claude' } }), {}), 'anthropic');
   assert.equal(reviewerConfig({}).requireCrossFamily, false);
   assert.equal(reviewerConfig({ reviewers: { requireCrossFamily: 'yes' } }).requireCrossFamily, false, 'only true turns it on');

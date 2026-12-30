@@ -75,7 +75,7 @@ riff install
 **2. Register the Claude Code plugin once per computer**, at the version `riff install` printed.
 
 ```sh
-claude plugin marketplace add ~/.riff/versions/0.5.2
+claude plugin marketplace add ~/.riff/versions/0.5.3
 ```
 
 **3. Connect your project.** It must already use Git; for a new folder, run `git init` first.
@@ -158,7 +158,7 @@ Before you start this phase, advise which model and reasoning effort fit it.
 Don't begin the work or change models.
 ```
 
-The model you picked in your host stays as it is. Under Claude Code, each Anthropic profile is installed as a subagent with its model and effort fixed, such as `riff:sonnet-5-5-medium`, and the coordinating agent uses them for delegated work. Advice is off until you turn it on with `riff model-advice configure --mode local`, where the current agent applies RIFF's profile catalog; `local` doesn't mean on-device inference. See [model advice](docs/model-advice.md).
+The model you picked in your host stays as it is. Under Claude Code, each Anthropic profile is installed as a subagent with its model and effort fixed, such as `riff:sonnet-5-6-medium`, and the coordinating agent uses them for delegated work. Advice is off until you turn it on with `riff model-advice configure --mode local`, where the current agent applies RIFF's profile catalog; `local` doesn't mean on-device inference. See [model advice](docs/model-advice.md).
 
 ## Update RIFF
 

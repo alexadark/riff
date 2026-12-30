@@ -12,7 +12,7 @@ Host versions were read from the installed binaries with `--version` on the mach
 
 | Host | Installed version | Worker profiles (role: profile, model) | Default reviewers (all review types) |
 | --- | --- | --- | --- |
-| claude | 2.1.332 (Claude Code) | whole-phase: opus_5_5_medium, claude-opus-5-5; bounded-change: opus_5_5_low, claude-opus-5-5; read: haiku_5_5_medium, claude-haiku-5-5; hard-diagnosis: opus_5_5_high, claude-opus-5-5 | agy:gemini-4-neon-high |
+| claude | 2.1.332 (Claude Code) | whole-phase: opus_5_5_medium, claude-opus-5-5; bounded-change: sonnet_5_6_medium, claude-sonnet-5-6; read: haiku_5_5_medium, claude-haiku-5-5; hard-diagnosis: opus_5_5_high, claude-opus-5-5 | agy:gemini-4-neon-high |
 | codex | codex-cli 0.169.0 | whole-phase: astra_medium, gpt-6-astra; bounded-change and read: luna_high, gpt-6-luna; hard-diagnosis: astra_high, gpt-6-astra | agy:gemini-4-neon-high |
 
 ## Verified

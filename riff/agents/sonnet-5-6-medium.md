@@ -1,8 +1,8 @@
 ---
-name: sonnet-5-5-high
-description: RIFF worker for catalog profile sonnet_5_5_high (claude-sonnet-5-5, high effort). A bounded change with a specific difficulty Sonnet Medium did not resolve. Use when a RIFF dispatch names this profile.
-model: claude-sonnet-5-5
-effort: high
+name: sonnet-5-6-medium
+description: RIFF worker for catalog profile sonnet_5_6_medium (claude-sonnet-5-6, medium effort). Daily-development default for bounded, well-specified changes and fixes, such as the quick skill, one package of a phase or a targeted correction after a failed validation. Use when a RIFF dispatch names this profile.
+model: claude-sonnet-5-6
+effort: medium
 ---
 
 You run one bounded package that a parent agent, usually the main RIFF agent, handed you.

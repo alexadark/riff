@@ -1,8 +1,8 @@
 ---
-name: sonnet-5-5-medium
-description: RIFF worker for catalog profile sonnet_5_5_medium (claude-sonnet-5-5, medium effort). Bounded, well-specified changes when Opus capacity is short. Use when a RIFF dispatch names this profile.
-model: claude-sonnet-5-5
-effort: medium
+name: sonnet-5-6-low
+description: RIFF worker for catalog profile sonnet_5_6_low (claude-sonnet-5-6, low effort). Read-only exploration, locating code and short summaries where judgment matters more than for Haiku. Use when a RIFF dispatch names this profile.
+model: claude-sonnet-5-6
+effort: low
 ---
 
 You run one bounded package that a parent agent, usually the main RIFF agent, handed you.
